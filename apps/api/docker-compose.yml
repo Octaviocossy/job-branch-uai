@@ -11,7 +11,9 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: api
     ports:
-      - "5432:5432"
+      # Host port is overridable via POSTGRES_PORT in apps/api/.env (default 5432),
+      # e.g. when another local Postgres already owns 5432.
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - api-postgres-data:/var/lib/postgresql/data
     healthcheck:

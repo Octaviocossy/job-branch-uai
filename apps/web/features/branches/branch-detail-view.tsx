@@ -53,9 +53,7 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
 
   if (applicationQuery.isPending || !applicationQuery.data) {
     return (
-      <div className="p-6 text-sm text-muted-foreground">
-        Cargando rama...
-      </div>
+      <div className="p-6 text-sm text-muted-foreground">Cargando rama...</div>
     );
   }
 
@@ -119,9 +117,7 @@ function BranchDetail({ app }: { app: Application }) {
               <StatusBadge status={app.status} />
             </div>
 
-            <p className="text-base text-muted-foreground">
-              {app.role}
-            </p>
+            <p className="text-base text-muted-foreground">{app.role}</p>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground text-sm">
               {app.location && (
@@ -141,14 +137,11 @@ function BranchDetail({ app }: { app: Application }) {
               <span className="flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5" />
                 Aplicado el{" "}
-                {new Date(app.appliedDate).toLocaleDateString(
-                  "es-AR",
-                  {
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  },
-                )}
+                {new Date(app.appliedDate).toLocaleDateString("es-AR", {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}
               </span>
 
               {app.source && (
@@ -174,7 +167,6 @@ function BranchDetail({ app }: { app: Application }) {
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
-
                 Clonar
               </Button>
             )}
@@ -184,19 +176,14 @@ function BranchDetail({ app }: { app: Application }) {
                 variant="outline"
                 size="sm"
                 className="gap-1.5"
-                disabled={
-                  archiveApplication.isPending || app.archived
-                }
-                onClick={() =>
-                  archiveApplication.mutate(app.id)
-                }
+                disabled={archiveApplication.isPending || app.archived}
+                onClick={() => archiveApplication.mutate(app.id)}
               >
                 {archiveApplication.isPending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Archive className="h-3.5 w-3.5" />
                 )}
-
                 Archivar
               </Button>
             )}
@@ -241,17 +228,13 @@ function BranchDetail({ app }: { app: Application }) {
                           : "border-border bg-transparent text-muted-foreground/40",
                     )}
                   >
-                    {reached && !isCurrent
-                      ? "✓"
-                      : index + 1}
+                    {reached && !isCurrent ? "✓" : index + 1}
                   </div>
 
                   <span
                     className={cn(
-                      "max-w-[60px] text-center text-[10px] font-medium leading-tight",
-                      isCurrent
-                        ? config.color
-                        : "text-muted-foreground/50",
+                      "max-w-15 text-center text-[10px] font-medium leading-tight",
+                      isCurrent ? config.color : "text-muted-foreground/50",
                     )}
                   >
                     {stage}
@@ -287,14 +270,10 @@ function BranchDetail({ app }: { app: Application }) {
             <div className="space-y-5">
               {app.timeline.map((event, index) => {
                 const config = STATUS_CONFIG[event.status];
-                const isLast =
-                  index === app.timeline.length - 1;
+                const isLast = index === app.timeline.length - 1;
 
                 return (
-                  <div
-                    key={event.id}
-                    className="relative flex gap-4 pl-8"
-                  >
+                  <div key={event.id} className="relative flex gap-4 pl-8">
                     <div
                       className={cn(
                         "absolute left-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-background",
@@ -311,18 +290,13 @@ function BranchDetail({ app }: { app: Application }) {
                     <div className="min-w-0 flex-1">
                       <div className="mb-0.5 flex items-center justify-between gap-2">
                         <span
-                          className={cn(
-                            "font-semibold text-xs",
-                            config.color,
-                          )}
+                          className={cn("font-semibold text-xs", config.color)}
                         >
                           {event.status}
                         </span>
 
                         <span className="font-mono text-[11px] text-muted-foreground">
-                          {new Date(
-                            event.date,
-                          ).toLocaleDateString("es-AR", {
+                          {new Date(event.date).toLocaleDateString("es-AR", {
                             day: "numeric",
                             month: "short",
                           })}
@@ -428,6 +402,9 @@ function BranchDetail({ app }: { app: Application }) {
             <ApplicationChat
               applicationId={app.id}
               currentUserId={user.id}
+              otherPartyName={app.recruiter?.name ?? app.company}
+              otherPartySubtitle={`${app.role} · ${app.company}`}
+              defaultMinimized={false}
             />
           )}
 
@@ -477,8 +454,7 @@ function BranchDetail({ app }: { app: Application }) {
 function AddHitoForm({ app }: { app: Application }) {
   const [open, setOpen] = useState(false);
 
-  const [status, setStatus] =
-    useState<ApplicationStatus>("Enviado");
+  const [status, setStatus] = useState<ApplicationStatus>("Enviado");
 
   const [note, setNote] = useState("");
 
@@ -536,9 +512,7 @@ function AddHitoForm({ app }: { app: Application }) {
         <select
           value={status}
           onChange={(event) =>
-            setStatus(
-              event.target.value as ApplicationStatus,
-            )
+            setStatus(event.target.value as ApplicationStatus)
           }
           className="rounded-md border border-border bg-secondary px-2 py-1.5 text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring/40"
         >
@@ -565,15 +539,10 @@ function AddHitoForm({ app }: { app: Application }) {
       )}
 
       <div className="flex items-center gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={addHito.isPending}
-        >
+        <Button type="submit" size="sm" disabled={addHito.isPending}>
           {addHito.isPending ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : null}
-
           Guardar hito
         </Button>
 

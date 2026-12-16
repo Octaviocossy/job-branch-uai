@@ -42,3 +42,7 @@ yarn-error.log*
 .worktrees/
 .agents/parallel.config
 .claude/settings.local.json
+
+#Scripts
+**/backups/*.sql
+**/backups/*.json

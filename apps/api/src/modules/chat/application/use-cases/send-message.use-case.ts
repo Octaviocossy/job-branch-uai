@@ -6,6 +6,12 @@ import {
   type ChatRepository,
 } from "../../domain/chat.repository";
 
+export interface UploadedChatAttachment {
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 @Injectable()
 export class SendMessageUseCase {
   constructor(
@@ -20,15 +26,23 @@ export class SendMessageUseCase {
     applicationId: string,
     userId: string,
     input: SendMessageInput,
+    attachment?: UploadedChatAttachment,
   ): Promise<Message | null> {
+    const normalizedContent =
+      input.contenido?.trim() ||
+      (attachment ? `Adjunto: ${attachment.originalName}` : "");
+
     this.logger.debug(
-      `Sending message applicationId=${applicationId} userId=${userId}`,
+      `Sending message applicationId=${applicationId} userId=${userId} hasAttachment=${Boolean(attachment)}`,
     );
 
     const message = await this.chatRepository.sendMessage(
       applicationId,
       userId,
-      input,
+      {
+        ...input,
+        contenido: normalizedContent,
+      },
     );
 
     if (message) {

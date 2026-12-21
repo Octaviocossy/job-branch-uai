@@ -5,7 +5,7 @@
 > **Owned and updated by the scaffold.** A project must not edit this file; its own domain
 > terminology belongs in `.agents/ubiquitous-language.md`.
 >
-> **Last updated:** 2026-09-13
+> **Last updated:** 2026-12-13
 > **Budget:** notes 600 · warn 16384 · fail 24576 (bytes)
 
 ---
@@ -14,8 +14,8 @@
 
 ### Scaffold
 
-Vocabulary of the scaffold itself — what `/install-scaffold` installs and
-`.agents/scripts/verify-scaffold.sh` enforces.
+Vocabulary of the scaffold itself — what `/install-scaffold` installs,
+`.agents/scripts/verify-scaffold.sh` enforces, and `.agents/harness.config` switches.
 
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
@@ -24,7 +24,9 @@ Vocabulary of the scaffold itself — what `/install-scaffold` installs and
 | Sync baseline | generated file | *lockfile*, *receipt*, *state file* | `<target>/.agents/scaffold.baseline` — what the two sides last agreed on, per path: the digest the scaffold delivered, the digest the destination had at that agreement, and whether markers are outstanding. It is the only thing that tells "the scaffold moved and the target did not" apart from "the target edited this", and a resolved conflict from a new edit — all the same observation without it. An entry whose two digests differ with no marker outstanding is an *agreed divergence*. Written by every sync, committed by the target, never hand-edited. |
 | Conflict sidecar | generated file (`<path>.scaffold-conflict`) | *sidecar diff*, *lock*, *stub* | The marker block a scaffold sync writes **beside** a scaffold-owned path that diverged but cannot hold text — a symlink or a directory — instead of into it: the same `<<<<<<< scaffold` / `=======` / `>>>>>>> project` shape, each side the content where that side is a regular file and one line (`symlink -> <text>`, `directory`) otherwise. Found by the same grep as an in-file conflict; deleting it once the path is fixed is the resolution signal, and the sync removes one whose path is identical to the source again. |
 | Agreed divergence | sync baseline state | *blessed divergence*, *merged resolution*, *kept resolution* | A scaffold-owned path whose baseline entry holds a destination digest different from the delivered one, with no marker outstanding: a resolution that kept project content, accepted as what the two sides agree on. Reported `= unchanged` while the scaffold stands still; when the scaffold moves it conflicts again and is never delivered over (ADR-0022). A resolution that took the scaffold's version verbatim is not one — it lands as identical. |
-| Artifact | concept | *deliverable*, *document*, *output* | Anything an agent writes for a later reader: a committed file (spec, plan, ADR, rule, command, skill, glossary, code, comment, test), a commit message, a GitHub issue, PR or comment, a handoff summary, a review report. Not the conversation, which is held in the user's language. Not a generated file — the corpus pack, the glossary index, the sync baseline, a runner `.diff` — which carries whatever its sources carry and is never translated or rewritten. |
+| Artifact | concept | *deliverable*, *document*, *output* | Anything an agent writes for a later reader: a committed file (spec, plan, ADR, rule, command, skill, glossary, code, comment, test), a commit message, a GitHub issue, PR or comment, a handoff summary, a review report. Not the conversation, which is held in the user's language. Not a generated file — the corpus pack, the glossary index, the sync baseline, a runner `.diff` — which carries whatever its sources carry and is never translated or rewritten. Not product content — the text a product shows its users — whose language the product decides (ADR-0024). |
+| Local mode | harness mode (`USE_GITHUB=false` in `.agents/harness.config`) | *offline mode*, *no-GitHub mode* | The harness with GitHub switched off: no GitHub API call **and** no remote read or write, by any command (S22). The remote is off too, not only the tracker, so the epic branch stays on the machine until the user pushes it. Issues and epics are **local issues**. Unset, empty or `true` is GitHub mode; any other value is refused, never guessed (ADR-0023). |
+| Local issue | plan file whose header carries `> Issue: #local-<n>` | *local ticket*, *plan* | The local-mode stand-in for a GitHub issue, epic or child. The header line makes a plan file one, never the filename: a plan without `> Issue: #local-<n>` is only a plan. `local-<n>` is unique across the repository and is never read as a GitHub issue number. |
 
 ### Glossary governance
 
@@ -58,13 +60,36 @@ execution paths and the interactive one (`/review-branch`, and `/execute-issue` 
 
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
-| Review gate | the pause itself | *code review* | The point where a change stops until a review resolves it. Under an epic it sits between a child's push and its merge into the epic branch and decides **integration**; interactively it sits between the acceptance criteria passing and the work being called done, and decides whether a **rework round** runs. It always runs an agentic review, and a human review wherever there is a human. |
+| Review gate | the pause itself | *code review* | The point where a change stops until a review resolves it. Under an epic it sits between a child's commit (pushed in GitHub mode, local in local mode) and its merge into the epic branch and decides **integration**; interactively it sits between the acceptance criteria passing and the work being called done, and decides whether a **rework round** runs. It always runs an agentic review, and a human review wherever there is a human. |
 | Gate line | the gate's objective summary | *verdict*, *score* | The one line a review gate prints under the two axis reports: how many **hard violations** and how many **judgement calls** were found. It is a count, never a rerank — the axes stay side by side above it. A hard violation pre-selects rework/reject with its reason loaded; a judgement call pre-selects nothing. |
 | Agentic review | `standards-and-spec-review` run over a change | *automated review*, *pre-check* | The Standards + Spec pass. Its reviewer is always a **fresh context that did not write the code**, dispatched under `REVIEW_AGENT_EXEC_CMD` as **one single-axis process per axis** through `.agents/scripts/run-review-agent.sh`, each attempt capped by `REVIEW_TIMEOUT` (ADR-0012, ADR-0014). Runs on both epic paths (the runner under `--review`) and the interactive one (`/review-branch`, `/execute-issue` Phase 3). In-session sub-agents are the interactive **fallback**, announced as the weaker check. Handed paths and refs only, never the implementer's account of what it did. |
 | Human review | the developer's decision at the gate | *approval*, *sign-off* | Approve or send back to rework, informed by the diff, the agent log and the agentic report. Exists on the supervised epic path (per child) and on the interactive path; `/execute-epic` is the only path that never has one. |
 | Rework round | a re-execution of the implementing agent | *retry*, *fix pass* | One re-run over the rejected change, with the feedback and the agentic report as input. Under the runner it re-dispatches the child's headless agent, is counted from `rework(#N): round K` commits on that branch, and is capped by `MAX_REWORK_ROUNDS`. Interactively the session's own agent reworks — it already holds the implementation context — with no commits to count and no cap, since the human present ends the loop. Every round is followed by a fresh agentic review. |
 | Corpus pack | review input file (`.worktrees/.corpus-pack.md`) | *cache*, *digest* | The verbatim concatenation of the standards sources (`AGENTS.md`, `.agents/rules/*.md`, the glossary's product, scaffold and invariants files — index and changelog deliberately excluded — and `.agents/adr/*.md`), built by `.agents/scripts/build-corpus-pack.sh` on **both** paths — by the runner at the start of every `--review`, and by the interactive gate before it dispatches its reviewer (ADR-0013). Handed to the **Standards axis** as its complete standards sources, **never** to the Spec one, whose sources are per-change. Lossless and per-invocation: not a summary, not durable state. |
 | Review report | review output file (`.worktrees/<branch>.review.md`, with `/` in the branch name sanitized to `-`) | *review state*, *verdict file* | Where a gate's aggregated Standards + Spec report is persisted. Written by whoever drives the gate — the runner under `--review`, the command on the interactive path — never by the skill, which stays read-only. An **artifact**, never state: nothing reads it back to decide what stage a change is at. The runner **overwrites** it each round; the interactive path **appends** a `## Round N` section (ADR-0011). |
+
+### Plan review
+
+Vocabulary of the review a plan passes before anything implements it — `/review-plan`, run at
+the end of `/planning`, `/create-issue` and `/spec-breakdown` (ADR-0025).
+
+| Term | Canonical type | Aliases to avoid | Notes |
+|------|----------------|------------------|-------|
+| Plan review | review of a plan before implementation | *spec review*, *spec validation* | The agentic review a plan passes before anything implements it: the **Code** and **Business** axes over what `/planning`, `/create-issue` or `/spec-breakdown` drafted, then the human's approve or rework. It reviews the plan, never the design spec, whose decisions are already the user's own. |
+| Code axis | plan review axis | *technical review*, *feasibility review* | Asks whether a plan's proposed code fits the repository as it is — what it names exists and matches — and follows its standards, read from the corpus pack. Not the Standards axis, which reviews a diff. |
+| Business axis | plan review axis | *domain review*, *product axis* | Asks whether a plan serves the goal it was written for and respects the product's domain: its design spec or requirement, the product vocabulary, the product invariants and the ADRs. Not the Spec axis, which checks a diff against its plan. |
+
+### Evidence
+
+Vocabulary of what an executed issue records about its changed behavior — captured by the
+implementer before the review, shown at the gates, recorded in the ship-note
+(`.agents/rules/evidence.md`, ADR-0026).
+
+| Term | Canonical type | Aliases to avoid | Notes |
+|------|----------------|------------------|-------|
+| Evidence | record of changed behavior | *proof*, *verification*, *test results* | What the implementing agent observed of the behavior a change touched — screenshots, backend call records, the schema delta — captured before the review into `.agents/evidence/<id>/` and copied into the ship-note. The plan announces it under `### Expected evidence`. Not **Validation** (the acceptance commands' pass/fail) and not the **Review report** (a reviewer's findings). |
+| Evidence recipe | project-owned file | *capture config*, *evidence settings* | `.agents/evidence-recipe.md`: how this project captures evidence — how to start the app and sign in, how to invoke the backend, where the schema lives. Seeded by the scaffold where absent, filled in by the project, never rewritten. A section left at its placeholder captures nothing of its kind. |
+| Schema delta | evidence kind | *DB diagram*, *schema diff* | The database part of the evidence: a Mermaid `erDiagram` of the touched tables and their foreign-key neighbours with changed columns marked, the changes an ER diagram cannot show listed under it, and one before → after totals line. |
 
 ### Parallel orchestration
 

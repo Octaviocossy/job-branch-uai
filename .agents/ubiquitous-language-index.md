@@ -51,11 +51,15 @@
 | Agreed divergence | Scaffold |
 | Artifact | Scaffold |
 | Auto execution | Parallel orchestration |
+| Business axis | Plan review |
 | Closed facet | Issue labels |
+| Code axis | Plan review |
 | Command triad | Scaffold |
 | Conflict sidecar | Scaffold |
 | Corpus pack | Review gate |
 | Epic label | Issue labels |
+| Evidence recipe | Evidence |
+| Evidence | Evidence |
 | Fixed point | Branch review |
 | Gate line | Review gate |
 | Glossary budget | Glossary governance |
@@ -65,14 +69,18 @@
 | Issue label | Issue labels |
 | Judgement call | Branch review |
 | Label taxonomy | Issue labels |
+| Local issue | Scaffold |
+| Local mode | Scaffold |
 | One-claim rule | Glossary governance |
 | Open facet | Issue labels |
+| Plan review | Plan review |
 | Retirement test | Glossary governance |
 | Review gate | Review gate |
 | Review report | Review gate |
 | Rework round | Review gate |
 | Scaffold sync | Scaffold |
 | Scaffold vocabulary | Glossary governance |
+| Schema delta | Evidence |
 | Spec axis | Branch review |
 | Standards axis | Branch review |
 | Supervised execution | Parallel orchestration |

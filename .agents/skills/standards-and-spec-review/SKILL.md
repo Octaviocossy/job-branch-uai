@@ -93,7 +93,7 @@ Grounding for the steps above. Everything else is unchanged.
 **Step 1 — deduce the fixed point before asking.** This repo's branch model makes it derivable, so
 propose one and show it rather than opening with a question:
 
-- Branch matches `<issue#>-<kebab-title>` and an `epic/*` branch contains it → that epic
+- Branch matches `<issue#>-<kebab-title>` (in local mode, `local-<n>-<kebab-title>`) and an `epic/*` branch contains it → that epic
   integration branch is the fixed point. Children are cut from the epic branch, never from `main`
   (`.agents/rules/parallel-orchestration.md`), so diffing against `main` would drag in every
   already-integrated sibling's work.
@@ -135,6 +135,20 @@ guard below, reporting "nothing to review" about a branch full of changes.
 For an epic child, also read the epic issue named by `> Epic: #<n>`: it scopes what this child was
 supposed to own. `> Depends on: #…` names the siblings whose work is *legitimately* visible in the
 diff base and must not be reported as scope creep.
+
+**The evidence.** When the invoker names `.agents/evidence/<id>/evidence.md`, the Spec axis
+reads it, with the screenshots beside it, and checks it against the issue's
+`### Expected evidence` and acceptance criteria (`.agents/rules/evidence.md` › Reviewing).
+A contradiction or a gap is a judgement call; evidence is never a hard
+violation. The Standards axis is never handed it; when the diff shows files under
+`.agents/evidence/`, the Standards axis neither checks nor reports on them.
+
+**In local mode** (`USE_GITHUB=false`; `.agents/rules/local-mode.md`) no issue lives on GitHub.
+The branch's issue is the `.agents/plans/*.md` file whose header reads `> Issue: #local-<n>`,
+resolved from the branch's leading `local-<n>` segment: items 1 and 2 above are that one
+file, read from disk, never through `mcp__github__issue_read`. `> Epic: #local-<m>` and
+`> Depends on: #local-<a>` name other such files the same way. When the invoker hands the
+issue over as `.worktrees/<branch>.issue.md`, that file is a verbatim copy of it.
 
 **Step 3 — standards sources.** There is no `CODING_STANDARDS.md` or `CONTRIBUTING.md` here. Use:
 
@@ -206,7 +220,8 @@ path-separated concatenation of `AGENTS.md`,
 source reading in steps 2–3 entirely: verify the named files exist, hand the pack to the
 **Standards** sub-agent as its complete standards sources, and hand the **Spec**
 sub-agent its per-change sources (`.worktrees/<branch>.issue.md`, the linked plan, and
-`.worktrees/.epic-issue.md` when named) — all by path, reading none of them yourself.
+`.worktrees/.epic-issue.md` and the evidence when named) — all by path, reading none of them
+yourself.
 Never give the pack to the Spec sub-agent: each axis gets only its own sources. Axis
 isolation is blindness between findings, never exclusivity over sources
 (S4 in `.agents/ubiquitous-language-invariants-scaffold.md`; ADR-0008). The smell baseline still travels as

@@ -6,7 +6,7 @@
 > Each invariant carries a permanent identifier — `S` and a number — assigned once in order of
 > arrival and never renumbered or reused (S21). Cite one by its identifier, e.g. `S12`.
 >
-> **Last updated:** 2026-09-13
+> **Last updated:** 2026-12-13
 > **Budget:** notes 600 · warn 12288 · fail 16384 (bytes)
 
 ---
@@ -26,10 +26,12 @@
   each other's findings or a merged ranking of them.
 - **S5. The runner is the sole writer of the epic integration branch, on both execution paths.** A
   review gate changes *when* a child is merged, never *who* merges it — the agent only reads epic
-  branch state and opens the final PR.
-- **S6. Review state is derived from git, never stored.** A child awaits review if its remote branch
-  exists and the epic branch carries no `Merge child #N` for it; rework rounds are counted from
-  commit markers. There is no durable state file to disagree with the repository.
+  branch state and hands the finished epic off: it opens the final PR in GitHub mode, and in local
+  mode it prints the `git push` for the user to run.
+- **S6. Review state is derived from git, never stored.** A child awaits review if its branch
+  exists — on the remote in GitHub mode, locally in local mode (`USE_GITHUB=false`) — and the
+  epic branch carries no `Merge child #N` for it; rework rounds are counted from commit
+  markers. There is no durable state file to disagree with the repository.
 - **S7. Every child passes an agentic review before it can be integrated, on both execution paths.**
   What differs is who resolves a finding: on the supervised path a hard violation pre-selects
   rejection and the human decides; on the auto path it blocks integration and triggers rework
@@ -73,7 +75,7 @@
 - **S17. A child never inherits its epic's labels.** Every issue is labelled from its own content;
   propagating the epic's labels down would give every child the same set and destroy the filter's
   value. The `> Epic: #<n>` body header is what groups them.
-- **S18. The shape of a session is chosen at the call site, never in `.agents/parallel.config`.** That
+- **S18. The shape of a session is chosen at the call site, never in `.agents/harness.config`.** That
   file is gitignored and per-machine, so it may hold operational knobs (concurrency, timeouts,
   caps) but nothing that decides whether a human is required.
 - **S19. A scaffold sync never writes through a symlink, into a directory, or over one — at any
@@ -92,3 +94,16 @@
   order of arrival, and is never renumbered, reordered into a different meaning, or reused after
   retirement. Consumers cite invariants by identifier across a sync, so renumbering upstream would
   silently change what every downstream citation means.
+- **S22. In local mode nothing leaves the machine — no GitHub API call and no remote read or
+  write, by any harness command.** A command that cannot work without GitHub refuses and says to
+  set `USE_GITHUB=true` in `.agents/harness.config`, before its first GitHub or remote call,
+  never part-way through. The epic branch reaches a remote only when the user pushes it. The rule
+  admits no exception because local mode exists for repositories whose tracker the developer does
+  not own: exempt one command, and the promise could no longer be reviewed.
+- **S23. A plan is not presented, created as an issue or broken into an epic until a plan
+  review has seen it.** The one exception is `skip plan-review`, chosen at the call site and
+  stated in the final report; a plan review is never skipped by omission or by configuration.
+- **S24. Capturing evidence never mutates shared state and never touches a non-local
+  environment.** It applies no migration, resets no shared database and reaches no staging or
+  production system; a capture that would need any of that is recorded as not captured, with
+  the reason.

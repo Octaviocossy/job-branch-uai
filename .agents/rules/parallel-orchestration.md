@@ -50,6 +50,20 @@ Omit `> Depends on:` when the child has no dependencies.
 > Depends on: #<a>, #<b>
 ```
 
+### Local mode
+
+With `USE_GITHUB=false` in `.agents/harness.config` (ADR-0023), the epic and every child are
+**local issues**: plan files under `.agents/plans/` identified `local-<n>`, never GitHub
+issues. The epic is `<yyyy-mm-dd>-epic-local-<n>-<slug>.md`. Its `## Children & Waves` table
+and `## Dependency Edges` list stand in for the task-list and the waves block, and its
+`> Integration branch:` header names `epic/local-<n>-<slug>`. Each child is
+`<yyyy-mm-dd>-local-<m>-<slug>.md`. Its header carries `> Issue: #local-<m>`,
+`> Epic: #local-<n>` and `> Depends on: #local-<a>, …` above the same `/create-issue`
+house-style body. Branches and commit markers keep their shapes with `local-<m>` in place of
+the number: `local-<m>-<slug>`, `feat(#local-<m>): …`,
+`Merge child #local-<m> (<branch>) into <epic>`. Formats and templates are in
+`.agents/rules/local-mode.md` › Local epics.
+
 ---
 
 ## Epic Integration Branch
@@ -63,8 +77,10 @@ the epic branch's **single writer** across every action, serialized through a
 same-wave children merge one at a time, in whatever order they clear the gate. See
 ADR-0004.
 
-`main` receives the epic's work only once, through the final `epic → main` pull
-request `/execute-epic` opens after every child is integrated. There is no per-child
+`main` receives the epic's work only once, through the epic's **hand-off** after every
+child is integrated: in GitHub mode `/execute-epic` opens the final `epic → main` pull
+request; in local mode it opens nothing and pushes nothing — it prints the push for the
+user to run (Staged Integration Model, below). There is no per-child
 PR and no manual merge step between waves — a single `/execute-epic` invocation loops
 every runnable wave through the full pipeline (run → `--review` → optional
 `--rework` → `--integrate`), advancing as soon as each wave's children are integrated
@@ -96,14 +112,24 @@ Two redundant sources so the graph can always be reconstructed:
 If the plan file is missing, reconstruct the graph from each child's `> Depends on:` lines
 by calling `mcp__github__issue_read` (`method: "get"`) per child. If GitHub data is also missing, ask the user.
 
-### Epic plan file template
+**Local mode.** Both sources are local: the epic plan file (machine-primary, as above) and
+the child plan files' `> Epic: #local-<n>` / `> Depends on:` headers. There is no GitHub
+fallback. If the epic plan file is missing, rebuild the graph from the child plan files
+whose header reads `> Epic: #local-<n>`; `sh .agents/scripts/local-issues.sh list` locates
+them. If those are missing too, ask the user. The local epic's template is in
+`.agents/rules/local-mode.md` › Local epics, not below.
+
+### Epic plan file template (GitHub mode)
+
+`/spec-breakdown` step 8 writes this file, and the two templates must stay identical.
 
 ```markdown
 # Plan: Epic — <title>
 
-> Status: **in-progress**
+> Status: **draft**
 > Created: [YYYY-MM-DD]
 > Issue: #<epic>
+> Integration branch: epic/<epic>-<slug>
 
 ## Goal
 <1–2 sentences>
@@ -125,6 +151,38 @@ by calling `mcp__github__issue_read` (`method: "get"`) per child. If GitHub data
 
 ---
 
+## Selecting the Epic
+
+`/execute-epic` and `/supervise-epic` take an optional **epic argument** next to their
+options (`skip confirm`, `dry-run`), in both modes (`USE_GITHUB` in
+`.agents/harness.config`). When it is given, nothing about the epic is inferred from the
+current branch.
+
+| Mode | Accepted forms | Resolves to |
+|------|----------------|-------------|
+| GitHub | `#<n>` or `<n>` | GitHub issue `<n>`, read with `mcp__github__issue_read` (`method: "get"`); a pull request is refused |
+| Local | `local-<n>` (or `#local-<n>`), or the path to the epic plan file | the one plan whose header reads `> Issue: #local-<n>` (`sh .agents/scripts/local-issues.sh find local-<n>`); a path is accepted only when `find` returns that same file and its name matches `*-epic-local-*.md` |
+
+A reference that belongs to the other backend — `local-<n>` in GitHub mode, `#<n>` or
+`<n>` in local mode — is refused, naming the active mode: an epic lives entirely in the
+backend that created it.
+
+**Without the argument:**
+
+- *GitHub mode* — resolve from the current branch per `issue-resolution.md`, as before.
+- *Local mode* — list candidates with `sh .agents/scripts/local-issues.sh list --epics --open`
+  and keep each epic that still has a child **not done** per the Runnable frontier rule
+  below (derived from git, never from the plan's Status cells). One candidate → name it
+  and ask the user to confirm it; several → list them (ID, title, done/total children)
+  and ask which; none → say so and stop. `skip confirm` never answers this question — it
+  skips the plan display, not the choice of epic. To re-print the hand-off of an epic
+  whose children are all integrated, pass its argument.
+
+`/spec` always passes the epic it has just created (`#<n>` or `local-<n>`), so its
+execution phase never resolves from the branch and never asks.
+
+---
+
 ## Wave / Frontier Algorithm
 
 ### Computing waves (Kahn leveling)
@@ -139,17 +197,34 @@ by calling `mcp__github__issue_read` (`method: "get"`) per child. If GitHub data
 
 The frontier = pending children whose dependencies are **all done**, where **done**
 means the child's merge commit is present on the **epic integration branch** (not
-merged into `main` — `main` only receives the final epic PR):
+merged into `main` — `main` receives the epic only through its hand-off, see Staged
+Integration Model):
 
-- **Done:** `mcp__github__list_commits { owner, repo, sha: "<epic branch>", per_page: 100 }`
-  returns a commit whose message contains `Merge child #<child>` → skip (done). If the
-  epic branch does not exist yet (404), no child is done.
+- **Done:** the epic branch carries a commit whose message **starts with**
+  `Merge child #<child> (` — the runner's merge message
+  (`Merge child #<child> (<branch>) into <epic>`) up to and including the opening
+  parenthesis. Never a substring match: a substring test for `Merge child #1` also
+  matches `Merge child #12 (…)`, so `#1` would read as done the moment `#12` merged.
+  - *GitHub mode:* `mcp__github__list_commits { owner, repo, sha: "<epic branch>", per_page: 100 }`
+    returns a commit whose message starts with `Merge child #<child> (` → done. If the
+    epic branch does not exist yet (404), no child is done.
+  - *Local mode:* no MCP call, no fetch and no 100-commit cap — read the **local** epic
+    branch:
+    ```sh
+    git show-ref --verify --quiet "refs/heads/<epic branch>" &&
+      git log --format=%s "refs/heads/<epic branch>" -- | grep -q '^Merge child #local-<n> ('
+    ```
+    Exit 0 → done. No local epic branch → no child is done. `%s` limits the match to each
+    commit's subject; the pattern is a basic regular expression (plain `grep`, never
+    `-E`), in which `(` is a literal character.
 - **Failed/conflict (this run):** appears in `.worktrees/.mergefail` or
-  `.worktrees/.failed` after a runner invocation → its dependents stay blocked.
+  `.worktrees/.failed` after a runner invocation → its dependents stay blocked. Compare
+  identifiers as whole fields, never substrings — `grep -qx '<child>' .worktrees/.failed`,
+  or `awk -v id='<child>' '$1 == id'` for the two-field `.merged` / `.pushed` lines.
 - **Pending:** otherwise → eligible for the frontier once its dependencies are done.
 
-`/execute-epic` loops this frontier computation across **every runnable wave in one
-invocation** — it does not stop after a single wave.
+`/execute-epic` and `/supervise-epic` loop this frontier computation across **every
+runnable wave in one invocation** — it does not stop after a single wave.
 
 ---
 
@@ -158,7 +233,7 @@ invocation** — it does not stop after a single wave.
 **Input:** an optional `--epic <branch>` flag, then an optional **action flag** —
 `--review`, `--rework`, or `--integrate` — both in the **first** positions, followed by
 one quoted positional arg per child, encoded as `"<issue>:<branch>:<title>"`. A run
-with no action flag is a **plain run**: it implements, commits, and pushes each child,
+with no action flag is a **plain run**: it implements, commits, and (in GitHub mode) pushes each child,
 and never integrates. The action flags are later, separate invocations over the same
 children — one pipeline, four stages:
 
@@ -179,9 +254,22 @@ plain run  →  --review  →  --rework (optional, may repeat)  →  --integrate
 - `--integrate` — requires `--epic`. Merges each named **approved** child into the
   epic branch and deletes its branch (unless `KEEP_CHILD_BRANCHES=1`). This is the
   **only** action that writes to the epic branch — see Epic Integration Branch above.
-- `<issue>` — numeric GitHub issue number (no spaces).
+- `<issue>` — the GitHub issue number `<n>` in GitHub mode, or the local identifier
+  `local-<n>` in local mode (no spaces, no `:`). A record whose identifier does not
+  match the active mode is refused (exit `2`) before anything runs — an epic lives
+  entirely in the backend that created it.
 - `<branch>` — git branch name (no spaces, e.g. `12-keystroke-capture`).
 - `<title>` — human title (may contain spaces and `:`); split is on the **first two colons only**.
+
+**Preparing the epic branch.** Every invocation given `--epic` first checks the epic
+branch out in `.worktrees/__epic__` (its git output goes to `.worktrees/__epic__.log`).
+An **existing local epic branch is attached, never reset**: it holds every child
+already integrated, and in local mode it is the only copy (spec decision 5).
+
+| Local epic branch | GitHub mode | Local mode |
+|-------------------|-------------|------------|
+| exists | Attach. If `origin/<epic>` exists: behind → fast-forward (`merge --ff-only`); ahead → keep (the next `--integrate` push publishes it); diverged → refuse, exit `6`. If it does not exist: publish with `push -u` | Attach |
+| absent | Create with `-b` from `origin/<epic>`; else from `origin/<BASE_BRANCH>` (falling back to the local `BASE_BRANCH`), then publish with `push -u` | Create with `-b` from the local `BASE_BRANCH`; never pushed |
 
 **Output, by action:**
 
@@ -190,9 +278,11 @@ plain run  →  --review  →  --rework (optional, may repeat)  →  --integrate
 - Reads `.worktrees/<branch>.issue.md` per child, if the caller wrote it beforehand —
   the issue body, so the implementing agent has it without GitHub access (Adapter
   Contract). Without it, the agent falls back to the linked plan file alone.
-- Pushes a branch per successful child (commit + push). Never pushes a broken/empty
-  child.
-- Appends `<issue> <branch>` to `.worktrees/.pushed` on success.
+- Commits each successful child on its branch — with the evidence it captured under
+  `.agents/evidence/<issue>/` (`.agents/rules/evidence.md`) — and, in GitHub mode, pushes it.
+  Never commits a broken/empty child.
+- Appends `<issue> <branch>` to `.worktrees/.pushed` on success. In local mode the file
+  keeps its name and means *committed, ready for review*.
 - Appends `<issue>` to `.worktrees/.failed` on agent/worktree/push failure.
 - Never merges — `.worktrees/.merged` and `.worktrees/.mergefail` are untouched.
 
@@ -215,37 +305,68 @@ plain run  →  --review  →  --rework (optional, may repeat)  →  --integrate
 - Reads the same `.worktrees/<branch>.issue.md` the caller wrote before the plain run —
   the issue body, named in the **Spec** prompt, so the headless reviewer has it without
   GitHub access (Adapter Contract).
+- Names the child's evidence, `.agents/evidence/<issue>/evidence.md` in its worktree, in the
+  **Spec** prompt only — or its absence (`.agents/rules/evidence.md` › Reviewing).
 - Reads `$WORKTREES_DIR/.epic-issue.md` if the caller wrote it — the epic issue's body,
   named in the **Spec** prompt for the child's intended scope; the runner itself never
   writes it (no GitHub access).
 
 *`--rework`:*
 
-- Reads `.worktrees/<branch>.feedback` (The Rework Loop), re-dispatches the agent, and
-  appends a `rework(#<issue>): round <n>` commit to the child's branch on success.
+- Reads `.worktrees/<branch>.feedback` (The Rework Loop), re-dispatches the agent, which also
+  re-captures the evidence, and appends a `rework(#<issue>): round <n>` commit to the child's
+  branch on success (pushed in GitHub mode; local only in local mode).
 - Appends `<issue>` to `.worktrees/.failed` if the rework attempt itself fails
   (agent/worktree/push failure) — the same outcome as a plain-run failure.
 
 *`--integrate`:*
 
+- In GitHub mode, first fetches `origin/<epic>` and fast-forwards the epic worktree to
+  it — never a reset. If the two have diverged since the invocation began, the child
+  is appended to `.worktrees/.failed` and not merged.
 - Merges the named child into the epic branch (serialized — see Epic Integration
   Branch above) and appends `<issue> <branch>` to `.worktrees/.merged` on success, or
-  `<issue>` to `.worktrees/.mergefail` on a merge conflict (the child branch stays
-  pushed; only the merge failed). A merge conflict counts as a failure for this run.
-- On a clean merge, deletes the child's branch from origin (`git push origin
-  --delete`, unless `KEEP_CHILD_BRANCHES=1`) — the child is fully contained in the
-  epic branch. A merge conflict never deletes the branch (it stays pushed for a human
-  to resolve).
+  `<issue>` to `.worktrees/.mergefail` when the merge — or, in GitHub mode, the push
+  of the epic branch — fails. The epic branch then goes back to the commit it held
+  just before this merge, and the child branch stays intact (and pushed, in GitHub
+  mode). A merge failure counts as a failure for this run.
+- On a clean merge, unless `KEEP_CHILD_BRANCHES=1`, deletes the child's branch — the
+  child is fully contained in the epic branch: from origin in GitHub mode (`git push
+  origin --delete`); in local mode the **local** branch (`git branch -D`), under the
+  merge lock, after its worktree is removed, and only once the epic branch contains
+  it. A merge failure never deletes the branch (it stays for a human to resolve).
+
+*Local mode (`USE_GITHUB=false` in `.agents/harness.config`):*
+
+The runner runs **no remote command at all** — no `fetch`, `ls-remote`, `push` or
+`push --delete`, even when an `origin` is configured — and works on local refs only
+(spec decision 2). What differs from the outputs above:
+
+| Action | In local mode |
+|--------|---------------|
+| Epic branch preparation | Attaches to the local epic branch, or cuts it with `-b` from the local `BASE_BRANCH`. It is never pushed |
+| Plain run | Commits each child and does not push it. `.worktrees/.pushed` keeps its name and means *committed, ready for review*; a push failure cannot occur |
+| `--review` | Unchanged. A missing child worktree is recreated from the local branch only; if that branch does not exist the child fails — there is no fetch fallback |
+| `--rework` | The `rework(#local-<n>): round <k>` commit stays local |
+| `--integrate` | Merges the local child branch into the local epic branch. Only a real merge conflict is a `.mergefail`. With `KEEP_CHILD_BRANCHES=0` the child's **local** branch is deleted |
+
+Commit markers keep their shapes with the local identifier: `feat(#local-<n>): …`,
+`rework(#local-<n>): round <k>`, `Merge child #local-<n> (<branch>) into <epic>`.
 
 **Exit code** = number of `.failed` + `.mergefail` entries produced by the action just
-run (0 = everything that action touched succeeded).
+run (0 = everything that action touched succeeded). A refusal before any child is
+dispatched exits with a fixed code instead — `2` usage, or an `<issue>` that does not
+match the active mode; `3` over `MAX_CHILDREN`; `4` an agent CLI not on `PATH`; `5` the
+epic branch checked out in the primary worktree; `6` a refused harness config, or an
+epic branch that cannot be prepared without a reset — and the state files then do not
+describe this invocation: the caller relays the runner's stderr instead of reading them.
 
 **Invoke via the Bash tool, one action per call, in pipeline order:**
 
 ```sh
-# 1. plain run — implement, commit, push each child
+# 1. plain run — implement, commit, push (GitHub mode) each child
 sh .agents/scripts/run-parallel-issues.sh --epic epic/55-checkout-redesign "<issue>:<branch>:<title>" ...
-# 2. review the pushed children
+# 2. review the committed children
 sh .agents/scripts/run-parallel-issues.sh --epic epic/55-checkout-redesign --review "<issue>:<branch>:<title>" ...
 # 3. rework any rejected children (repeat up to MAX_REWORK_ROUNDS)
 sh .agents/scripts/run-parallel-issues.sh --epic epic/55-checkout-redesign --rework "<issue>:<branch>:<title>" ...
@@ -283,7 +404,9 @@ a pushed child and its merge into the epic branch.
   headless reviewer has no GitHub access by design (Adapter Contract), so without this
   file the Spec axis would silently fall back to the plan file and miss a case where
   the issue and the plan diverged. The Standards axis reads the corpus pack the runner
-  just built rather than re-reading the standards sources per context (ADR-0008).
+  just built rather than re-reading the standards sources per context (ADR-0008). The Spec
+  axis also reads the evidence the implementer committed,
+  `.agents/evidence/<issue>/evidence.md`, by path; its findings on it are judgement calls.
 - **What it produces.** `.worktrees/<branch>.review.md` — the Standards + Spec report,
   distinguishing **hard violations** (a breach of
   `.agents/ubiquitous-language-invariants.md`,
@@ -293,7 +416,8 @@ a pushed child and its merge into the epic branch.
 - **Its authority differs by execution path:**
   - **`/supervise-epic`** — a hard violation **pre-selects** "reject", with the reason
     loaded; a human may still approve anyway. A judgement call never pre-selects
-    anything — the human weighs it.
+    anything — the human weighs it. The human also sees the child's evidence, beside the
+    report.
   - **`/execute-epic`** — a hard violation **blocks** integration and triggers
     automatic rework (The Rework Loop); a judgement call never blocks, and lands only
     in the ship-note. There is no human to weigh it, so only the objective criterion
@@ -319,7 +443,7 @@ the branch is already pushed.
   report; on `/execute-epic` it holds the report alone, since there is no human text
   to add. `--rework` reads it and builds the re-dispatch prompt from the issue, the
   feedback, and the child's current diff.
-- **Cap:** `MAX_REWORK_ROUNDS` in `.agents/parallel.config` (default `2`). `0`
+- **Cap:** `MAX_REWORK_ROUNDS` in `.agents/harness.config` (default `2`). `0`
   disables rework entirely — a rejection then simply blocks the child, exactly like a
   mergefail. Exhausting the cap has the same effect.
 - **Concurrency:** rework runs automatically and in parallel within the same
@@ -364,19 +488,25 @@ and must never be skipped by omission — this deliberately departs from the
 Setting it to a different command prefix gives the reviewer a different model than the
 implementer: a reviewer that shares the implementer's blind spots is a weaker check.
 
-Override both in `.agents/parallel.config` (copy from `.agents/parallel.config.example`).
+Override both in `.agents/harness.config` (copy it from `.agents/harness.config.example`). This
+is the harness config: per-machine, gitignored, and loaded by every entry point through
+`.agents/scripts/harness-config.sh`. It was `.agents/parallel.config` until ADR-0023 widened it
+beyond the runner. An un-renamed file is refused, never read.
 
 **Security:** `GITHUB_TOKEN` from `.env` is **never** sourced by the runner or the review
 dispatcher — all GitHub API work is done by the orchestrating agent via MCP in the normal
 session. That denies headless agents the token, not necessarily GitHub itself: a CLI that
 loads a project MCP config (`.mcp.json`, `opencode.json`) can still reach GitHub through
-`run-github-mcp.sh`, which sources `.env` on its own. So every headless prompt both
+`run-github-mcp.sh`, which reads only `GITHUB_TOKEN` (from the environment, `.env.mcp`,
+`.env.local` or `.env`) on its own. So every headless prompt both
 pre-materializes its sources by path **and** prohibits GitHub tools outright — the
 prohibition is enforced by the prompt, never assumed from the environment (ADR-0012).
 
 ---
 
 ## Safety & Cleanup
+
+Every variable below is set in `.agents/harness.config`, the harness config, or in the environment.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -390,7 +520,7 @@ prohibition is enforced by the prompt, never assumed from the environment (ADR-0
 | `KEEP_WORKTREES` | 0 | 1 = keep worktrees after success (debugging) |
 | `WORKTREES_DIR` | `.worktrees` | Gitignored directory for worktree checkouts |
 | `EPIC_MERGE_FLAGS` | `--no-ff` | Merge flags used when integrating a child into the epic branch |
-| `KEEP_CHILD_BRANCHES` | 0 | 1 = keep a child's branch after it merges into the epic branch (default deletes it from origin) |
+| `KEEP_CHILD_BRANCHES` | 0 | 1 = keep a child's branch after it merges into the epic branch. `0` deletes it: from origin in GitHub mode; in local mode the **local** branch, once its worktree is removed (with `KEEP_WORKTREES=1` the worktree still holds it, so it is kept) |
 
 Worktrees are removed only on a successful `--integrate` (unless `KEEP_WORKTREES=1`).
 A plain run, `--review`, and `--rework` all **retain** the worktree — through the
@@ -400,10 +530,16 @@ caller wrote before the plain run. A worktree is also retained on failure, for t
 same inspection. The epic branch itself
 is written only through `.worktrees/.merge.lock` (an atomic `mkdir` lock) plus a
 dedicated `.worktrees/__epic__` checkout, so concurrent child merges never race. A
-merge conflict leaves the child branch pushed and intact, records the child in
+merge conflict leaves the child branch intact (and pushed, in GitHub mode), records the child in
 `.worktrees/.mergefail`, blocks its dependents, and is safely retried once a human
 resolves the conflict and re-runs `--integrate` (already-integrated children are
 re-detected as done).
+
+**In local mode the epic branch is never pushed.** It lives only in the local
+repository, cut from the local `BASE_BRANCH`, until the user pushes it (spec decision
+2). In both modes the runner never resets an existing local epic branch — see
+*Preparing the epic branch* in the Runner Contract — and a failed merge is undone only
+back to the commit the epic branch held just before it.
 
 `.corpus-pack.md` and `.epic-issue.md` live in `$WORKTREES_DIR` alongside the state
 files: the pack is rebuilt from scratch by every `--review` invocation (never stale,
@@ -445,13 +581,25 @@ the old inline merge is gone (ADR-0007). Instead, `/execute-epic` runs each runn
 wave through the full pipeline in a single invocation, per child: plain run (push) →
 `--review` → optional `--rework` → `--integrate`. Once a child integrates, the runner
 **deletes its now-redundant branch** (unless `KEEP_CHILD_BRANCHES=1`), so the next
-wave's frontier becomes runnable with **no manual merge step**. Per child,
-`/execute-epic` also **closes the integrated child issue**. A single `/execute-epic`
-invocation loops this wave-by-wave until the epic is fully integrated or blocked, then
-opens **one `epic → main` PR**. The **epic** issue is closed by that PR's
-`Closes #<epic>`; neither the epic issue nor the epic branch is closed/deleted
-mid-flow. Re-running is idempotent: done children are detected from the epic branch's
+wave's frontier becomes runnable with **no manual merge step**. Per child, `/execute-epic` also
+**closes the integrated child issue** — in local mode it sets the child plan's `> Status:` to
+`completed` instead. A single `/execute-epic` invocation loops this wave-by-wave until the
+epic is fully integrated or blocked, then **hands the epic off**. In GitHub mode it opens
+**one `epic → main` PR**, and the **epic** issue is closed by that PR's `Closes #<epic>`. In
+local mode no PR is opened and nothing is pushed: the command prints
+`git push -u origin <epic>` and a suggested
+`gh pr create --base <BASE_BRANCH> --head <epic> --title … --body-file <epic plan>`, with
+no `Closes` line, and the user decides when to run them. Neither the epic issue (or epic
+plan) nor the epic branch is closed or deleted mid-flow.
+Re-running is idempotent: done children are detected from the epic branch's
 commit history, so only the remaining frontier runs.
+
+**Records in local mode.** Every GitHub write the execution commands make — the
+ship-note, closing the child, ticking the epic, the failure comment, the final summary —
+lands in the plan files instead, as dated sections and Status updates; the mapping is in
+`.agents/rules/local-mode.md` › Executing a local epic. Nothing reads these records back —
+execution state is still derived from git (S6), so they are artifacts, like a review
+report (S12) — and no command commits them.
 
 `/supervise-epic` runs the identical pipeline with one addition: before
 `--integrate`, a human decides each child's outcome instead of the hard-violation rule

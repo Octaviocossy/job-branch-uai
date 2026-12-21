@@ -972,7 +972,7 @@ pnpm --filter api test:db            # integración + e2e (requiere la base de p
 
 El código de seguridad se alinea con la versión 8.0 de este documento (Evaluación Parcial 1,
 2026-09-27). Como las figuras de la v8.0 se contradicen entre sí, rige la regla del
-[ADR-0023](../.agents/adr/0023-code-follows-the-spec-class-diagram-first.md): **gobierna el
+[ADR-0101](../.agents/adr/0101-code-follows-the-spec-class-diagram-first.md): **gobierna el
 diagrama de clases 19.13**, la última refinación de la cadena ICONIX del documento; lo que
 19.13 no dibuja se toma del modelo de datos 20.1, las secuencias 19.1–19.2 y la vista de
 métodos 18.10; y una figura que contradice a la gobernante **se registra como errata y nunca se

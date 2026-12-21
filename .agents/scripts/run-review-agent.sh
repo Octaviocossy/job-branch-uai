@@ -12,7 +12,7 @@
 # implementer's blind spots is a weaker check.
 #
 # Why a script rather than calling the CLI directly from the command: REVIEW_AGENT_EXEC_CMD
-# lives in .agents/parallel.config, which is gitignored and per-machine. A slash-command
+# lives in .agents/harness.config, which is gitignored and per-machine. A slash-command
 # wrapper cannot pre-approve a command it is not allowed to know, so it pre-approves this
 # script instead and the config stays free to change.
 #
@@ -29,6 +29,7 @@
 #   2  no prompt argument
 #   3  no reviewer configured — caller should fall back to in-session sub-agents
 #   4  the configured reviewer CLI is not on PATH
+#   5  the harness config was refused (harness_config_load printed why) — never fall back past it
 # 124  the reviewer exceeded REVIEW_TIMEOUT and was terminated
 #   *  whatever the reviewer CLI exited with
 
@@ -45,8 +46,8 @@ fi
 # GITHUB_TOKEN is never sourced here, exactly as in run-parallel-issues.sh: the reviewer
 # reads the working tree and is handed its sources by path. That is not the same as the
 # reviewer having no GitHub access — a CLI that loads a project MCP config can reach GitHub
-# through run-github-mcp.sh, which sources .env itself — so source-by-path is enforced by the
-# caller's prompt, never assumed from the environment (ADR-0012).
+# through run-github-mcp.sh, which reads GITHUB_TOKEN itself — so source-by-path is enforced by
+# the caller's prompt, never assumed from the environment (ADR-0012).
 #
 # The environment wins over the config file, the same precedence run-parallel-issues.sh uses.
 # Sourcing a config that unconditionally clobbers the environment would make a one-off override
@@ -59,9 +60,17 @@ _env_timeout=${REVIEW_TIMEOUT:-}
 AGENT_EXEC_CMD=""
 REVIEW_AGENT_EXEC_CMD=""
 REVIEW_TIMEOUT=""
-CONFIG="$PROJECT_ROOT/.agents/parallel.config"
-# shellcheck disable=SC1090
-[ -f "$CONFIG" ] && . "$CONFIG"
+# The config is loaded the one way every entry point loads it (harness-config.sh, ADR-0023), and
+# from the MAIN checkout: PROJECT_ROOT comes from this script's own path, and harness_config_root
+# maps a linked worktree back to the main checkout, the only place the gitignored
+# .agents/harness.config can exist. So the runner's call (the main checkout's copy, by absolute
+# path, from inside a child's worktree) and /review-branch run inside a linked worktree (that
+# worktree's own copy) read the same file. Outside git, PROJECT_ROOT itself is used. A refusal —
+# an un-renamed .agents/parallel.config, or a USE_GITHUB that is neither true nor false — exits 5.
+# shellcheck disable=SC1091
+. "$PROJECT_ROOT/.agents/scripts/harness-config.sh"
+harness_config_load "$PROJECT_ROOT" || exit 5
+CONFIG="$HARNESS_CONFIG_ROOT/.agents/harness.config"
 [ -n "$_env_review" ] && REVIEW_AGENT_EXEC_CMD=$_env_review
 [ -n "$_env_agent" ] && AGENT_EXEC_CMD=$_env_agent
 [ -n "$_env_timeout" ] && REVIEW_TIMEOUT=$_env_timeout

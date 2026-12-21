@@ -119,7 +119,7 @@ duplicating it per feature. `shared/logger/` exists today and hosts the mandator
 - **Repository port:** `[resource].repository.ts` in `domain/`, exporting both the interface
   (e.g. `ListaUsuarios`) **and** an injection token constant (e.g.
   `export const LISTA_USUARIOS = Symbol("LISTA_USUARIOS")` in `lista-usuarios.repository.ts`).
-  In the security and identity scope the port takes the academic spec's name (ADR-0023), so
+  In the security and identity scope the port takes the academic spec's name (ADR-0101), so
   `ListaUsuarios` keeps it rather than a `[Resource]Repository` name — do not rename it to
   match the pattern.
 - **Repository implementation:** `drizzle-[resource].repository.ts` in `infrastructure/`

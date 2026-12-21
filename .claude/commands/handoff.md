@@ -2,8 +2,11 @@
 description: Hand this conversation off to a fresh background agent that picks up the work immediately
 argument-hint: [what the next session should focus on; also "with-github" | "skip confirm"]
 disable-model-invocation: true
-allowed-tools: Bash(ls .agents/plans/:*), Bash(ls .agents/specs/:*), Bash(git:*), Bash(claude agents --json:*), Bash(claude --bg --name:*)
+allowed-tools: Bash(ls .agents/plans/:*), Bash(ls .agents/specs/:*), Bash(git:*), Bash(claude agents --json:*), Bash(claude --bg --name:*), Bash(sh .agents/scripts/harness-mode.sh:*), Bash(sh .agents/scripts/local-issues.sh:*)
 ---
+
+Harness mode (local mode refuses `with-github` — step 0):
+!`sh .agents/scripts/harness-mode.sh`
 
 Current branch:
 !`git rev-parse --abbrev-ref HEAD`

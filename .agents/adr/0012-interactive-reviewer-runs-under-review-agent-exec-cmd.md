@@ -30,9 +30,10 @@ session.
 first and pass it by path, exactly as the runner does. That is **not** the same as the reviewer
 having no GitHub access, which this ADR originally claimed: a reviewer CLI that reads
 `opencode.json` or `.mcp.json` launches the GitHub MCP server through
-`.agents/scripts/run-github-mcp.sh`, and *that* script sources `.env` itself. So the token reaches
-the reviewer by a path this script does not control, and no CLI flag reliably suppresses it
-(opencode's `--pure` disables plugins, not MCP servers).
+`.agents/scripts/run-github-mcp.sh`, and *that* script itself reads only `GITHUB_TOKEN` (from
+the environment, `.env.mcp`, `.env.local` or `.env`). So the token reaches the reviewer by a
+path this script does not control, and no CLI flag reliably suppresses it (opencode's `--pure`
+disables plugins, not MCP servers).
 
 Passing sources by path therefore has to be enforced by the prompt, not assumed from the
 environment: an external reviewer with GitHub reachable and no pre-fetched issue will go hunting

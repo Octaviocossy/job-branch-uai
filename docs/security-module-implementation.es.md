@@ -8,7 +8,7 @@ v8.0), con el código real detrás de cada punto.
   su ruta y números de línea encima, de modo que cualquier referencia a una línea se pueda comprobar.
 - **Nombres:** los identificadores del ámbito de seguridad usan literalmente los nombres en español de
   la especificación (`Usuario`, `ComponentePermiso`, `Sesion`, `ContextoSeguridad`, …) según el
-  ADR-0023. Los comentarios del código están en inglés.
+  ADR-0101. Los comentarios del código están en inglés.
 - **Términos e invariantes:** los invariantes numerados que se citan aquí (2, 3, 10–14) viven en
   `.agents/ubiquitous-language-invariants.md`; el vocabulario vive en `.agents/ubiquitous-language.md`.
 

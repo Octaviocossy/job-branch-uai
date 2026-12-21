@@ -7,7 +7,7 @@ the real code behind each point.
 - **Excerpts:** every snippet below is copied from that commit by line range, with its path and line
   numbers above it, so a line reference stays checkable.
 - **Naming:** identifiers in the security scope take the spec's Spanish names literally
-  (`Usuario`, `ComponentePermiso`, `Sesion`, `ContextoSeguridad`, …) per ADR-0023. Code comments are in English.
+  (`Usuario`, `ComponentePermiso`, `Sesion`, `ContextoSeguridad`, …) per ADR-0101. Code comments are in English.
 - **Terms and invariants:** the numbered invariants cited here (2, 3, 10–14) live in
   `.agents/ubiquitous-language-invariants.md`; the vocabulary lives in `.agents/ubiquitous-language.md`.
 

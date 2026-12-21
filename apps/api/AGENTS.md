@@ -42,7 +42,7 @@ Zod-schema package. The Drizzle `usuarios` table in `apps/api/src/database/schem
 that schema's shape. See `.agents/ubiquitous-language.md` (repo root) for the canonical entity
 definitions and their aliases-to-avoid. In the security and identity scope the code uses the
 academic spec's names literally (`Usuario`, `ListaUsuarios`, `nombreCompleto`, `agregar`/
-`remover`) — ADR-0023.
+`remover`) — ADR-0101.
 
 Feature modules live under `src/modules/`, one per bounded concern:
 

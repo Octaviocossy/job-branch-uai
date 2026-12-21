@@ -40,9 +40,9 @@ not its author — the rules, the command specs and wrappers, the scripts, the s
 docs, and the scaffold's own vocabulary and invariants. Project-owned means the scaffold seeds it
 and the project fills it in — `AGENTS.md`, `CLAUDE.md`, `.agents/ubiquitous-language.md`,
 `.agents/ubiquitous-language-invariants.md` (ADR-0021), the generated index, the changelog,
-`.agents/labels.md`, `.env.example`, `.gitignore`, `.mcp.json`,
-`opencode.json`, `.agents/parallel.config.example`. Anything a directive does not cover is
-project-owned, which behaves exactly as the old copier did.
+`.agents/labels.md`, `.agents/evidence-recipe.md`, `.env.mcp.example`, `.gitignore`,
+`.mcp.json`, `opencode.json`, `.agents/harness.config.example`. Anything a directive does not
+cover is project-owned, which behaves exactly as the old copier did.
 
 Telling "the scaffold moved and the target did not" apart from "the target edited this" needs a
 record of what the two sides last agreed on, so the script keeps one at
@@ -99,11 +99,25 @@ project content into a file the project actually owns — there it is never re-r
    - Fill in the canonical domain code paths in `.agents/rules/domain-glossary.md`, and the
      runner, file placement, and test command in `.agents/rules/testing.md` — that rule and
      `AGENTS.md` must not be left silently disagreeing.
+   - Fill in `.agents/evidence-recipe.md` — how to start the app, sign in, invoke the backend
+     and find the schema — or write `Not applicable` in a section the project has nothing
+     for. Until then, every ship-note says `Not captured — evidence recipe not filled in`
+     (`.agents/rules/evidence.md`).
    - Configure the GitHub MCP server (`GITHUB_TOKEN` in `.env`,
      `brew install github-mcp-server`) if they intend to use the issue-aware commands
-     (`create-issue`, `update-issue`, `execute-issue`, `comment-issue`, `ship-note`).
-   - Copy `.agents/parallel.config.example` → `.agents/parallel.config` and set
-     `AGENT_EXEC_CMD` if they intend to use `/spec-breakdown`, `/execute-epic`, or `/spec`.
+     (`create-issue`, `update-issue`, `execute-issue`, `comment-issue`, `ship-note`) — or set
+     `USE_GITHUB=false` in `.agents/harness.config` to run everything locally, with no GitHub
+     call and no remote read or write (S22).
+   - Copy `.agents/harness.config.example` → `.agents/harness.config`, the harness's per-machine
+     config, read by the runner, the review dispatcher and the issue and epic commands. Set
+     `AGENT_EXEC_CMD` there if they intend to use `/spec-breakdown`, `/execute-epic`, or `/spec`.
+   - Add a line reading `.agents/harness.config` to the project's `.gitignore`. `.gitignore` is
+     project-owned, so the sync never adds it, and `verify-scaffold.sh` §15 warns until it is
+     there.
+   - If `<target>/.agents/parallel.config` exists, tell them to rename it:
+     `mv .agents/parallel.config .agents/harness.config`. The file was renamed (ADR-0023) and the
+     rename is forced: every entry point (the runner, the review dispatcher, the issue and epic
+     commands) refuses to run until it is.
    - Commit `.agents/scaffold.baseline` along with the rest, so the next sync can tell their
      edits from the scaffold's.
 6. Optional global install tip: to invoke `/install-scaffold` from any project, copy

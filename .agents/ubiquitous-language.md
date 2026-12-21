@@ -30,7 +30,7 @@ design in §19, data model in §20.2. Its Spanish names (`Usuario`, `RamaAplicac
 English (`application`, `cvVersion`, …) except where the source's Spanish is kept literally
 (`Vacante`, `Hito`, `esPerfilSalida`, `fechaVencimiento`, …) — and in the security and identity
 scope, whose classes take the spec's names (`Usuario`, `ListaUsuarios`, `nombreCompleto`;
-ADR-0023).
+ADR-0101).
 
 ---
 

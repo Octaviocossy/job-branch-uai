@@ -24,7 +24,7 @@ The other schemas (`application`, `cv-version`, `empresa`, `vacante`, `hito`, `f
 `recordatorio`, `followup`, `metrics`) cover the job-search domain; `cv-version.schema.ts`'s
 `cvVersionSchema` carries a `snapshotVacanteId` (nullable `z.uuid()`) — the `VersionPerfil →
 Vacante` snapshot reference. In the security and identity scope the names are the academic spec's
-(`Usuario`, `nombreCompleto`), per [ADR-0023](../../.agents/adr/0023-code-follows-the-spec-class-diagram-first.md).
+(`Usuario`, `nombreCompleto`), per [ADR-0101](../../.agents/adr/0101-code-follows-the-spec-class-diagram-first.md).
 
 The canonical entity names, fields, and persistence mapping live in the root
 [`.agents/ubiquitous-language.md`](../../.agents/ubiquitous-language.md).

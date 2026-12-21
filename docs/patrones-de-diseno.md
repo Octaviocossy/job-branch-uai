@@ -8,7 +8,7 @@ y **cómo** está implementado, con el fragmento de código real detrás de cada
 - **Alcance:** los tres paquetes que tienen código propio — `apps/api` (NestJS), `apps/web`
   (Next.js) y `packages/models` (esquemas Zod compartidos).
 - **Nombres:** el ámbito de seguridad e identidad usa literalmente los nombres en español de la
-  especificación académica (`ComponentePermiso`, `Sesion`, `ListaUsuarios`, …, ADR-0023); el resto
+  especificación académica (`ComponentePermiso`, `Sesion`, `ListaUsuarios`, …, ADR-0101); el resto
   del dominio usa identificadores en inglés. Los comentarios del código están en inglés y se citan
   tal cual.
 - **Documentos relacionados:** los dos patrones obligatorios (Composite y Factory) se explican en

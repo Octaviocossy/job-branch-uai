@@ -1,4 +1,4 @@
-/** A form of one Modulo where Acciones execute. Not a ComponentePermiso: it sits outside the tree and grants nothing (ADR-0023). */
+/** A form of one Modulo where Acciones execute. Not a ComponentePermiso: it sits outside the tree and grants nothing (ADR-0101). */
 export class Formulario {
   constructor(
     public readonly id: string,

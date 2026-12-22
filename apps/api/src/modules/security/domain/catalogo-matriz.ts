@@ -28,7 +28,7 @@ export interface AccionDefinicion {
   formularioId: string;
   /** Id of the default group the Accion is first seeded under; a later move by an Administrador survives a re-sync. */
   grupoPorDefecto: string;
-  /** The use cases the Accion traces to. */
+  /** The use cases the Accion traces to; empty when the spec has none for it (chat and backups). */
   cu: readonly CasoDeUso[];
 }
 
@@ -55,6 +55,7 @@ const formulariosPorClave = {
   FOLLOWUP: new Formulario("2663b3d6-f85d-44f5-a1f6-2fb08129c3ca", "Follow-up", modulosPorClave.SEGUIMIENTO.id),
   MATRIZ_PERMISOS: new Formulario("64e43109-41d0-4e09-82fd-436f9d4516ec", "Matriz de permisos", modulosPorClave.ADMINISTRACION.id),
   USUARIOS: new Formulario("461c9ef2-a8d6-4f39-b4d6-e7b8a546be3f", "Usuarios", modulosPorClave.ADMINISTRACION.id),
+  RESPALDOS: new Formulario("e08a649d-489b-4904-a3b1-d33493b85f2f", "Respaldos", modulosPorClave.ADMINISTRACION.id),
 };
 
 export const MODULOS: readonly Modulo[] = Object.values(modulosPorClave);
@@ -75,14 +76,18 @@ export const GRUPOS = {
   PIPELINE_CLONAR: { id: "8fcd1205-d917-4e0f-b627-74b64805af48", nombre: "Clonar rama", descripcion: "CU-07", padreId: PIPELINE_ID },
   PIPELINE_HITOS: { id: "73f661dc-d2aa-4960-85c8-a332e591bb69", nombre: "Hitos y feedback", descripcion: "CU-08", padreId: PIPELINE_ID },
   PIPELINE_ARCHIVAR: { id: "f7879bb9-3eab-4300-8794-6407e3c84de5", nombre: "Archivar rama", descripcion: "CU-09", padreId: PIPELINE_ID },
+  // Under Pipeline so every Persona that already holds that root gets the chat. When the Postulante's interim
+  // Pipeline grant is removed, give this group its own root first: the Postulante must keep the chat.
+  PIPELINE_CHAT: { id: "8f35393c-2f72-4b12-81c3-13b511464e90", nombre: "Mensajes", descripcion: "Chat of an application branch", padreId: PIPELINE_ID },
   PERFILES: { id: "2ca7ffcb-a3c5-416a-975b-1639f66e7fd2", nombre: "Perfiles CV", descripcion: "CU-16", padreId: null },
   ANALITICA: { id: "8bc531b5-160d-48e2-96c6-9ffe202a2d8d", nombre: "Analítica", descripcion: "CU-10, CU-11", padreId: null },
   SEGUIMIENTO: { id: "90c270d4-827c-40f2-8641-bc4de0bfb298", nombre: "Seguimiento", descripcion: "CU-13", padreId: null },
   ADMIN_PERMISOS: { id: "39103bbc-c87a-4f84-bf0d-a555df7764d3", nombre: "Administración de permisos", descripcion: "CU-15", padreId: null },
   ADMIN_USUARIOS: { id: "198429e6-de1e-4cc8-8edb-2cc12dcc6f3a", nombre: "Administración de usuarios", descripcion: "Administration of ListaUsuarios (CU-15)", padreId: null },
+  ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 29 in all. */
+/** One Accion per protected endpoint, 35 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -100,6 +105,8 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "branch.addHito", nombre: "Registrar hito", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_HITOS.id, cu: ["CU-08"] },
   { codigoAccion: "branch.addFeedback", nombre: "Registrar feedback", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_HITOS.id, cu: ["CU-08"] },
   { codigoAccion: "branch.archive", nombre: "Archivar rama", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_ARCHIVAR.id, cu: ["CU-09"] },
+  { codigoAccion: "chat.list", nombre: "Ver mensajes", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
+  { codigoAccion: "chat.send", nombre: "Enviar mensaje", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
   { codigoAccion: "cv.list", nombre: "Listar versiones de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
   { codigoAccion: "cv.create", nombre: "Crear versión de CV", formularioId: formulariosPorClave.NUEVA_VERSION.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
   { codigoAccion: "cv.upload", nombre: "Subir archivo de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
@@ -185,6 +192,10 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   },
   { codigoAccion: "usuario.list", nombre: "Listar usuarios", formularioId: formulariosPorClave.USUARIOS.id, grupoPorDefecto: GRUPOS.ADMIN_USUARIOS.id, cu: ["CU-15"] },
   { codigoAccion: "usuario.view", nombre: "Ver usuario", formularioId: formulariosPorClave.USUARIOS.id, grupoPorDefecto: GRUPOS.ADMIN_USUARIOS.id, cu: ["CU-15"] },
+  { codigoAccion: "backup.list", nombre: "Listar respaldos", formularioId: formulariosPorClave.RESPALDOS.id, grupoPorDefecto: GRUPOS.ADMIN_RESPALDOS.id, cu: [] },
+  { codigoAccion: "backup.create", nombre: "Crear respaldo", formularioId: formulariosPorClave.RESPALDOS.id, grupoPorDefecto: GRUPOS.ADMIN_RESPALDOS.id, cu: [] },
+  { codigoAccion: "backup.verify", nombre: "Verificar respaldo", formularioId: formulariosPorClave.RESPALDOS.id, grupoPorDefecto: GRUPOS.ADMIN_RESPALDOS.id, cu: [] },
+  { codigoAccion: "backup.restore", nombre: "Restaurar respaldo", formularioId: formulariosPorClave.RESPALDOS.id, grupoPorDefecto: GRUPOS.ADMIN_RESPALDOS.id, cu: [] },
 ];
 
 const TODOS_LOS_GRUPOS: readonly GrupoDefinicion[] = Object.values(GRUPOS);

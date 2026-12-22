@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { type SendMessageInput, sendMessageSchema } from "@repo/models";
+import { RequiereAccion } from "../../../common/decorators/requiere-accion.decorator";
 import { PermissionsGuard } from "../../../common/guards/permissions.guard";
 import { ZodValidationPipe } from "../../../common/pipes/zod-validation.pipe";
 import { CurrentUser } from "../../../shared/auth/current-user.decorator";
@@ -49,6 +50,7 @@ export class ChatController {
   ) {}
 
   @Get(":applicationId/messages")
+  @RequiereAccion("chat.list")
   async listMessages(
     @CurrentUser() user: JwtPayload,
     @Param("applicationId") applicationId: string,
@@ -66,6 +68,7 @@ export class ChatController {
   }
 
   @Post(":applicationId/messages")
+  @RequiereAccion("chat.send")
   @UseInterceptors(FileInterceptor("file"))
   async sendMessage(
     @CurrentUser() user: JwtPayload,

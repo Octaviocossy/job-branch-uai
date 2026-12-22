@@ -28,6 +28,7 @@
 | Hito | Job search |
 | ListaUsuarios | Identity and access |
 | MatrizPermisosFactory | Permission matrix |
+| Message | Job search |
 | Metrics | Read models |
 | Modulo | Permission matrix |
 | Output Profile | Job search |

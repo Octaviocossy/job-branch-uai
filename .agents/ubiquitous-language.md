@@ -103,6 +103,7 @@ applications that track each process.
 | Responsible Recruiter | `applications.recruiter_usuario_id` | *Recruiter contact*, *owner* | The registered recruiter (PersonaRecruiter) who answers for an Application (RF12): its creator by default or, when a Postulante applies on their own, the recruiter with the fewest active Applications (invariant 16). Not the Recruiter contact, the embedded text it replaces. |
 | Hito | `Hito` (`hitoSchema`, `hito.schema.ts`); table `hitos` | *HitoProceso* as a code identifier | SPEC `HitoProceso`. One milestone in an Application's `timeline`: the ApplicationStatus at that point plus optional follow-up metadata. Appended by `AddHitoUseCase`. |
 | Feedback | `Feedback` (`feedbackSchema`, `feedback.schema.ts`); table `feedback` | *FeedbackPostMortem* as a code identifier | SPEC `FeedbackPostMortem`. Qualitative post-interview data attached to a Hito (RF04). |
+| Message | `Message` (`messageSchema`, `chat.schema.ts`); tables `conversaciones`, `mensajes` | — | A chat message between the two parties of an Application: its Postulante and its Responsible Recruiter. An attachment is a file named by a link in `contenido` and served only to them (ADR-0103). |
 | Recordatorio | `Recordatorio` (`recordatorioSchema`, `recordatorio.schema.ts`); table `recordatorios` | — | An anti-ghosting follow-up reminder on an Application (RF05/RF13); `estado` starts `pendiente`. |
 
 ### Technical evaluations

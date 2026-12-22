@@ -112,12 +112,12 @@ describe("endpoint permissions audit (invariant 10)", () => {
     expect(repetidos).toEqual([]);
   });
 
-  it("serves every Accion of the catalog from exactly one handler: 35 codes, 35 handlers", () => {
+  it("serves every Accion of the catalog from exactly one handler: 36 codes, 36 handlers", () => {
     const usados = protegidos().map((endpoint) => endpoint.codigo);
     const sinHandler = ACCIONES.map((accion) => accion.codigoAccion).filter((codigo) => !usados.includes(codigo));
 
     expect(sinHandler.map((codigo) => `${codigo} has no handler`)).toEqual([]);
-    expect(ACCIONES).toHaveLength(35);
-    expect(protegidos()).toHaveLength(35);
+    expect(ACCIONES).toHaveLength(36);
+    expect(protegidos()).toHaveLength(36);
   });
 });

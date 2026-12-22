@@ -66,6 +66,17 @@ describe("api utility", () => {
     expect(axios.get).toHaveBeenCalledWith("/users", { params: { page: 1 }, signal });
   });
 
+  it("asks for a Blob on getBlob", async () => {
+    const file = new Blob(["png"]);
+    vi.mocked(axios.get).mockResolvedValue({ data: file, status: 200 });
+    const signal = new AbortController().signal;
+
+    const result = await api.getBlob("/files/1", signal);
+
+    expect(axios.get).toHaveBeenCalledWith("/files/1", { params: undefined, signal, responseType: "blob" });
+    expect(result).toEqual({ type: EResult.SUCCESS, value: file, status: 200 });
+  });
+
   it("passes params and signal in the config position on DELETE", async () => {
     vi.mocked(axios.delete).mockResolvedValue({ data: undefined, status: 204 });
     const signal = new AbortController().signal;

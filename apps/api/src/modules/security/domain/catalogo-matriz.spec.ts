@@ -4,13 +4,13 @@ import { ACCIONES, accionesPorDefectoDe, conDescendientes, FORMULARIOS, GRUPOS, 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Acciones the spec (v8.0) has no use case for. Move one out of here once the spec gives it a CU. */
-const SIN_CASO_DE_USO = ["backup.create", "backup.list", "backup.restore", "backup.verify", "chat.list", "chat.send"];
+const SIN_CASO_DE_USO = ["backup.create", "backup.list", "backup.restore", "backup.verify", "chat.list", "chat.send", "chat.viewAttachment"];
 
 describe("catalogo-matriz", () => {
   const grupos = Object.values(GRUPOS);
 
-  it("holds exactly 35 Acciones", () => {
-    expect(ACCIONES).toHaveLength(35);
+  it("holds exactly 36 Acciones", () => {
+    expect(ACCIONES).toHaveLength(36);
   });
 
   it("has unique codes", () => {

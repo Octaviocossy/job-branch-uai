@@ -77,7 +77,7 @@ created beside the file.
 | CREATE | `apps/web/components/tecnologias-input.tsx` + `.test.tsx` | Chip selector over the catalog |
 | MODIFY | `apps/web/config/permissions.config.ts` + `.test.ts`, `apps/web/components/sidebar.tsx` + `.test.tsx` | Menu, routes, unread badge |
 | MODIFY | `.agents/ubiquitous-language.md`, `-invariants.md`, `-index.md`, `-changelog.md` | Glossary (step 26) |
-| CREATE | `.agents/adr/0102-external-and-published-vacancies-share-one-table.md` | ADR |
+| CREATE | `.agents/adr/0104-external-and-published-vacancies-share-one-table.md` | ADR |
 | MODIFY | `docs/{DOCUMENTACION,ARQUITECTURA,GUIA-ARQUITECTURA-JOBBRANCH,MANUAL-USUARIO,GESTION-RIESGOS,RUNBOOK}.md`, `apps/api/README.md` | Documentation of what this plan adds |
 
 ## Step-by-Step Implementation
@@ -492,7 +492,7 @@ sidebar shows the unread badge on "Notificaciones", on every screen. "Follow-up"
   delivery is mandatory and an email outcome never changes a Notificacion's `estado`; 20, at most one
   Notificacion per event and recipient; 21, a recruiter never receives an Application's private notes
   or salary. Bump dates, add changelog rows, regenerate the index.
-- ADR-0102: external and published vacancies share one table, told apart by `recruiter_usuario_id`.
+- ADR-0104: external and published vacancies share one table, told apart by `recruiter_usuario_id`.
 - `docs/`: update what this plan changes, plus the statements already stale about chat and backups in
   the same sections. The user's untracked PDFs are not touched.
 

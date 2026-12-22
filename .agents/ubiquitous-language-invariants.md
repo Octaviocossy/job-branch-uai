@@ -27,6 +27,8 @@
 - **3. `passwordHash` never leaves `apps/api`.** It is stored only in `usuarios.password_hash` and
   read only by the Usuario entity to `autenticar`; no `@repo/models` type carries it — not
   `Usuario`, not `MeResponse`.
+  The exception is a backup file, which carries the column so that people can still sign in after a
+  restore (ADR-0103).
 - **4. A Postulante has at most one Output Profile.** Making a CvVersion the Output Profile
   demotes the current one (BR-5).
 - **5. A CvVersion leaves `borrador` only with a file attached** (BR-9).
@@ -51,18 +53,29 @@
   change applies from the next login.
 - **14. A Sesion stores its token's SHA-256, never the token, and ends by expiry, never by
   deletion.** `tokenJWT` holds the hash; logout sets `fechaExpiracion` to the moment of logout.
+  The exception is a restore, which replaces the content of every table (ADR-0103).
 - **15. The matrix decides which action; the use case decides on which data.** Ownership — a
   Postulante's own Applications and CvVersions, the evaluations assigned to a Postulante — is
   enforced by the use case, never encoded in the Composite.
-- **16. Only a `Publicada`, unexpired Vacante admits a new Application,** whether applied to or
+- **16. The responsible Recruiter of an Application is the one who published its Vacante** (RF12), a
+  Usuario whose Persona is a `recruiter`. An Application to a Vacante externa has none.
+- **17. Only a `Publicada`, unexpired Vacante admits a new Application,** whether applied to or
   cloned into, and one Postulante holds at most one non-archived Application to it. A Vacante
   externa is exempt.
-- **17. A Vacante notifies its subscribers once, on its first publication.** Resuming or renewing it
+- **18. An EvaluacionTecnica has one attempt, timed by the server.** When its duration runs out or
+  its `fechaLimite` passes, an attempt in progress is delivered with what was answered; only one
+  never started becomes `Vencida` (RF_Core_23, over the contradicting RN-06).
+- **19. A verdict waits for every code item's CorreccionManual and is immutable.** A revision takes
+  a new EvaluacionTecnica (RF24).
+- **20. Only a `Corregida` EvaluacionTecnica changes metrics** — never one `Vencida` or archived
+  without a verdict. An approved one counts as an interview in its CvVersion's ROI, once per
+  Application and only if it was active when the verdict was issued (RF25).
+- **21. A Vacante notifies its subscribers once, on its first publication.** Resuming or renewing it
   notifies nobody.
-- **18. A Postulante has at most 5 active Suscripciones, and no two with equal criteria.**
-- **19. In-app delivery is mandatory; email is an additional copy.** The outcome of the email never
+- **22. A Postulante has at most 5 active Suscripciones, and no two with equal criteria.**
+- **23. In-app delivery is mandatory; email is an additional copy.** The outcome of the email never
   changes a Notificacion's `estado`.
-- **20. One event gives one recipient at most one Notificacion,** guaranteed by the unique
+- **24. One event gives one recipient at most one Notificacion,** guaranteed by the unique
   `(usuario_id, tipo, clave_evento)`.
-- **21. A Recruiter never receives an Application's private data:** the Postulante's `notes` and
+- **25. A Recruiter never receives an Application's private data:** the Postulante's `notes` and
   `salary`, and the `note` and `observaciones` of a Hito the Postulante wrote.

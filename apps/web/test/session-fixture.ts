@@ -28,6 +28,7 @@ export const ALL_POSTULANTE_CODES = [
   "branch.archive",
   "chat.list",
   "chat.send",
+  "chat.viewAttachment",
   "cv.list",
   "cv.create",
   "cv.upload",

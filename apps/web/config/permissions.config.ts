@@ -27,6 +27,7 @@ export const ACTION_PERMISSIONS = {
   addHito: ["branch.addHito"],
   viewChat: ["chat.list"],
   sendMessage: ["chat.send"],
+  viewChatAttachment: ["chat.viewAttachment"],
   createCvVersion: ["cv.create"],
   uploadCv: ["cv.upload"],
   setOutputProfile: ["cv.setOutput"],

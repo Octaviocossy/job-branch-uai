@@ -100,7 +100,7 @@ export const GRUPOS = {
   ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 62 in all. */
+/** One Accion per protected endpoint, 63 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -120,6 +120,7 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "branch.archive", nombre: "Archivar rama", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_ARCHIVAR.id, cu: ["CU-09"] },
   { codigoAccion: "chat.list", nombre: "Ver mensajes", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
   { codigoAccion: "chat.send", nombre: "Enviar mensaje", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
+  { codigoAccion: "chat.viewAttachment", nombre: "Ver adjunto del chat", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
   { codigoAccion: "cv.list", nombre: "Listar versiones de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
   { codigoAccion: "cv.create", nombre: "Crear versión de CV", formularioId: formulariosPorClave.NUEVA_VERSION.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
   { codigoAccion: "cv.upload", nombre: "Subir archivo de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },

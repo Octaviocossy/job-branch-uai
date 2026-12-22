@@ -46,6 +46,9 @@ yarn-error.log*
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 
+# Runtime uploads
+apps/api/uploads/
+
 #Scripts
 **/backups/*.sql
 **/backups/*.json

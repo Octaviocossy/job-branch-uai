@@ -81,7 +81,7 @@ dominio (`.agents/ubiquitous-language.md`) para el detalle completo.
 
 **Nota — sesión y permisos.** Toda petición autenticada exige una `Sesion` viva (tabla
 `sesiones`, persistida), y **todo endpoint salvo el registro, el login y el health** declara su
-propia `Accion` con `@RequiereAccion('<codigo>')`: hay 62 `Accion`es, una por endpoint
+propia `Accion` con `@RequiereAccion('<codigo>')`: hay 63 `Accion`es, una por endpoint
 protegido. La tabla endpoint → `codigoAccion` está en [`apps/api/README.md`](../apps/api/README.md).
 
 Cada `CvVersion` (`Repositorio de perfiles`) puede además llevar un `snapshotVacanteId`
@@ -93,7 +93,7 @@ con la referencia `Application.vacanteId` de la rama; ninguna de las dos quedó 
 un `Recruiter` y recorre los estados `Borrador`, `Publicada`, `Pausada`, `Vencida` y `Cerrada`;
 solo una `Publicada` y no vencida admite postulaciones. Las vacantes que un `Postulante` carga a
 mano para seguir una búsqueda externa conviven en la misma tabla, sin reclutador ni estado
-([ADR-0102](../.agents/adr/0102-external-and-published-vacancies-share-one-table.md)). La primera
+([ADR-0104](../.agents/adr/0104-external-and-published-vacancies-share-one-table.md)). La primera
 publicación emite `vacante.publicada`, y el módulo `notificaciones` avisa una única vez a cada
 `Postulante` con una `Suscripcion` activa que coincida. Ese módulo también escucha los cambios de
 una rama, los mensajes del chat y los recordatorios de seguimiento. Cada evento se guarda como una
@@ -689,9 +689,9 @@ la definición de los permisos por rol de su consumo**. Las fábricas son clases
 ### 4.3 Quién usa las fábricas
 
 **Catálogo semilla — `.../domain/catalogo-matriz.ts`.** Datos puros que definen los 9
-`Modulo`s, los 18 `Formulario`s, los 19 grupos por defecto y las 62 `Accion`es. Cada `Accion`
+`Modulo`s, los 18 `Formulario`s, los 19 grupos por defecto y las 63 `Accion`es. Cada `Accion`
 nombra su `Formulario`, el grupo en que se siembra por primera vez (`grupoPorDefecto`) y los
-casos de uso a los que se traza (`cu`), vacío en las seis de chat y respaldos porque la
+casos de uso a los que se traza (`cu`), vacío en las siete de chat y respaldos porque la
 especificación no tiene un caso de uso para ellas. Los identificadores son permanentes: así la
 sincronización reconoce lo que ya escribió.
 
@@ -944,9 +944,9 @@ la capa unitaria (sin base de datos):
   que `cargarMatriz` reemplaza la raíz; que un `GrupoPermisos` vacío evalúa `false`; que
   `remover` quita solo al hijo con el mismo `id`; y que `Accion.agregar`/`remover` lanzan —
   una hoja no admite hijos (invariante del patrón).
-- **Catálogo semilla** — `security/domain/catalogo-matriz.spec.ts`: exactamente 62 `Accion`es,
+- **Catálogo semilla** — `security/domain/catalogo-matriz.spec.ts`: exactamente 63 `Accion`es,
   con códigos únicos, cada una con un `Formulario` y un grupo por defecto existentes y trazada
-  a al menos un caso de uso, salvo las seis de chat y respaldos; ninguno de los códigos retirados (`board.*`, `candidate.*`);
+  a al menos un caso de uso, salvo las siete de chat y respaldos; ninguno de los códigos retirados (`board.*`, `candidate.*`);
   identificadores UUID distintos; y los auxiliares de recorrido (`subgruposDe`,
   `conDescendientes`, `accionesPorDefectoDe`).
 - **Factory** — `security/application/factories/matriz-permisos.factory.spec.ts`: cada fábrica
@@ -972,7 +972,7 @@ la capa unitaria (sin base de datos):
   reflexión todos los controladores de `src/modules` y verifica que solo el registro, el login
   y el health no lleven código; que todo otro handler lleve `JwtAuthGuard` y luego
   `PermissionsGuard`; que cada código exista en el catálogo; y que ningún código se repita —
-  62 códigos, 62 handlers. Un controlador agregado después queda auditado sin editar el spec.
+  63 códigos, 63 handlers. Un controlador agregado después queda auditado sin editar el spec.
 
 Con la base de datos de pruebas levantada, se suman las capas de integración y e2e:
 `security/infrastructure/drizzle-componente-permiso.repository.int.spec.ts` y las suites

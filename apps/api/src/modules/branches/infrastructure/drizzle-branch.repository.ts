@@ -661,7 +661,7 @@ export class DrizzleBranchRepository implements BranchRepository {
     timeline: Hito[],
     viewerId: string,
   ): Application {
-    // Private to the Postulante: their notes and salary expectations never reach the Recruiter (invariant 21).
+    // Private to the Postulante: their notes and salary expectations never reach the Recruiter (invariant 25).
     const esDueno = row.usuarioId === viewerId;
     const recruiter: Recruiter | undefined = row.recruiterName
       ? {

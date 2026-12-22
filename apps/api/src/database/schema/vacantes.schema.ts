@@ -4,7 +4,7 @@ import { check, date, index, pgTable, text, timestamp, uuid } from "drizzle-orm/
 import { empresas } from "./empresas.schema";
 import { usuarios } from "./usuarios.schema";
 
-// One table for external and published vacancies: `recruiter_usuario_id` tells them apart (ADR-0102).
+// One table for external and published vacancies: `recruiter_usuario_id` tells them apart (ADR-0104).
 export const vacantes = pgTable(
   "vacantes",
   {

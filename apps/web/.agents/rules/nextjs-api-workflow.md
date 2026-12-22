@@ -40,7 +40,7 @@ they always go through a hook.
 |------|---------|
 | `apps/web/config/axios.config.ts` | axios instance, interceptors, retry policy |
 | `apps/web/config/query.config.ts` | `createQueryClient()` — builds the TanStack Query client |
-| `apps/web/utilities/api.utility.ts` | `api.get/post/put/delete` → `Promise<TResult<T>>` |
+| `apps/web/utilities/api.utility.ts` | `api.get/post/put/delete` → `Promise<TResult<T>>`; `api.getBlob` → `Promise<TResult<Blob>>`, for an endpoint that returns a file |
 | `apps/web/utilities/auth-token.utility.ts` | read/write/clear the auth token |
 | `apps/web/models/result.model.ts` | `EResult`, `TResult<T>` (success/error union) |
 | `apps/web/models/api-error.model.ts` | `ApiError`, error categorization, `getUserMessage()` |

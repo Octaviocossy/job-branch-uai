@@ -17,10 +17,12 @@
 | Coincidencia | Job search |
 | ComponentePermiso | Permission matrix |
 | ContextoSeguridad | Permission matrix |
+| CorreccionManual | Technical evaluations |
 | CreateCvVersionRequest | Job search |
 | CvVersion | Job search |
 | Empresa | Job search |
 | EstrategiaNotificacion | Notifications |
+| EvaluacionTecnica | Technical evaluations |
 | Feedback | Job search |
 | FollowupItem | Read models |
 | Formulario | Permission matrix |
@@ -28,6 +30,7 @@
 | Hito | Job search |
 | ListaUsuarios | Identity and access |
 | MatrizPermisosFactory | Permission matrix |
+| Message | Job search |
 | Metrics | Read models |
 | Modulo | Permission matrix |
 | Notificacion | Notifications |
@@ -37,10 +40,15 @@
 | PermissionMatrix | Permission matrix |
 | Persona | Identity and access |
 | PersonaRecruiter | Identity and access |
+| PlantillaTest | Technical evaluations |
 | Postulante | Identity and access |
 | PreferenciaNotificacion | Notifications |
+| Pregunta | Technical evaluations |
 | Recordatorio | Job search |
 | Recruiter contact | Job search |
+| Responsible Recruiter | Job search |
+| RespuestaCandidato | Technical evaluations |
+| ResultadoTecnologia | Technical evaluations |
 | ServicioNotificaciones | Notifications |
 | Sesion | Identity and access |
 | Suscripcion | Job search |

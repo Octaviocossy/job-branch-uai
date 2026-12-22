@@ -51,11 +51,11 @@ document is silent or its figures disagree; they are presented for approval with
 
 ## Glossary Changes
 
-The terms, events and invariants 16–21 listed in the 2026-12-22 row of `.agents/ubiquitous-language-changelog.md`.
+The terms, events and invariants 17 and 21–25 listed in the 2026-12-22 row of `.agents/ubiquitous-language-changelog.md`.
 
 ## ADRs Raised
 
-- `.agents/adr/0102-external-and-published-vacancies-share-one-table.md` — External and published vacancies share one table
+- `.agents/adr/0104-external-and-published-vacancies-share-one-table.md` — External and published vacancies share one table
 
 ## Errata for the document
 

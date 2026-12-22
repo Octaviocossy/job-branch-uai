@@ -5,9 +5,7 @@ export type SendMessagePayload = SendMessageInput & {
   file?: File | null;
 };
 
-function buildMessageBody(
-  input: SendMessagePayload,
-): SendMessageInput | FormData {
+function buildMessageBody(input: SendMessagePayload): SendMessageInput | FormData {
   if (!input.file) {
     return {
       contenido: input.contenido,
@@ -22,21 +20,14 @@ function buildMessageBody(
 }
 
 export const chat_service = {
-  listMessages: (
-    applicationId: string,
-    signal?: AbortSignal,
-  ): Promise<TResult<Message[]>> =>
-    api.get<Message[]>(`/chat/${applicationId}/messages`, undefined, signal),
+  listMessages: (applicationId: string, signal?: AbortSignal): Promise<TResult<Message[]>> => api.get<Message[]>(`/chat/${applicationId}/messages`, undefined, signal),
 
-  sendMessage: (
-    applicationId: string,
-    input: SendMessagePayload,
-  ): Promise<TResult<Message>> => {
+  sendMessage: (applicationId: string, input: SendMessagePayload): Promise<TResult<Message>> => {
     const body = buildMessageBody(input);
 
-    return api.post<SendMessageInput | FormData, Message>(
-      `/chat/${applicationId}/messages`,
-      body,
-    );
+    return api.post<SendMessageInput | FormData, Message>(`/chat/${applicationId}/messages`, body);
   },
+
+  getAttachment: (applicationId: string, fileName: string, signal?: AbortSignal): Promise<TResult<Blob>> =>
+    api.getBlob(`/chat/${applicationId}/attachments/${encodeURIComponent(fileName)}`, signal),
 };

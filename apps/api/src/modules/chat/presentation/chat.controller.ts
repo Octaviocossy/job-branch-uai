@@ -1,5 +1,3 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
 import {
   BadRequestException,
   Body,
@@ -7,7 +5,9 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Post,
+  StreamableFile,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -19,26 +19,14 @@ import { PermissionsGuard } from "../../../common/guards/permissions.guard";
 import { ZodValidationPipe } from "../../../common/pipes/zod-validation.pipe";
 import { CurrentUser } from "../../../shared/auth/current-user.decorator";
 import type { JwtPayload } from "../../../shared/auth/jwt.service";
-import { uploadsDir } from "../../../shared/uploads/uploads-dir";
 import { JwtAuthGuard } from "../../../shared/auth/jwt-auth.guard";
+import { GetAttachmentUseCase } from "../application/use-cases/get-attachment.use-case";
 import { ListMessagesUseCase } from "../application/use-cases/list-messages.use-case";
-import { SendMessageUseCase } from "../application/use-cases/send-message.use-case";
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-const ALLOWED_EXTS = new Set([
-  ".pdf",
-  ".docx",
-  ".zip",
-  ".rar",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-]);
+import { type ChatAttachmentUpload, SendMessageUseCase } from "../application/use-cases/send-message.use-case";
+import { allowedExtension, MAX_ATTACHMENT_BYTES } from "../domain/chat-attachment";
 
 interface UploadedChatFile {
   originalname: string;
-  size: number;
   buffer: Buffer;
 }
 
@@ -48,18 +36,13 @@ export class ChatController {
   constructor(
     private readonly listMessagesUseCase: ListMessagesUseCase,
     private readonly sendMessageUseCase: SendMessageUseCase,
+    private readonly getAttachmentUseCase: GetAttachmentUseCase,
   ) {}
 
   @Get(":applicationId/messages")
   @RequiereAccion("chat.list")
-  async listMessages(
-    @CurrentUser() user: JwtPayload,
-    @Param("applicationId") applicationId: string,
-  ) {
-    const messages = await this.listMessagesUseCase.execute(
-      applicationId,
-      user.sub,
-    );
+  async listMessages(@CurrentUser() user: JwtPayload, @Param("applicationId", ParseUUIDPipe) applicationId: string) {
+    const messages = await this.listMessagesUseCase.execute(applicationId, user.sub);
 
     if (messages === null) {
       throw new NotFoundException(`Application ${applicationId} not found`);
@@ -70,58 +53,43 @@ export class ChatController {
 
   @Post(":applicationId/messages")
   @RequiereAccion("chat.send")
-  @UseInterceptors(FileInterceptor("file"))
+  // Busboy also cuts a file whose size equals the limit, and exactly 10 MB is allowed.
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_ATTACHMENT_BYTES + 1 } }))
   async sendMessage(
     @CurrentUser() user: JwtPayload,
-    @Param("applicationId") applicationId: string,
+    @Param("applicationId", ParseUUIDPipe) applicationId: string,
     @Body(new ZodValidationPipe(sendMessageSchema))
     body: SendMessageInput,
     @UploadedFile() file?: UploadedChatFile,
   ) {
-    let contenido = body.contenido?.trim() ?? "";
-
-    if (file) {
-      const ext = extname(file.originalname).toLowerCase();
-
-      if (!ALLOWED_EXTS.has(ext)) {
-        throw new BadRequestException("Formato de archivo no permitido.");
-      }
-
-      if (file.size > MAX_FILE_SIZE) {
-        throw new BadRequestException("El archivo supera el límite de 10 MB.");
-      }
-
-      const uploadDir = join(uploadsDir(), "chat");
-      if (!existsSync(uploadDir)) {
-        mkdirSync(uploadDir, { recursive: true });
-      }
-
-      const safeName = `${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
-      const fullPath = join(uploadDir, safeName);
-      writeFileSync(fullPath, file.buffer);
-
-      const userCaption = contenido.startsWith("Adjunto: ") ? "" : contenido;
-      const fileRef = `/uploads/chat/${safeName}`;
-
-      contenido = userCaption
-        ? `${userCaption}\n[Archivo: ${file.originalname}](${fileRef})`
-        : `[Archivo: ${file.originalname}](${fileRef})`;
-    }
-
-    if (!contenido) {
-      throw new BadRequestException("El mensaje no puede estar vacío.");
-    }
-
-    const message = await this.sendMessageUseCase.execute(
-      applicationId,
-      user.sub,
-      { ...body, contenido },
-    );
+    const message = await this.sendMessageUseCase.execute(applicationId, user.sub, body, file && this.toUpload(file));
 
     if (!message) {
       throw new NotFoundException(`Application ${applicationId} not found`);
     }
 
     return message;
+  }
+
+  @Get(":applicationId/attachments/:fileName")
+  @RequiereAccion("chat.viewAttachment")
+  async getAttachment(@CurrentUser() user: JwtPayload, @Param("applicationId", ParseUUIDPipe) applicationId: string, @Param("fileName") fileName: string): Promise<StreamableFile> {
+    const attachment = await this.getAttachmentUseCase.execute(applicationId, user.sub, fileName);
+
+    if (!attachment) {
+      throw new NotFoundException("Attachment not found");
+    }
+
+    return new StreamableFile(attachment.content, { type: attachment.contentType, disposition: "attachment" });
+  }
+
+  private toUpload(file: UploadedChatFile): ChatAttachmentUpload {
+    const extension = allowedExtension(file.originalname);
+
+    if (!extension) {
+      throw new BadRequestException("Formato de archivo no permitido.");
+    }
+
+    return { originalName: file.originalname, extension, content: file.buffer };
   }
 }

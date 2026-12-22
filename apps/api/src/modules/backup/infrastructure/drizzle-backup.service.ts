@@ -3,46 +3,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { basename, join, resolve } from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
-import { getTableColumns } from "drizzle-orm";
-import type { PgTable } from "drizzle-orm/pg-core";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import * as schema from "../../../database/schema/index";
 import { uploadsDir } from "../../../shared/uploads/uploads-dir";
-
-/**
- * Every table of the database, parents before children: a restore inserts in this order and deletes in the reverse one.
- * The integration spec fails when the schema has a table this list lacks.
- */
-const TABLAS = {
-  usuarios: schema.usuarios,
-  personas: schema.personas,
-  modulos: schema.modulos,
-  formularios: schema.formularios,
-  componentes: schema.componentes,
-  personaComponentes: schema.personaComponentes,
-  sesiones: schema.sesiones,
-  empresas: schema.empresas,
-  vacantes: schema.vacantes,
-  cvVersions: schema.cvVersions,
-  applications: schema.applications,
-  hitos: schema.hitos,
-  feedback: schema.feedback,
-  recordatorios: schema.recordatorios,
-  conversaciones: schema.conversaciones,
-  mensajes: schema.mensajes,
-  suscripciones: schema.suscripciones,
-  suscripcionCoincidencias: schema.suscripcionCoincidencias,
-  notificaciones: schema.notificaciones,
-  preferenciasNotificacion: schema.preferenciasNotificacion,
-} satisfies Record<string, PgTable>;
-
-type NombreTabla = keyof typeof TABLAS;
-type BackupData = Record<NombreTabla, unknown[]>;
-
-const NOMBRES_TABLAS = Object.keys(TABLAS) as NombreTabla[];
-/** PostgreSQL takes at most 65535 parameters in one statement. */
-const FILAS_POR_INSERT = 1000;
+import { InvalidBackupError, RestoreFailedError } from "../domain/errors/backup.errors";
+import { BACKUP_TABLES, inBatches, parentsFirst, reviveRows, serializeRows } from "./backup-tables";
+import { describeFailure } from "./describe-failure";
 
 export interface BackupSnapshotMetadata {
   id: string;
@@ -76,46 +43,11 @@ export interface RestoreResult {
 
 export interface BackupPayload {
   metadata: BackupSnapshotMetadata;
-  data: BackupData;
+  data: Record<string, unknown[]>;
   uploadsFiles?: Array<{
     relativePath: string;
     base64Content: string;
   }>;
-}
-
-type Fila = Record<string, unknown>;
-
-/** JSON turned dates and binary files into text and objects; the table's columns say which ones to turn back. */
-function revivirFilas(tabla: PgTable, filas: unknown[]): Fila[] {
-  const columnas = Object.entries(getTableColumns(tabla));
-
-  return (filas as Fila[]).map((fila) => {
-    const revivida = { ...fila };
-
-    for (const [nombre, columna] of columnas) {
-      const valor = fila[nombre];
-
-      if (columna.dataType === "date" && typeof valor === "string") {
-        revivida[nombre] = new Date(valor);
-      } else if (columna.getSQLType() === "bytea" && valor) {
-        revivida[nombre] = Buffer.from((valor as { data: number[] }).data);
-      }
-    }
-
-    return revivida;
-  });
-}
-
-/** A node of the permission tree references its parent, which has to be inserted first. */
-function ordenarPorPadre(filas: Fila[]): Fila[] {
-  const porId = new Map(filas.map((fila) => [fila.id, fila]));
-  const profundidad = (fila: Fila): number => {
-    const padre = fila.padreId ? porId.get(fila.padreId) : undefined;
-
-    return padre ? profundidad(padre) + 1 : 0;
-  };
-
-  return filas.some((fila) => fila.padreId) ? [...filas].sort((a, b) => profundidad(a) - profundidad(b)) : filas;
 }
 
 @Injectable()
@@ -193,16 +125,16 @@ export class DrizzleBackupService {
   async createBackup(includeUploads = true): Promise<BackupFileArtifact> {
     const dir = this.ensureBackupDir();
 
-    // One snapshot for every table: a row written meanwhile cannot appear without the row it references.
+    // One snapshot for every table: a row written between two reads could be saved without the row it references.
     const data = await this.db.transaction(
       async (tx) => {
-        const filas = {} as BackupData;
+        const rows: BackupPayload["data"] = {};
 
-        for (const nombre of NOMBRES_TABLAS) {
-          filas[nombre] = await tx.select().from(TABLAS[nombre] as PgTable);
+        for (const { name, table } of BACKUP_TABLES) {
+          rows[name] = serializeRows(await tx.select().from(table));
         }
 
-        return filas;
+        return rows;
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
@@ -233,7 +165,7 @@ export class DrizzleBackupService {
       uploadsFiles,
     };
 
-    writeFileSync(filePath, JSON.stringify(payload, null, 2), "utf8");
+    writeFileSync(filePath, JSON.stringify(payload), "utf8");
     const stats = statSync(filePath);
 
     return {
@@ -326,30 +258,35 @@ export class DrizzleBackupService {
   async restoreBackup(fileNameOrPath: string): Promise<RestoreResult> {
     const verification = this.verifyBackup(fileNameOrPath);
     if (!verification.valid) {
-      throw new Error(`No se puede restaurar el respaldo '${verification.fileName}': ${verification.reason}`);
+      throw new InvalidBackupError(`No se puede restaurar el respaldo '${verification.fileName}': ${verification.reason}`);
     }
 
     const safeName = basename(fileNameOrPath);
     const filePath = join(this.ensureBackupDir(), safeName);
     const payload = JSON.parse(readFileSync(filePath, "utf8")) as BackupPayload;
-    const d = payload.data;
+    let restoredUploads = false;
 
-    await this.db.transaction(async (tx) => {
-      for (const nombre of [...NOMBRES_TABLAS].reverse()) {
-        await tx.delete(TABLAS[nombre]);
-      }
-
-      for (const nombre of NOMBRES_TABLAS) {
-        // A backup older than a table simply does not have it.
-        const filas = ordenarPorPadre(revivirFilas(TABLAS[nombre], d[nombre] ?? []));
-
-        for (let i = 0; i < filas.length; i += FILAS_POR_INSERT) {
-          await tx.insert(TABLAS[nombre] as PgTable).values(filas.slice(i, i + FILAS_POR_INSERT));
+    try {
+      await this.db.transaction(async (tx) => {
+        for (const { table } of [...BACKUP_TABLES].reverse()) {
+          await tx.delete(table);
         }
-      }
-    });
 
-    const restoredUploads = payload.uploadsFiles ? this.restoreUploadsFiles(payload.uploadsFiles) : false;
+        for (const { name, table } of BACKUP_TABLES) {
+          const rows = reviveRows(table, payload.data[name] ?? []);
+
+          for (const batch of inBatches(table, table === schema.componentes ? parentsFirst(rows) : rows)) {
+            await tx.insert(table).values(batch);
+          }
+        }
+
+        // Last step before the commit, so a disk error undoes the tables too.
+        restoredUploads = payload.uploadsFiles ? this.restoreUploadsFiles(payload.uploadsFiles) : false;
+      });
+    } catch (error) {
+      this.logger.error(`Falló la restauración de '${safeName}': ${describeFailure(error)}`);
+      throw new RestoreFailedError();
+    }
 
     return {
       restoredFrom: safeName,

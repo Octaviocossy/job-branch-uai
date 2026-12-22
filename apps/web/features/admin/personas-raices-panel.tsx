@@ -108,7 +108,7 @@ function PersonaRow({ persona, groups }: { persona: PersonaRaices; groups: Grupo
               aria-label={`Grupo a agregar a ${persona.usuario.nombreCompleto}`}
               value={selectedGroupId}
               onChange={(event) => setSelectedGroupId(event.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:text-xs"
             >
               <option value="">Elegí un grupo…</option>
               {availableGroups.map((group) => (
@@ -165,7 +165,7 @@ export function PersonasRaicesPanel() {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left">
+      <table className="w-full min-w-xl text-left">
         <thead>
           <tr className="font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
             <th className="px-3 py-2">Usuario</th>

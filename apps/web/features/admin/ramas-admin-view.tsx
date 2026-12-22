@@ -28,7 +28,7 @@ export function RamasAdminView() {
   const { data, isLoading } = useAllBranches();
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="font-semibold text-foreground text-xl">Ramas</h1>
         <p className="mt-0.5 text-muted-foreground text-sm">Reasigná el responsable de una postulación publicada o reactivá una archivada.</p>
@@ -100,8 +100,8 @@ function RamaCard({ rama, onReasignar, onReactivar }: RamaCardProps) {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-start justify-between gap-3">
-        <div>
+      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-40 wrap-break-word">
           <CardTitle className="text-base">{role}</CardTitle>
           <p className="text-muted-foreground text-sm">{company}</p>
         </div>
@@ -111,14 +111,14 @@ function RamaCard({ rama, onReasignar, onReactivar }: RamaCardProps) {
         </div>
       </CardHeader>
       <CardContent className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-0.5 text-muted-foreground text-sm">
+        <div className="min-w-0 space-y-0.5 wrap-break-word text-muted-foreground text-sm">
           <p>
             Postulante: <span className="text-foreground">{postulante.nombre}</span>
           </p>
           <p>{responsable ? `A cargo de ${responsable.nombre}` : "Postulación externa"}</p>
           <p className="text-xs">Última actualización: {formatearDia(lastUpdated)}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {/* Only a published branch has a responsible Recruiter to change. */}
           {responsable && !archived && canDo("reassignBranch") && (
             <Button type="button" variant="outline" size="sm" aria-label={`Reasignar ${nombreAccesible}`} onClick={() => onReasignar(rama)}>

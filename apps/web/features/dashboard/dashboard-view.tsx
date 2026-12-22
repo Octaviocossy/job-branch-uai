@@ -55,7 +55,7 @@ function Dashboard({ applications }: { applications: Application[] }) {
   const filteredApps = activeStage ? activeApps.filter((a) => a.status === activeStage) : activeApps;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="font-semibold text-foreground text-xl">Dashboard</h1>
         <p className="mt-0.5 text-muted-foreground text-sm">Pipeline activo — {new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })}</p>
@@ -82,7 +82,7 @@ function Dashboard({ applications }: { applications: Application[] }) {
             {activeStage ? "Limpiar filtro" : `${kpis.totalActive} procesos activos`}
           </button>
         </div>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {PIPELINE_STAGES.map((stage) => {
             const stageApps = activeApps.filter((a) => a.status === stage);
             const config = STATUS_CONFIG[stage];
@@ -147,13 +147,13 @@ function Dashboard({ applications }: { applications: Application[] }) {
               <Link
                 key={app.id}
                 href={`/branches/${app.id}`}
-                className="group flex items-center gap-4 rounded-lg border border-border bg-card p-3.5 transition-all hover:border-primary/30 hover:bg-card/80"
+                className="group flex items-center gap-3 rounded-lg border border-border bg-card p-3.5 transition-all hover:border-primary/30 hover:bg-card/80 sm:gap-4"
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-secondary">
                   <Building2 className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <p className="truncate font-medium text-foreground text-sm">{app.company}</p>
                     {ghosting && <span className="rounded bg-red-400/10 px-1.5 py-0.5 font-medium text-[10px] text-red-400">ghosting</span>}
                   </div>
@@ -166,7 +166,7 @@ function Dashboard({ applications }: { applications: Application[] }) {
                 <div className="hidden shrink-0 text-right text-[11px] text-muted-foreground md:block">
                   <p>{daysSince === 0 ? "hoy" : `hace ${daysSince}d`}</p>
                 </div>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100" />
               </Link>
             );
           })}
@@ -183,10 +183,10 @@ function Dashboard({ applications }: { applications: Application[] }) {
             {kpis.ghostingApps.map((app) => {
               const days = differenceInDays(new Date(), new Date(app.lastUpdated));
               return (
-                <div key={app.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-foreground text-sm">{app.company}</span>
-                    <span className="text-muted-foreground text-xs">— {app.role}</span>
+                <div key={app.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium text-foreground text-sm">{app.company}</span>
+                    <span className="truncate text-muted-foreground text-xs">— {app.role}</span>
                   </div>
                   <span className="font-mono text-red-400 text-xs">{days} días sin respuesta</span>
                 </div>

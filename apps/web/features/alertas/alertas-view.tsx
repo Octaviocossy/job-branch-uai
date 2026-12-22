@@ -71,8 +71,8 @@ export function AlertasView() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex items-start justify-between">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Mis Alertas</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Recibí un aviso cuando se publique una vacante que coincida con tus intereses</p>
@@ -97,7 +97,7 @@ export function AlertasView() {
         </p>
       )}
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <ul className="space-y-3 lg:col-span-2">
           {items.length === 0 && <li className="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-foreground">Todavía no creaste ninguna alerta</li>}
           {items.map((alerta) => (
@@ -172,8 +172,8 @@ function AlertaCard({ alerta, pending, onEstado, onEditar, onEliminar }: AlertaC
   const creada = new Date(fechaCreacion).toLocaleDateString("es-AR", { day: "numeric", month: "short" });
 
   return (
-    <div className={cn("flex items-center gap-3 rounded-lg border border-border bg-card p-4", !activa && "opacity-70")}>
-      <div className="min-w-0 flex-1 space-y-1">
+    <div className={cn("flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-4", !activa && "opacity-70")}>
+      <div className="min-w-0 flex-1 basis-full space-y-1 sm:basis-0">
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           {tecnologias.map((tecnologia) => (
             <TecnologiaChip key={tecnologia}>{tecnologia}</TecnologiaChip>

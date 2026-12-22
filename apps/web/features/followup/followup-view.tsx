@@ -43,8 +43,8 @@ export function FollowupView() {
   const acciones = { selectedRamaId: selected?.ramaId, onWrite: setSelectedRamaId, onDone: (ramaId: string) => markFollowupDone.mutate(ramaId) };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Follow-up &amp; Anti-Ghosting</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Gestiona el tiempo de respuesta de tus aplicaciones activas</p>
@@ -57,7 +57,7 @@ export function FollowupView() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {(["critical", "warn", "ok"] as const).map((urgency) => {
           const config = URGENCY_CONFIG[urgency];
           return (
@@ -221,18 +221,18 @@ function FollowupSection({ title, subtitle, urgency, items, selectedRamaId, onWr
       </div>
       <div className="space-y-2">
         {items.map((item) => (
-          <div key={item.ramaId} className={cn("flex items-center gap-3 rounded-lg border bg-card p-3.5 transition-all", config.border)}>
+          <div key={item.ramaId} className={cn("flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3.5 transition-all sm:flex-nowrap", config.border)}>
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-secondary">
               <Building2 className="h-4 w-4 text-muted-foreground" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                 <p className="truncate text-sm font-semibold text-foreground">{item.company}</p>
                 <StatusBadge status={item.status} size="sm" />
               </div>
               <p className="truncate text-xs text-muted-foreground">{item.role}</p>
               {item.contacto && (
-                <div className="mt-1 flex items-center gap-3">
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="flex items-center gap-1 text-[11px] text-muted-foreground/70">
                     <User className="h-3 w-3" /> {item.contacto.nombre}
                   </span>
@@ -254,7 +254,7 @@ function FollowupSection({ title, subtitle, urgency, items, selectedRamaId, onWr
                 </div>
               )}
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-2">
+            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:flex-col sm:items-end sm:justify-normal">
               <span className={cn("font-mono text-xs font-semibold", config.color)}>{item.daysSince}d</span>
               <div className="flex items-center gap-1">
                 <button

@@ -38,7 +38,7 @@ export function AnalyticsView() {
   const totalApplications = funnelBars.find((bar) => bar.stage === "Enviado")?.count ?? 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="text-xl font-semibold text-foreground">Analítica</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">{esRecruiter ? "Métricas de los procesos a tu cargo" : "Métricas de rendimiento de tu pipeline de búsqueda"}</p>
@@ -98,36 +98,38 @@ export function AnalyticsView() {
             {sourceSlices.length === 0 ? (
               <p className="text-xs text-muted-foreground">Sin datos de fuentes todavía.</p>
             ) : (
-              <div className="flex items-center gap-4">
-                <ResponsiveContainer width="50%" height={130}>
-                  <PieChart>
-                    <Pie data={sourceSlices} dataKey="value" cx="50%" cy="50%" innerRadius={35} outerRadius={60} paddingAngle={3} strokeWidth={0}>
-                      {sourceSlices.map((slice, index) => (
-                        <Cell key={slice.name} fill={SOURCE_COLORS[index % SOURCE_COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) {
-                          return null;
-                        }
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="w-full sm:w-1/2">
+                  <ResponsiveContainer width="100%" height={130}>
+                    <PieChart>
+                      <Pie data={sourceSlices} dataKey="value" cx="50%" cy="50%" innerRadius={35} outerRadius={60} paddingAngle={3} strokeWidth={0}>
+                        {sourceSlices.map((slice, index) => (
+                          <Cell key={slice.name} fill={SOURCE_COLORS[index % SOURCE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) {
+                            return null;
+                          }
 
-                        return (
-                          <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-lg">
-                            <p className="font-semibold text-foreground">{payload[0]?.name}</p>
-                            <p className="text-muted-foreground">{payload[0]?.value} aplicaciones</p>
-                          </div>
-                        );
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+                          return (
+                            <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-lg">
+                              <p className="font-semibold text-foreground">{payload[0]?.name}</p>
+                              <p className="text-muted-foreground">{payload[0]?.value} aplicaciones</p>
+                            </div>
+                          );
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
                 <div className="flex-1 space-y-2">
                   {sourceSlices.map((slice, index) => (
-                    <div key={slice.name} className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
+                    <div key={slice.name} className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: SOURCE_COLORS[index % SOURCE_COLORS.length] }} />
-                        <span className="text-muted-foreground">{slice.name}</span>
+                        <span className="truncate text-muted-foreground">{slice.name}</span>
                       </div>
                       <span className="font-mono text-foreground">{slice.value}</span>
                     </div>
@@ -151,16 +153,21 @@ export function AnalyticsView() {
             <p className="text-xs text-muted-foreground">Todavía no hay datos suficientes: hace falta al menos un proceso con avance o rechazo.</p>
           ) : (
             <>
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={overview.heatmap} barGap={4} barSize={16}>
-                  <XAxis dataKey="technology" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
-                  <YAxis hide />
-                  <Tooltip cursor={{ fill: "var(--muted)" }} />
-                  <Bar dataKey="advances" name="Avanzó" fill="var(--chart-2)" radius={[3, 3, 0, 0]} />
-                  <Bar dataKey="rejections" name="Rechazado" fill="var(--chart-5)" radius={[3, 3, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-              <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
+              <div className="overflow-x-auto">
+                {/* Room for each technology to keep its name under its bars. */}
+                <div style={{ minWidth: overview.heatmap.length * 72 }}>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={overview.heatmap} barGap={4} barSize={16}>
+                      <XAxis dataKey="technology" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
+                      <YAxis hide />
+                      <Tooltip cursor={{ fill: "var(--muted)" }} />
+                      <Bar dataKey="advances" name="Avanzó" fill="var(--chart-2)" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="rejections" name="Rechazado" fill="var(--chart-5)" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-3 w-3 rounded bg-chart-2" />
                   Avanzó en el proceso
@@ -187,8 +194,8 @@ export function AnalyticsView() {
             <div className="space-y-3">
               {cvRoiBars.map((bar) => (
                 <div key={bar.cvVersionId}>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <span className="text-sm font-medium text-foreground">{bar.label}</span>
                       <span className="ml-2 text-xs text-muted-foreground">
                         {bar.interviews}/{bar.applications} entrevistas
@@ -211,8 +218,8 @@ export function AnalyticsView() {
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {overview.gaps.map((gap) => (
-                  <div key={gap.skill} className="flex items-center justify-between rounded-md border border-chart-5/20 bg-chart-5/5 px-3 py-2">
-                    <span className="font-mono text-xs text-foreground">{gap.skill}</span>
+                  <div key={gap.skill} className="flex items-center justify-between gap-2 rounded-md border border-chart-5/20 bg-chart-5/5 px-3 py-2">
+                    <span className="min-w-0 truncate font-mono text-xs text-foreground">{gap.skill}</span>
                     <span className="text-[11px] text-chart-5">{gap.missingCount}x</span>
                   </div>
                 ))}
@@ -227,7 +234,7 @@ export function AnalyticsView() {
 
 function StateMessage({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-6xl p-6">
+    <div className="mx-auto max-w-6xl p-4 sm:p-6">
       <p className="text-sm text-muted-foreground">{children}</p>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GrupoPermisosDialog } from "@/features/admin/grupo-permisos-dialog";
@@ -28,13 +28,17 @@ function GrupoNode({ group, childrenByParent, depth, onEdit, onDelete, deletingI
 
   return (
     <li>
-      <div className="rounded-md border border-border/60 bg-secondary/30 p-3" style={{ marginLeft: `${depth * 1.5}rem` }}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
+      {/* The indent is half as wide on a phone, so the depth goes to the classes as a variable. */}
+      <div
+        className="ml-[calc(var(--depth)*0.75rem)] rounded-md border border-border/60 bg-secondary/30 p-3 sm:ml-[calc(var(--depth)*1.5rem)]"
+        style={{ "--depth": depth } as CSSProperties}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-40 wrap-break-word">
             <p className="font-semibold text-foreground text-sm">{group.nombre}</p>
             {group.descripcion && <p className="text-muted-foreground text-xs">{group.descripcion}</p>}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
             {can("security.updateGroup") && (
               <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => onEdit(group)}>
                 <Pencil className="h-3.5 w-3.5" />
@@ -55,7 +59,7 @@ function GrupoNode({ group, childrenByParent, depth, onEdit, onDelete, deletingI
         {acciones.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {acciones.map((accion) => (
-              <span key={accion.id} className="rounded bg-secondary px-1.5 py-0.5 font-mono text-muted-foreground text-xs">
+              <span key={accion.id} className="wrap-anywhere rounded bg-secondary px-1.5 py-0.5 font-mono text-muted-foreground text-xs">
                 {accion.codigoAccion}
               </span>
             ))}
@@ -150,14 +154,14 @@ export function MatrizPermisosView() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="font-semibold text-foreground text-xl">Matriz de permisos</h1>
         <p className="mt-0.5 text-muted-foreground text-sm">Los cambios se aplican en el próximo inicio de sesión de cada persona.</p>
       </div>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle className="text-base">Grupos de permisos</CardTitle>
           {can("security.createGroup") && (
             <Button size="sm" className="gap-2" onClick={openCreate}>

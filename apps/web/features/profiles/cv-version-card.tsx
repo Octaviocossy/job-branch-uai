@@ -77,13 +77,13 @@ export function CvVersionCard({ version, isBest, onEdit, onArchive }: CvVersionC
     <Card data-testid="cv-version" className={cn(isBest && "border-primary/40")}>
       <CardContent className="p-5">
         <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-secondary">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary">
               <FileText className="h-4 w-4 text-primary" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-foreground">{version.name}</p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
+                <p className="min-w-0 wrap-break-word text-sm font-semibold text-foreground">{version.name}</p>
                 {isBest && <span className="rounded bg-primary/20 px-1.5 py-0.5 font-semibold text-[10px] text-primary">BEST</span>}
                 {isOutputProfile && <span className="rounded bg-blue-400/20 px-1.5 py-0.5 font-semibold text-[10px] text-blue-400">SALIDA</span>}
               </div>
@@ -95,17 +95,17 @@ export function CvVersionCard({ version, isBest, onEdit, onArchive }: CvVersionC
 
         {isUsed ? (
           <>
-            <div className="mb-4 grid grid-cols-3 gap-3">
-              <div className="rounded-md bg-secondary p-2.5 text-center">
-                <p className="font-bold text-foreground text-lg">{rendimiento.applications}</p>
+            <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="rounded-md bg-secondary p-2 text-center sm:p-2.5">
+                <p className="font-bold text-base text-foreground sm:text-lg">{rendimiento.applications}</p>
                 <p className="text-[10px] text-muted-foreground">Aplicaciones</p>
               </div>
-              <div className="rounded-md bg-secondary p-2.5 text-center">
-                <p className="font-bold text-foreground text-lg">{rendimiento.interviews}</p>
+              <div className="rounded-md bg-secondary p-2 text-center sm:p-2.5">
+                <p className="font-bold text-base text-foreground sm:text-lg">{rendimiento.interviews}</p>
                 <p className="text-[10px] text-muted-foreground">Entrevistas</p>
               </div>
-              <div className="rounded-md bg-secondary p-2.5 text-center">
-                <p className="font-bold text-blue-400 text-lg">{rate}%</p>
+              <div className="rounded-md bg-secondary p-2 text-center sm:p-2.5">
+                <p className="font-bold text-base text-blue-400 sm:text-lg">{rate}%</p>
                 <p className="text-[10px] text-muted-foreground">ROI</p>
               </div>
             </div>

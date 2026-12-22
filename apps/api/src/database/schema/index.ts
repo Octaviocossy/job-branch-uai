@@ -1,4 +1,6 @@
 export * from "./applications.schema";
+export * from "./branch-audit.schema";
+export * from "./chat-audit.schema";
 export * from "./componentes.schema";
 export * from "./conversaciones.schema";
 export * from "./correcciones-manuales.schema";

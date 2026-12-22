@@ -2,6 +2,7 @@ import "./idioma";
 
 export * from "./fecha-argentina";
 export * from "./schemas/application.schema";
+export * from "./schemas/audit.schema";
 export * from "./schemas/auth.schema";
 export * from "./schemas/chat.schema";
 export * from "./schemas/cv-version.schema";

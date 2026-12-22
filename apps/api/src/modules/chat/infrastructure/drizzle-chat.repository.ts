@@ -3,7 +3,7 @@ import type { Message, SendMessageInput } from "@repo/models";
 import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import { applications, conversaciones, mensajes } from "../../../database/schema/index";
+import { applications, chatAudit, conversaciones, mensajes } from "../../../database/schema/index";
 import type { ChatRepository, SendMessageResult } from "../domain/chat.repository";
 
 @Injectable()
@@ -22,21 +22,36 @@ export class DrizzleChatRepository implements ChatRepository {
       return null;
     }
 
-    const [conversacion] = await this.db.select().from(conversaciones).where(eq(conversaciones.applicationId, applicationId));
+    return this.db.transaction(async (tx) => {
+      const [conversacion] = await tx.select().from(conversaciones).where(eq(conversaciones.applicationId, applicationId));
 
-    if (!conversacion) {
-      return [];
-    }
+      if (!conversacion) {
+        return [];
+      }
 
-    // Marca como leídos los mensajes recibidos de la otra parte que aún no tienen `leidoAt`
-    await this.db
-      .update(mensajes)
-      .set({ leidoAt: new Date() })
-      .where(and(eq(mensajes.conversacionId, conversacion.id), ne(mensajes.usuarioId, userId), isNull(mensajes.leidoAt)));
+      // Marca como leídos los mensajes recibidos de la otra parte que aún no tienen `leidoAt`
+      const marked = await tx
+        .update(mensajes)
+        .set({ leidoAt: new Date() })
+        .where(and(eq(mensajes.conversacionId, conversacion.id), ne(mensajes.usuarioId, userId), isNull(mensajes.leidoAt)))
+        .returning({ id: mensajes.id, usuarioId: mensajes.usuarioId });
 
-    const rows = await this.db.select().from(mensajes).where(eq(mensajes.conversacionId, conversacion.id)).orderBy(asc(mensajes.createdAt));
+      if (marked.length > 0) {
+        await tx.insert(chatAudit).values({
+          branchId: applicationId,
+          conversationId: conversacion.id,
+          messageId: marked[0]?.id,
+          actorUserId: userId,
+          recipientUserId: null,
+          action: "MESSAGES_MARKED_READ",
+          messageCount: marked.length,
+        });
+      }
 
-    return rows.map((row) => this.toMessage(row));
+      const rows = await tx.select().from(mensajes).where(eq(mensajes.conversacionId, conversacion.id)).orderBy(asc(mensajes.createdAt));
+
+      return rows.map((row) => this.toMessage(row));
+    });
   }
 
   async sendMessage(applicationId: string, userId: string, input: SendMessageInput): Promise<SendMessageResult | null> {
@@ -75,9 +90,20 @@ export class DrizzleChatRepository implements ChatRepository {
         throw new Error(`Failed to create message for application ${applicationId}`);
       }
 
+      const destinatarioId = partes.usuarioId === userId ? partes.recruiterUsuarioId : partes.usuarioId;
+      await tx.insert(chatAudit).values({
+        branchId: applicationId,
+        conversationId: conversacion.id,
+        messageId: created.id,
+        actorUserId: userId,
+        recipientUserId: destinatarioId,
+        action: "MESSAGE_SENT",
+        messageCount: 1,
+      });
+
       return {
         message: this.toMessage(created),
-        destinatarioId: partes.usuarioId === userId ? partes.recruiterUsuarioId : partes.usuarioId,
+        destinatarioId,
       };
     });
   }

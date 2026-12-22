@@ -45,5 +45,6 @@ import { PostulacionesController } from "./presentation/postulaciones.controller
     BranchArchivedListener,
     { provide: BRANCH_REPOSITORY, useClass: DrizzleBranchRepository },
   ],
+  exports: [BRANCH_REPOSITORY],
 })
 export class BranchesModule {}

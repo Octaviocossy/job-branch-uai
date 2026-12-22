@@ -5,6 +5,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { validateEnv } from "./config/env.validation";
 import { DatabaseModule } from "./database/database.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
+import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BackupModule } from "./modules/backup/backup.module";
 import { BranchesModule } from "./modules/branches/branches.module";
@@ -33,6 +34,7 @@ import { LoggerModule } from "./shared/logger/logger.module";
     HealthModule,
     UsersModule,
     SecurityModule,
+    AuditModule,
     AuthModule,
     BackupModule,
     CvVersionsModule,

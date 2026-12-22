@@ -63,6 +63,7 @@ describe("PostulanteMatrizFactory", () => {
       "security.viewMatrix",
       "branch.",
       "chat.",
+      "audit.",
       "cv.",
       "followup.",
       "analytics.",
@@ -127,6 +128,7 @@ describe("RecruiterMatrizFactory", () => {
       "security.viewMatrix",
       "branch.",
       "chat.",
+      "audit.",
       "followup.",
       "analytics.",
       "vacante.",
@@ -162,8 +164,8 @@ describe("RecruiterMatrizFactory", () => {
 describe("AdministradorMatrizFactory", () => {
   const factory = new AdministradorMatrizFactory(makeComponenteRepository());
 
-  it("holds auth.*, security.*, usuario.* and backup.*, plus listing, reassigning and reactivating branches and listing Recruiters", () => {
-    const esperadas = [...conPrefijo("auth.", "security.", "usuario.", "backup."), ...RAMAS_DEL_ADMINISTRADOR, "recruiter.list"];
+  it("holds auth.*, security.*, usuario.*, backup.* and audit.*, plus listing, reassigning and reactivating branches and listing Recruiters", () => {
+    const esperadas = [...conPrefijo("auth.", "security.", "usuario.", "backup.", "audit."), ...RAMAS_DEL_ADMINISTRADOR, "recruiter.list"];
 
     expect(accionesDe(factory)).toEqual(esperadas.sort());
   });
@@ -253,6 +255,7 @@ describe("MatrizPermisosFactory", () => {
         GRUPOS.PIPELINE_HITOS,
         GRUPOS.PIPELINE_ARCHIVAR,
         GRUPOS.PIPELINE_CHAT,
+        GRUPOS.PIPELINE_AUDITORIA,
         GRUPOS.PIPELINE_EVALUACIONES,
         GRUPOS.CONSULTA_VACANTES,
         GRUPOS.POSTULACION,

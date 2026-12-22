@@ -22,9 +22,11 @@ one of six (ADR-0016, ADR-0017, ADR-0021):
 `CLAUDE.md` `@`-imports the index, both invariants files and this file; the scaffold vocabulary
 is read on demand.
 
-Domain source: the academic deliverable's latest iteration — UAI *Trabajo de Diploma*, Evaluación
-Parcial 1, document v8.0 of 2026-09-27, which consolidates iterations A–C and adds iteration D; it
-is the project's source of truth. Domain model in §17.4 and §18.2, state machines in §14, detailed
+Domain source: the academic deliverable's latest iteration — UAI *Ingeniería de Software*,
+Evaluación Final, document v8.0 of 2026-09-27 (102 pages), which consolidates iterations A–C and
+adds iteration D; it is the project's source of truth. A second document also labelled v8.0
+(*Trabajo de Diploma*, Evaluación Parcial 1, 106 pages) adds messaging, vacancy publication and
+notifications (RF17–RF20, RF26–RF30) and does not govern. Domain model in §17.4 and §18.2, state machines in §14, detailed
 design in §19, data model in §20.2. Its Spanish names (`Usuario`, `RamaAplicacion`,
 `VersionPerfil`, …) are recorded below as *SPEC* names. Canonical Zod/Drizzle identifiers are
 English (`application`, `cvVersion`, …) except where the source's Spanish is kept literally
@@ -90,7 +92,7 @@ applications that track each process.
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
 | Empresa | `Empresa` (`empresaSchema`, `empresa.schema.ts`); table `empresas` | — | The company behind a Vacante. |
-| Vacante | `Vacante` (`vacanteSchema`, `vacante.schema.ts`); table `vacantes` | — | A job posting, owned by an Empresa, that Applications apply to. |
+| Vacante | `Vacante` (`vacanteSchema`, `vacante.schema.ts`); table `vacantes` | — | A job posting, owned by an Empresa, that Applications apply to. It is `Abierta` from its creation until a Recruiter makes it `Cerrada` (invariant 17). |
 | CvVersion | `CvVersion` (`cvVersionSchema`, `cv-version.schema.ts`); table `cv_versions`; API module `cv-versions` | *Perfil* alone; *VersionPerfil* as a code identifier | SPEC `VersionPerfil`. A labeled, versioned career profile of a Postulante, whose CV or cover-letter file is stored in `archivoCv` (`bytea`). `estado` follows the CvVersion lifecycle below. Nullable `snapshotVacanteId` names the Vacante it was snapshotted for, set by `PATCH /cv-versions/:id/snapshot-vacante`. |
 | Output Profile | `esPerfilSalida` on CvVersion, with `estado` `seleccionado_salida` | — | The CvVersion a Postulante currently presents, set by `POST /cv-versions/:id/output` ("Establecer como Activo Principal"). Only a `disponible` or `seleccionado_salida` version can become one; at most one per Postulante (invariant 4). |
 | CreateCvVersionRequest | `CreateCvVersionRequest` (`createCvVersionRequestSchema`, `cv-version.schema.ts`) | `CreateCvVersionInput` for the request body | The client-facing `POST /cv-versions` body, `{ name, focus, tags? }`; the server derives `estado`, `esPerfilSalida` and tag inheritance (BR-7). `CreateCvVersionInput` is the full persistence input. |
@@ -98,9 +100,24 @@ applications that track each process.
 | ApplicationStatus | `applicationStatusSchema` (defined in `hito.schema.ts`, re-used by `application.schema.ts`) | — | `Enviado`, `Entrevista Técnica`, `RRHH`, `Oferta`, `Rechazado`, `Archivado` — defined beside Hito to avoid a circular import. `Oferta`, `Rechazado` and `Archivado` are terminal (`TERMINAL_STATUSES`, `modules/branches/domain/terminal-statuses.ts`). |
 | PIPELINE_STAGES | constant (`hito.schema.ts`) | *transition order* | The kanban column order: `Enviado`, `RRHH`, `Entrevista Técnica`, `Oferta`, `Rechazado` — no `Archivado`. A display order, not an enforced transition sequence (see Flagged ambiguities). |
 | Recruiter contact | `Recruiter` (`recruiterSchema`, `application.schema.ts`) | *PersonaRecruiter* | The recruiter's contact details embedded in an Application — `{ name, linkedin?, email? }`, persisted as `applications.recruiter_*`. Not a registered Usuario. |
+| Responsible Recruiter | `applications.recruiter_usuario_id` | *Recruiter contact*, *owner* | The registered recruiter (PersonaRecruiter) who answers for an Application (RF12): its creator by default or, when a Postulante applies on their own, the recruiter with the fewest active Applications (invariant 16). Not the Recruiter contact, the embedded text it replaces. |
 | Hito | `Hito` (`hitoSchema`, `hito.schema.ts`); table `hitos` | *HitoProceso* as a code identifier | SPEC `HitoProceso`. One milestone in an Application's `timeline`: the ApplicationStatus at that point plus optional follow-up metadata. Appended by `AddHitoUseCase`. |
 | Feedback | `Feedback` (`feedbackSchema`, `feedback.schema.ts`); table `feedback` | *FeedbackPostMortem* as a code identifier | SPEC `FeedbackPostMortem`. Qualitative post-interview data attached to a Hito (RF04). |
 | Recordatorio | `Recordatorio` (`recordatorioSchema`, `recordatorio.schema.ts`); table `recordatorios` | — | An anti-ghosting follow-up reminder on an Application (RF05/RF13); `estado` starts `pendiente`. |
+
+### Technical evaluations
+
+Iteration D (RF21–RF25, SPEC 19.20): a Recruiter assigns a timed test to an Application and its
+result feeds the analytics. Designed on 2026-12-21, not built yet; the code takes the spec's names.
+
+| Term | Canonical type | Aliases to avoid | Notes |
+|------|----------------|------------------|-------|
+| PlantillaTest | class (SPEC 19.20) | *test* alone, *evaluación* for the template | A reusable, versioned test made of Preguntas, kept in the single CatalogoPlantillas that every Recruiter shares. `activa` plus its publication date give the three states shown: Borrador (never published), Activa, Archivada (published, no longer active). Once assigned it is never edited, only derived into a new version (`clonarVersion`). |
+| Pregunta | abstract class + `PreguntaOpcionMultiple`, `PreguntaCodigo` (SPEC 19.20) | — | One scored item of a PlantillaTest, tagged with the `tecnologia` it measures. Multiple choice corrects itself against its only correct OpcionRespuesta; code carries a language and a rubric, is never executed, and always needs a CorreccionManual. |
+| EvaluacionTecnica | class (SPEC 19.20) | *PlantillaTest*, *Feedback* | One assignment of a PlantillaTest to an Application: its `fechaLimite`, its single attempt and its verdict. Not the template it instantiates, and not Feedback, which is an opinion attached to a Hito. `estado` follows the lifecycle below, one class per state (State pattern). |
+| RespuestaCandidato | class (SPEC 19.20) | — | The Postulante's answer to one Pregunta within an EvaluacionTecnica, saved as it is entered. `requiereRevision` marks the ones that wait for a CorreccionManual. |
+| CorreccionManual | class (SPEC 19.20) | *Feedback* | A Recruiter's scoring of one RespuestaCandidato to a code item against its rubric, recording the evaluator, the date and the observations. |
+| ResultadoTecnologia | class (SPEC 19.20) | *SkillGap* | The score of one corrected EvaluacionTecnica for one technology, approved at the same proportion its PlantillaTest requires overall. Measured evidence: the skill gap prefers it to what is inferred from rejections. |
 
 ### Read models
 
@@ -146,6 +163,18 @@ Enviado → Entrevista Técnica → RRHH → Oferta | Rechazado
 Each transition is recorded as a Hito (invariant 8). `Oferta` and `Rechazado` are terminal and
 allow archiving (`Archivado`, RF09); the terminal-status guards are invariant 9. Stage *order*
 is not enforced — see Flagged ambiguities.
+
+### EvaluacionTecnica `estado` (SPEC 14.4)
+
+```
+Asignada → EnCurso → Entregada → CorreccionAutomatica → PendienteRevision → Corregida
+CorreccionAutomatica → Corregida       (no code items)
+Asignada → Vencida                     (fechaLimite passed, never started)
+any state → Archivada                  (together with its Application)
+```
+
+`EnCurso → Entregada` also happens on its own when time runs out. An evaluation archived before
+`Corregida` is cancelled: it keeps no verdict. Guards: invariants 18–20.
 
 ---
 

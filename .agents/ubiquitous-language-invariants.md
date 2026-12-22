@@ -7,7 +7,7 @@
 > do not copy them here. Number product invariants plainly — `**1. …**`, `**2. …**` — and append,
 > never renumber, so a citation stays stable and never collides with an `S` identifier.
 >
-> **Last updated:** 2026-10-12
+> **Last updated:** 2026-12-21
 > **Budget:** notes 600 · warn 24576 · fail 32768 (bytes)
 
 ---
@@ -51,3 +51,17 @@
 - **15. The matrix decides which action; the use case decides on which data.** Ownership — a
   Postulante's own Applications and CvVersions, the evaluations assigned to a Postulante — is
   enforced by the use case, never encoded in the Composite.
+- **16. Every Application has a responsible Recruiter** (RF12), a Usuario whose Persona is a
+  `recruiter`, never null. Its creator is the default; when a Postulante applies, it is the
+  Recruiter with the fewest active Applications, and with no Recruiter the application is refused.
+  Once created, only an Administrador reassigns it.
+- **17. A Postulante has at most one active Application per Vacante, and a `Cerrada` Vacante takes
+  no new one** (RF02).
+- **18. An EvaluacionTecnica has one attempt, timed by the server.** When its duration runs out or
+  its `fechaLimite` passes, an attempt in progress is delivered with what was answered; only one
+  never started becomes `Vencida` (RF_Core_23, over the contradicting RN-06).
+- **19. A verdict waits for every code item's CorreccionManual and is immutable.** A revision takes
+  a new EvaluacionTecnica (RF24).
+- **20. Only a `Corregida` EvaluacionTecnica changes metrics** — never one `Vencida` or archived
+  without a verdict. An approved one counts as an interview in its CvVersion's ROI, once per
+  Application and only if it was active when the verdict was issued (RF25).

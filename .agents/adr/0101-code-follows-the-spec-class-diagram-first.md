@@ -1,7 +1,7 @@
 # The code follows the spec, class diagram first
 
-The project's source of truth is the academic deliverable's latest iteration (UAI *Trabajo de
-Diploma*, Evaluación Parcial 1, document v8.0 of 2026-09-27), yet its figures contradict one
+The project's source of truth is the academic deliverable's latest iteration (UAI *Ingeniería
+de Software*, Evaluación Final, document v8.0 of 2026-09-27), yet its figures contradict one
 another — on security alone, the "updated domain diagram" 18.9 that the document calls its
 reference model disagrees with the conceptual view 17.5, the methods view 18.10, the sequences
 19.1–19.2, the class diagram 19.13, the data-access objects 19.14 and the data model 20.1. When code

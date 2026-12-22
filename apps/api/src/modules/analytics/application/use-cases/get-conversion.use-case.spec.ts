@@ -14,12 +14,15 @@ describe("GetConversionUseCase", () => {
         id: "a",
         cvVersionId: "cv-1",
         cvVersion: "v1",
+        postulanteId: "ana",
         postulante: "Ana",
         status: "Oferta",
         techStack: [],
         source: null,
         hitoStatuses: ["Enviado", "RRHH", "Entrevista Técnica", "Oferta"],
         habilidadesFaltantes: [],
+        entrevistaObtenida: true,
+        resultados: [],
       },
     ];
     const repo = {

@@ -476,6 +476,47 @@ describe("DrizzleRepositorioEvaluaciones", () => {
     });
   });
 
+  describe("the ROI of the branch's CvVersion", () => {
+    /** An evaluation of `sembrarRama`'s branch with a verdict. */
+    async function corregida(aprobada: boolean) {
+      const datos = await preparar();
+      const { id } = await asignar(datos);
+      await db.update(evaluacionesTecnicas).set({ estado: "Corregida", fechaVeredicto: new Date(), puntajeObtenido: 0, aprobada }).where(eq(evaluacionesTecnicas.id, id));
+
+      return { ...datos, id };
+    }
+
+    const DEL_PERFIL = { perfil: "v1", postulaciones: 1 };
+
+    it("counts the branch only thanks to this evaluation while it has no interview Hito", async () => {
+      const { id, ramaId } = await corregida(true);
+
+      expect(await evaluaciones.rendimientoDelPerfil(id)).toEqual({ ...DEL_PERFIL, entrevistas: 1, soloPorEsta: true });
+
+      await db.insert(hitos).values({ ramaId, tipo: "Entrevista Técnica", date: "2026-12-02", status: "Entrevista Técnica" });
+      expect(await evaluaciones.rendimientoDelPerfil(id)).toEqual({ ...DEL_PERFIL, entrevistas: 1, soloPorEsta: false });
+    });
+
+    it("is not this evaluation's alone when the branch has another approved one", async () => {
+      const { id } = await corregida(true);
+      const [fila] = await db.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.id, id));
+
+      if (!fila) {
+        throw new Error("Missing the evaluation");
+      }
+
+      await db.insert(evaluacionesTecnicas).values({ ...fila, id: randomUUID() });
+
+      expect(await evaluaciones.rendimientoDelPerfil(id)).toEqual({ ...DEL_PERFIL, entrevistas: 1, soloPorEsta: false });
+    });
+
+    it("counts no interview for a failed one", async () => {
+      const { id } = await corregida(false);
+
+      expect(await evaluaciones.rendimientoDelPerfil(id)).toEqual({ ...DEL_PERFIL, entrevistas: 0, soloPorEsta: true });
+    });
+  });
+
   describe("DrizzleRepositorioResultados", () => {
     /** An evaluation of a branch of its own with a verdict, or cancelled before one. */
     async function sinConsolidar(plantillaId: string, { conVeredicto = true } = {}) {

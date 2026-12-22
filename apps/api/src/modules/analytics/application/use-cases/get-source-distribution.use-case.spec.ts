@@ -10,8 +10,34 @@ function makeLogger(): AppLogger {
 describe("GetSourceDistributionUseCase", () => {
   it("counts applications per source", async () => {
     const rows: AnalyticsApplicationRow[] = [
-      { id: "a", cvVersionId: "cv-1", cvVersion: "v1", postulante: "Ana", status: "Enviado", techStack: [], source: "LinkedIn", hitoStatuses: [], habilidadesFaltantes: [] },
-      { id: "b", cvVersionId: "cv-1", cvVersion: "v1", postulante: "Ana", status: "Enviado", techStack: [], source: null, hitoStatuses: [], habilidadesFaltantes: [] },
+      {
+        id: "a",
+        cvVersionId: "cv-1",
+        cvVersion: "v1",
+        postulanteId: "ana",
+        postulante: "Ana",
+        status: "Enviado",
+        techStack: [],
+        source: "LinkedIn",
+        hitoStatuses: [],
+        habilidadesFaltantes: [],
+        entrevistaObtenida: false,
+        resultados: [],
+      },
+      {
+        id: "b",
+        cvVersionId: "cv-1",
+        cvVersion: "v1",
+        postulanteId: "ana",
+        postulante: "Ana",
+        status: "Enviado",
+        techStack: [],
+        source: null,
+        hitoStatuses: [],
+        habilidadesFaltantes: [],
+        entrevistaObtenida: false,
+        resultados: [],
+      },
     ];
     const repo = {
       findApplicationsByUser: vi.fn().mockResolvedValue(rows),

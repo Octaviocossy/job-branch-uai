@@ -29,6 +29,7 @@ const casos = (evaluacion: EvaluacionTecnica = makeCorregida(PROTOTIPO_16_14), r
   const consolidar = new ConsolidarResultadosUseCase(evaluaciones, repositorio, logger);
 
   return {
+    evaluaciones,
     repositorio,
     guardadosDe,
     logger,
@@ -115,6 +116,28 @@ describe("VerResultadoUseCase", () => {
     expect(resultado.tecnologias).toHaveLength(5);
     expect(resultado.tecnologias[1]).toEqual({ tecnologia: "Node.js", puntajeObtenido: 14, puntajeMaximo: 25, aprobada: false });
     expect(uso.repositorio.guardar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an approved one that alone makes its branch count", true, true, 1, { antes: 0, despues: 0.25 }],
+    ["an approved one on a branch that already counted", true, false, 2, { antes: 0.5, despues: 0.5 }],
+    ["a failed one on a branch that does not count", false, true, 1, { antes: 0.25, despues: 0.25 }],
+    ["a failed one on a branch that already counted", false, false, 2, { antes: 0.5, despues: 0.5 }],
+  ])("tells the Postulante what the ROI of the profile is with and without it: %s", async (_caso, aprobada, soloPorEsta, entrevistas, esperado) => {
+    const uso = casos(makeCorregida(PROTOTIPO_16_14, { aprobada }));
+    vi.mocked(uso.evaluaciones.rendimientoDelPerfil).mockResolvedValue({ perfil: "v2.1 — React", postulaciones: 4, entrevistas, soloPorEsta });
+
+    const { impacto } = await uso.ver.execute("postulante-1", "evaluacion-1");
+
+    expect(impacto).toEqual({ perfil: "v2.1 — React", ...esperado });
+    expect(uso.evaluaciones.rendimientoDelPerfil).toHaveBeenCalledExactlyOnceWith("evaluacion-1");
+  });
+
+  it("tells the Recruiter no impact, and does not even read the profile's ROI", async () => {
+    const uso = casos();
+
+    expect((await uso.ver.execute("recruiter-1", "evaluacion-1")).impacto).toBeNull();
+    expect(uso.evaluaciones.rendimientoDelPerfil).not.toHaveBeenCalled();
   });
 
   it.each([

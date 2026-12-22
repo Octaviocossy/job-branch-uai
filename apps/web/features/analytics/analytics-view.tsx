@@ -36,6 +36,7 @@ export function AnalyticsView() {
   const conversionRate = conversionRateFor(overview.conversion, "Oferta");
   const technicalRate = conversionRateFor(overview.conversion, "Entrevista Técnica");
   const totalApplications = funnelBars.find((bar) => bar.stage === "Enviado")?.count ?? 0;
+  const conTests = overview.heatmap.some((entry) => entry.testsPassed > 0 || entry.testsFailed > 0);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
@@ -150,12 +151,12 @@ export function AnalyticsView() {
         </CardHeader>
         <CardContent>
           {overview.heatmap.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Todavía no hay datos suficientes: hace falta al menos un proceso con avance o rechazo.</p>
+            <p className="text-xs text-muted-foreground">Todavía no hay datos suficientes: hace falta al menos un proceso con avance o rechazo, o un test corregido.</p>
           ) : (
             <>
               <div className="overflow-x-auto">
-                {/* Room for each technology to keep its name under its bars. */}
-                <div style={{ minWidth: overview.heatmap.length * 72 }}>
+                {/* Room for each technology to keep its name under its bars, two or four of them. */}
+                <div style={{ minWidth: overview.heatmap.length * (conTests ? 96 : 72) }}>
                   <ResponsiveContainer width="100%" height={220}>
                     <BarChart data={overview.heatmap} barGap={4} barSize={16}>
                       <XAxis dataKey="technology" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
@@ -163,6 +164,8 @@ export function AnalyticsView() {
                       <Tooltip cursor={{ fill: "var(--muted)" }} />
                       <Bar dataKey="advances" name="Avanzó" fill="var(--chart-2)" radius={[3, 3, 0, 0]} />
                       <Bar dataKey="rejections" name="Rechazado" fill="var(--chart-5)" radius={[3, 3, 0, 0]} />
+                      {conTests && <Bar dataKey="testsPassed" name="Test aprobado" fill="var(--chart-1)" radius={[3, 3, 0, 0]} />}
+                      {conTests && <Bar dataKey="testsFailed" name="Test desaprobado" fill="var(--chart-4)" radius={[3, 3, 0, 0]} />}
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -176,6 +179,18 @@ export function AnalyticsView() {
                   <span className="inline-block h-3 w-3 rounded bg-chart-5" />
                   Fue rechazado
                 </span>
+                {conTests && (
+                  <>
+                    <span className="flex items-center gap-1.5">
+                      <span className="inline-block h-3 w-3 rounded bg-chart-1" />
+                      Test aprobado
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="inline-block h-3 w-3 rounded bg-chart-4" />
+                      Test desaprobado
+                    </span>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -185,7 +200,7 @@ export function AnalyticsView() {
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">ROI por Versión de CV</CardTitle>
-          <p className="text-xs text-muted-foreground">Índice de éxito: entrevistas obtenidas / aplicaciones totales</p>
+          <p className="text-xs text-muted-foreground">Índice de éxito: entrevistas obtenidas / aplicaciones totales. Un test aprobado cuenta como entrevista.</p>
         </CardHeader>
         <CardContent>
           {cvRoiBars.length === 0 ? (
@@ -220,7 +235,10 @@ export function AnalyticsView() {
                 {overview.gaps.map((gap) => (
                   <div key={gap.skill} className="flex items-center justify-between gap-2 rounded-md border border-chart-5/20 bg-chart-5/5 px-3 py-2">
                     <span className="min-w-0 truncate font-mono text-xs text-foreground">{gap.skill}</span>
-                    <span className="text-[11px] text-chart-5">{gap.missingCount}x</span>
+                    <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-chart-5">
+                      {gap.measured && <span className="rounded bg-chart-5/15 px-1.5 py-0.5 font-semibold text-[10px]">Medido</span>}
+                      {gap.missingCount}x
+                    </span>
                   </div>
                 ))}
               </div>

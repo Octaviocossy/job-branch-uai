@@ -202,7 +202,7 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 
 The CV file, the cover letter, a Feedback's strengths, weaknesses and verdict, and the observations of a `CorreccionManual` are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
 
-`analytics` covers the caller's own branches, or, for a Recruiter, the branches assigned to them; archived ones included.
+`analytics` covers the caller's own branches, or, for a Recruiter, the branches assigned to them; archived ones included. What the technical evaluations measured feeds it (RF25), all computed on read: a ROI counts as an interview a branch with an `Entrevista Técnica` Hito or an approved evaluation, once, here and in the `rendimiento` of `GET /cv-versions` alike; the heatmap counts the tests approved and failed of each technology; and in the skill gap each Postulante's latest test of a technology wins over a rejection or a Feedback, a failed one marked `measured`. `GET /evaluaciones/:id/resultado` also gives the Postulante, never the Recruiter, the ROI of the branch's CV version without and with that evaluation (`impacto`).
 
 `GET /followup` covers the active branches the caller works on: the published ones assigned to them and their own external ones. It takes no parameter and writes nothing — reminders are raised by a daily job (08:00 Argentina). A branch asks for a follow-up after `FOLLOWUP_WARN_DAYS` without activity and is critical after `FOLLOWUP_CRITICAL_DAYS`; `POST /followup/:ramaId/done` silences it for one warning period, or until a Hito is added.
 

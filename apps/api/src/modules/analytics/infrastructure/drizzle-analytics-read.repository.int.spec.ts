@@ -1,6 +1,18 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { applications, cvVersions, empresas, feedback, hitos, usuarios, vacantes } from "../../../database/schema/index";
+import {
+  applications,
+  cvVersions,
+  empresas,
+  evaluacionesTecnicas,
+  feedback,
+  hitos,
+  plantillasTest,
+  resultadosTecnologia,
+  usuarios,
+  vacantes,
+} from "../../../database/schema/index";
 import { DrizzleAnalyticsReadRepository } from "./drizzle-analytics-read.repository";
 
 describe("DrizzleAnalyticsReadRepository", () => {
@@ -112,6 +124,41 @@ describe("DrizzleAnalyticsReadRepository", () => {
     return rama.id;
   }
 
+  /** A corrected evaluation of a branch and its one result. */
+  async function seedEvaluacion(ramaId: string, { aprobada, fechaVeredicto }: { aprobada: boolean; fechaVeredicto: Date }) {
+    const id = randomUUID();
+    const [plantilla] = await db
+      .insert(plantillasTest)
+      .values({ titulo: "Backend", tecnologias: ["Node.js"], duracionMinutos: 45, puntajeAprobacion: 60, version: "1.0", familiaId: id })
+      .returning();
+
+    if (!plantilla) {
+      throw new Error("Failed to seed the template");
+    }
+
+    const [evaluacion] = await db
+      .insert(evaluacionesTecnicas)
+      .values({
+        ramaId,
+        plantillaId: plantilla.id,
+        recruiterUsuarioId: recruiterId,
+        fechaAsignacion: fechaVeredicto,
+        fechaLimite: fechaVeredicto,
+        fechaVeredicto,
+        estado: "Corregida",
+        puntajeObtenido: aprobada ? 100 : 0,
+        puntajeMaximo: 100,
+        aprobada,
+      })
+      .returning();
+
+    if (!evaluacion) {
+      throw new Error("Failed to seed the evaluation");
+    }
+
+    await db.insert(resultadosTecnologia).values({ evaluacionId: evaluacion.id, tecnologia: "Node.js", puntajeObtenido: aprobada ? 100 : 0, puntajeMaximo: 100, aprobada });
+  }
+
   it("gives a Recruiter the branches assigned to them, archived ones included, and none of a colleague's", async () => {
     const rows = await repo.findApplicationsByUser(recruiterId);
 
@@ -119,12 +166,25 @@ describe("DrizzleAnalyticsReadRepository", () => {
     expect(rows[0]).toMatchObject({
       cvVersionId,
       cvVersion: "v1",
+      postulanteId,
       postulante: "Ana Postulante",
       status: "Rechazado",
       techStack: ["Node.js"],
       hitoStatuses: ["Entrevista Técnica"],
       habilidadesFaltantes: ["Kubernetes"],
+      entrevistaObtenida: true,
+      resultados: [],
     });
+  });
+
+  it("reads what the corrected evaluations of the reader's branches measured, dated by their verdict", async () => {
+    const fechaVeredicto = new Date("2026-12-10T12:00:00Z");
+    await seedEvaluacion(propia, { aprobada: true, fechaVeredicto });
+    await seedEvaluacion(delColega, { aprobada: false, fechaVeredicto });
+
+    const rows = await repo.findApplicationsByUser(recruiterId);
+
+    expect(rows.map(({ resultados }) => resultados)).toEqual([[{ tecnologia: "Node.js", aprobada: true, fecha: fechaVeredicto }]]);
   });
 
   it("gives a Postulante all their branches, and no missing skill that a Recruiter wrote", async () => {

@@ -89,7 +89,10 @@ export function correccion(overrides: Partial<Correccion> = {}): Correccion {
   };
 }
 
-/** The result of `evaluacion()` once corrected: 15 of 20 against a cut of 12, with a gap in TypeScript. */
+/**
+ * The result of `evaluacion()` once corrected, as its Postulante reads it: 15 of 20 against a cut of 12, with a gap in
+ * TypeScript, moving the ROI of the profile from 25% to 37.5%.
+ */
 export function resultado(overrides: Partial<ResultadoEvaluacion> = {}): ResultadoEvaluacion {
   return {
     evaluacion: evaluacion({ estado: "Corregida", fechaVeredicto: "2026-12-23T15:00:00.000Z", puntajeObtenido: 15, aprobada: true }),
@@ -97,6 +100,7 @@ export function resultado(overrides: Partial<ResultadoEvaluacion> = {}): Resulta
       { tecnologia: "React", puntajeObtenido: 9, puntajeMaximo: 10, aprobada: true },
       { tecnologia: "TypeScript", puntajeObtenido: 5, puntajeMaximo: 9, aprobada: false },
     ],
+    impacto: { perfil: "v2.1 — React", antes: 0.25, despues: 0.375 },
     ...overrides,
   };
 }

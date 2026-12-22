@@ -1,11 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { type ApplicationStatus, evaluacionEstadoSchema, TERMINAL_STATUSES, type Tecnologia } from "@repo/models";
-import { and, desc, eq, exists, getTableColumns, gt, inArray, isNotNull, lt, lte, max, not, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, getTableColumns, gt, inArray, isNotNull, lt, lte, max, not, or, type SQL, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
+import { entrevistaObtenida } from "../../../database/entrevista-obtenida";
 import {
   applications,
   correccionesManuales,
+  cvVersions,
   empresas,
   evaluacionesTecnicas,
   hitos,
@@ -20,7 +22,7 @@ import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import { CorreccionManual } from "../domain/correccion-manual";
 import { estadoDe } from "../domain/estado-evaluacion";
 import { ANTICIPACION_RECORDATORIO_MS, EvaluacionTecnica } from "../domain/evaluacion-tecnica";
-import type { EvaluacionConRama, RamaDeEvaluacion, RepositorioEvaluaciones } from "../domain/evaluaciones.repository";
+import type { EvaluacionConRama, RamaDeEvaluacion, RendimientoDelPerfil, RepositorioEvaluaciones } from "../domain/evaluaciones.repository";
 import type { PlantillaTest } from "../domain/plantilla-test";
 import { RespuestaCandidato } from "../domain/respuesta-candidato";
 import { cargarPlantillas } from "./drizzle-catalogo-plantillas.repository";
@@ -360,5 +362,28 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
       .where(and(eq(applications.id, ramaId), eq(applications.recruiterUsuarioId, recruiterId)));
 
     return fila ? (fila.tecnologias as Tecnologia[]) : null;
+  }
+
+  async rendimientoDelPerfil(evaluacionId: string): Promise<RendimientoDelPerfil> {
+    const [rama] = await this.db
+      .select({ id: applications.id, cvVersionId: applications.cvVersionId, perfil: cvVersions.name })
+      .from(evaluacionesTecnicas)
+      .innerJoin(applications, eq(evaluacionesTecnicas.ramaId, applications.id))
+      .innerJoin(cvVersions, eq(applications.cvVersionId, cvVersions.id))
+      .where(eq(evaluacionesTecnicas.id, evaluacionId));
+
+    if (!rama) {
+      throw new Error(`Evaluation ${evaluacionId} has no branch`);
+    }
+
+    const contar = async (condicion: SQL | undefined) => (await this.db.select({ total: count() }).from(applications).where(condicion))[0]?.total ?? 0;
+    const delPerfil = eq(applications.cvVersionId, rama.cvVersionId);
+
+    return {
+      perfil: rama.perfil,
+      postulaciones: await contar(delPerfil),
+      entrevistas: await contar(and(delPerfil, entrevistaObtenida())),
+      soloPorEsta: (await contar(and(eq(applications.id, rama.id), entrevistaObtenida(evaluacionId)))) === 0,
+    };
   }
 }

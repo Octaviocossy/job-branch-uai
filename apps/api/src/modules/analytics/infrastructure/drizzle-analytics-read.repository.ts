@@ -3,8 +3,9 @@ import type { ApplicationStatus } from "@repo/models";
 import { asc, eq, inArray, or } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
+import { entrevistaObtenida } from "../../../database/entrevista-obtenida";
 import { gestionadaPor } from "../../../database/gestionada-por";
-import { applications, cvVersions, feedback, hitos, usuarios } from "../../../database/schema/index";
+import { applications, cvVersions, evaluacionesTecnicas, feedback, hitos, resultadosTecnologia, usuarios } from "../../../database/schema/index";
 import type { AnalyticsApplicationRow, AnalyticsReadRepository } from "../domain/analytics-read.repository";
 
 @Injectable()
@@ -17,10 +18,12 @@ export class DrizzleAnalyticsReadRepository implements AnalyticsReadRepository {
         id: applications.id,
         cvVersionId: applications.cvVersionId,
         cvVersion: cvVersions.name,
+        postulanteId: applications.usuarioId,
         postulante: usuarios.nombreCompleto,
         status: applications.status,
         techStack: applications.techStack,
         source: applications.source,
+        entrevistaObtenida: entrevistaObtenida(),
       })
       .from(applications)
       .innerJoin(cvVersions, eq(applications.cvVersionId, cvVersions.id))
@@ -46,13 +49,38 @@ export class DrizzleAnalyticsReadRepository implements AnalyticsReadRepository {
     }
 
     const faltantes = await this.habilidadesFaltantesPorRama(userId);
+    const resultados = await this.resultadosPorRama(applicationIds);
 
     return applicationRows.map((row) => ({
       ...row,
       status: row.status as ApplicationStatus,
       hitoStatuses: hitoStatusesByApplication.get(row.id) ?? [],
       habilidadesFaltantes: faltantes.get(row.id) ?? [],
+      resultados: resultados.get(row.id) ?? [],
     }));
+  }
+
+  /** What the evaluations of the given branches measured. Only a verdict stores a result (invariant 20). */
+  private async resultadosPorRama(ramaIds: string[]): Promise<Map<string, AnalyticsApplicationRow["resultados"]>> {
+    const rows = await this.db
+      .select({
+        ramaId: evaluacionesTecnicas.ramaId,
+        tecnologia: resultadosTecnologia.tecnologia,
+        aprobada: resultadosTecnologia.aprobada,
+        fecha: evaluacionesTecnicas.fechaVeredicto,
+      })
+      .from(resultadosTecnologia)
+      .innerJoin(evaluacionesTecnicas, eq(resultadosTecnologia.evaluacionId, evaluacionesTecnicas.id))
+      .where(inArray(evaluacionesTecnicas.ramaId, ramaIds))
+      .orderBy(asc(evaluacionesTecnicas.fechaVeredicto), asc(resultadosTecnologia.tecnologia));
+
+    const porRama = new Map<string, AnalyticsApplicationRow["resultados"]>();
+
+    for (const { ramaId, tecnologia, aprobada, fecha } of rows) {
+      porRama.set(ramaId, [...(porRama.get(ramaId) ?? []), { tecnologia, aprobada, fecha: fecha as Date }]);
+    }
+
+    return porRama;
   }
 
   /**

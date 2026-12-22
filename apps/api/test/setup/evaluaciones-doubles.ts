@@ -187,6 +187,8 @@ export const makeRepositorioEvaluaciones = (
         ]),
     ),
     tecnologiasDeRama: vi.fn(async (ramaId, recruiterId) => (rama !== null && rama.id === ramaId && rama.recruiterUsuarioId === recruiterId ? (["React"] as const).slice() : null)),
+    // One of the profile's four applications counts as an interview: this branch, thanks to this evaluation alone.
+    rendimientoDelPerfil: vi.fn(async () => ({ perfil: "v2.1 — React", postulaciones: 4, entrevistas: 1, soloPorEsta: true })),
     ...overrides,
   };
 };

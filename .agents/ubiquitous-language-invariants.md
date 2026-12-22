@@ -67,11 +67,11 @@
 - **18. An EvaluacionTecnica has one attempt, timed by the server.** When its duration runs out or
   its `fechaLimite` passes, an attempt in progress is delivered with what was answered; only one
   never started becomes `Vencida` (RF_Core_23, over the contradicting RN-06).
-- **19. A verdict waits for every code item's CorreccionManual and is immutable.** A revision takes
-  a new EvaluacionTecnica (RF24).
+- **19. A verdict waits for the CorreccionManual of every answered code item and is immutable.** An
+  item left blank scores zero without one. A revision takes a new EvaluacionTecnica (RF24).
 - **20. Only a `Corregida` EvaluacionTecnica changes metrics** — never one `Vencida` or archived
   without a verdict. An approved one counts as an interview in its CvVersion's ROI, once per
-  Application and only if it was active when the verdict was issued (RF25).
+  Application, wherever that ROI is shown (RF25).
 - **21. A Vacante notifies its subscribers once, on its first publication.** Resuming or renewing it
   notifies nobody.
 - **22. A Postulante has at most 5 active Suscripciones, and no two with equal criteria.**
@@ -82,10 +82,12 @@
 - **25. A Recruiter never receives an Application's private data:** the Postulante's `notes` and
   `salary`, and the `observaciones` of a Hito the Postulante wrote. The mirror holds: the
   Postulante never receives the `observaciones` of a Hito a Recruiter or an Administrador wrote.
-  Both parties read those that SYSTEM writes and those of an `Asignación de responsable`.
+  Both parties read those that SYSTEM writes, those of an `Asignación de responsable` and those of an
+  EvaluacionTecnica's Hitos, which the application writes itself.
 - **26. Each kind of Application is worked on by one party.** Only the responsible Recruiter records
   Hitos and Feedback on, clones or archives an Application to a published Vacante; its Postulante reads
-  it and chats. On an Application to a Vacante externa the Postulante does all of it.
+  it, chats and takes its EvaluacionTecnica, whose Hitos the application records. On an Application to a
+  Vacante externa the Postulante does all of it.
 - **27. A CvVersion's name, cover letter and file are frozen from its first Application** (RF07).
   Changing them takes a new CvVersion.
 - **28. Only the documents under `docs/` may be written in Spanish.** The team and the course read them, so they
@@ -94,3 +96,9 @@
 - **29. A Feedback hangs from one `RRHH` or `Entrevista Técnica` Hito,** at most one per Hito, and never changes
   once written (RF04). An archived Application takes none.
 - **30. What the product says to a person is in Spanish:** its screens, emails and error messages (ADR-0024).
+- **31. A Postulante reads the outcome of an EvaluacionTecnica, never its key.** They get the score, the verdict
+  and each ResultadoTecnologia. Which OpcionRespuesta is correct, the rubrics and the `observaciones` of a
+  CorreccionManual never reach them, neither during the attempt nor after the verdict.
+- **32. A closed Application holds no unfinished EvaluacionTecnica and admits no new one.** Archiving it, or
+  reaching `Oferta` or `Rechazado`, cancels the unfinished one without a verdict. Reopening it never revives a
+  cancelled one.

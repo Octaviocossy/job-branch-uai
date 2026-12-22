@@ -1,22 +1,10 @@
 "use client";
 
+import { AlertCircle, Check, CheckCheck, ChevronDown, ChevronUp, FileText, Image as ImageIcon, Loader2, MessageSquare, Paperclip, Smile, X } from "lucide-react";
 import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertCircle,
-  Check,
-  CheckCheck,
-  ChevronDown,
-  ChevronUp,
-  FileText,
-  Image as ImageIcon,
-  Loader2,
-  MessageSquare,
-  Paperclip,
-  Smile,
-  X,
-} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChatAttachment, type ParsedAttachment } from "@/features/chat/chat-attachment";
 import { useChatMessages } from "@/hooks/use-chat-messages";
 import { useSendMessage } from "@/hooks/use-send-message";
 import { EResult } from "@/models";
@@ -24,16 +12,7 @@ import { cn } from "@/utilities/tailwind.utility";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
-const ALLOWED_EXTENSIONS = [
-  ".pdf",
-  ".docx",
-  ".zip",
-  ".rar",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-];
+const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".zip", ".rar", ".png", ".jpg", ".jpeg", ".webp"];
 
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
@@ -46,26 +25,10 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
 ]);
 
-const QUICK_EMOJIS = [
-  "👍",
-  "👏",
-  "🙌",
-  "🔥",
-  "💡",
-  "✅",
-  "😊",
-  "🤝",
-  "🚀",
-  "📅",
-  "💻",
-  "🙏",
-  "❓",
-  "🎉",
-];
+const QUICK_EMOJIS = ["👍", "👏", "🙌", "🔥", "💡", "✅", "😊", "🤝", "🚀", "📅", "💻", "🙏", "❓", "🎉"];
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ??
-  "http://localhost:3001";
+/** The link the API writes for an attachment, and the one it wrote while uploads were public. Only the file name is taken from it. */
+const ATTACHMENT_LINK = /\[Archivo:\s*(.+?)\]\((?:\/uploads\/chat|\/chat\/[^/)\s]+\/attachments)\/([^/)\s]+)\)/;
 
 interface ApplicationChatProps {
   applicationId: string;
@@ -78,18 +41,11 @@ interface ApplicationChatProps {
   defaultMinimized?: boolean;
 }
 
-interface ParsedAttachment {
-  name: string;
-  url: string;
-  isImage: boolean;
-}
-
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   const first = parts[0]?.[0] ?? "";
-  const second =
-    parts.length > 1 ? (parts[1]?.[0] ?? "") : (parts[0]?.[1] ?? "");
+  const second = parts.length > 1 ? (parts[1]?.[0] ?? "") : (parts[0]?.[1] ?? "");
   return (first + second).toUpperCase();
 }
 
@@ -99,10 +55,7 @@ function formatDayLabel(dateInput: string | Date): string {
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
 
-  const isSameDay = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
+  const isSameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
   if (isSameDay(date, today)) return "HOY";
   if (isSameDay(date, yesterday)) return "AYER";
@@ -137,21 +90,19 @@ function parseMessageContent(content: string): {
   text: string;
   attachment: ParsedAttachment | null;
 } {
-  const match = content.match(/\[Archivo:\s*(.+?)\]\((\/uploads\/chat\/.+?)\)/);
+  const match = content.match(ATTACHMENT_LINK);
   if (!match) {
     return { text: content, attachment: null };
   }
 
   const name = match[1]?.trim() ?? "archivo";
-  const rawUrl = match[2]?.trim() ?? "";
-  const url = rawUrl.startsWith("http") ? rawUrl : `${API_BASE_URL}${rawUrl}`;
-  const isImage =
-    /\.(png|jpe?g|webp)$/i.test(name) || /\.(png|jpe?g|webp)$/i.test(rawUrl);
+  const fileName = match[2] ?? "";
+  const isImage = /\.(png|jpe?g|webp)$/i.test(fileName);
   const text = content.replace(match[0], "").trim();
 
   return {
     text,
-    attachment: { name, url, isImage },
+    attachment: { name, fileName, isImage },
   };
 }
 
@@ -161,12 +112,7 @@ function getMessageReceipt(message: unknown): DeliveryReceipt {
   if (!message || typeof message !== "object") return "delivered";
   const record = message as Record<string, unknown>;
 
-  if (
-    record.leido === true ||
-    record.read === true ||
-    Boolean(record.leidoAt) ||
-    Boolean(record.readAt)
-  ) {
+  if (record.leido === true || record.read === true || Boolean(record.leidoAt) || Boolean(record.readAt)) {
     return "read";
   }
 
@@ -180,10 +126,7 @@ function getMessageReceipt(message: unknown): DeliveryReceipt {
 function WhatsAppTicks({ receipt }: { receipt: DeliveryReceipt }) {
   if (receipt === "sent") {
     return (
-      <span
-        title="Enviado"
-        className="inline-flex items-center text-muted-foreground"
-      >
+      <span title="Enviado" className="inline-flex items-center text-muted-foreground">
         <Check className="h-3.5 w-3.5" />
       </span>
     );
@@ -198,10 +141,7 @@ function WhatsAppTicks({ receipt }: { receipt: DeliveryReceipt }) {
   }
 
   return (
-    <span
-      title="Entregado"
-      className="inline-flex items-center text-muted-foreground"
-    >
+    <span title="Entregado" className="inline-flex items-center text-muted-foreground">
       <CheckCheck className="h-3.5 w-3.5" />
     </span>
   );
@@ -230,22 +170,13 @@ export function ApplicationChat({
   const messagesQuery = useChatMessages(applicationId);
   const sendMessage = useSendMessage(applicationId);
 
-  const messages =
-    messagesQuery.data?.type === EResult.SUCCESS
-      ? messagesQuery.data.value
-      : [];
+  const messages = messagesQuery.data?.type === EResult.SUCCESS ? messagesQuery.data.value : [];
 
-  const loadError =
-    messagesQuery.data?.type === EResult.ERROR
-      ? messagesQuery.data.value.getUserMessage()
-      : undefined;
+  const loadError = messagesQuery.data?.type === EResult.ERROR ? messagesQuery.data.value.getUserMessage() : undefined;
 
-  const sendError =
-    localError ??
-    (sendMessage.data?.type === EResult.ERROR
-      ? sendMessage.data.value.getUserMessage()
-      : undefined);
+  const sendError = localError ?? (sendMessage.data?.type === EResult.ERROR ? sendMessage.data.value.getUserMessage() : undefined);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: messages.length is what makes it scroll again when a message arrives
   useEffect(() => {
     if (isMinimized) return;
 
@@ -283,15 +214,11 @@ export function ApplicationChat({
     if (!file) return;
 
     const lowerName = file.name.toLowerCase();
-    const hasValidExtension = ALLOWED_EXTENSIONS.some((ext) =>
-      lowerName.endsWith(ext),
-    );
+    const hasValidExtension = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
     const hasValidMime = ALLOWED_MIME_TYPES.has(file.type) || hasValidExtension;
 
     if (!hasValidMime) {
-      setLocalError(
-        "Formato no autorizado. Usá PDF, DOCX, ZIP, RAR, PNG, JPG o WEBP.",
-      );
+      setLocalError("Formato no autorizado. Usá PDF, DOCX, ZIP, RAR, PNG, JPG o WEBP.");
       event.target.value = "";
       return;
     }
@@ -344,8 +271,7 @@ export function ApplicationChat({
 
     if ((!texto && !attachedFile) || sendMessage.isPending) return;
 
-    const finalText =
-      texto || (attachedFile ? `Adjunto: ${attachedFile.name}` : "");
+    const finalText = texto || (attachedFile ? `Adjunto: ${attachedFile.name}` : "");
 
     const payload = attachedFile
       ? ({
@@ -377,8 +303,7 @@ export function ApplicationChat({
     }
   }
 
-  const canSend =
-    Boolean(contenido.trim() || attachedFile) && !sendMessage.isPending;
+  const canSend = Boolean(contenido.trim() || attachedFile) && !sendMessage.isPending;
 
   return (
     <div
@@ -391,52 +316,36 @@ export function ApplicationChat({
       <button
         type="button"
         onClick={() => setIsMinimized((prev) => !prev)}
+        aria-expanded={!isMinimized}
         className="flex w-full items-center justify-between border-border border-b bg-card px-3.5 py-2.5 text-left transition-colors hover:bg-secondary/40"
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="relative shrink-0">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 font-semibold text-primary text-xs">
-              {getInitials(otherPartyName)}
-            </div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 font-semibold text-primary text-xs">{getInitials(otherPartyName)}</div>
             <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
           </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="truncate font-semibold text-foreground text-sm">
-                {otherPartyName}
-              </h2>
-              {messages.length > 0 && (
-                <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground">
-                  {messages.length}
-                </span>
-              )}
+              <h2 className="truncate font-semibold text-foreground text-sm">{otherPartyName}</h2>
+              {messages.length > 0 && <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground">{messages.length}</span>}
             </div>
-            <p className="truncate text-muted-foreground text-xs">
-              {otherPartySubtitle}
-            </p>
+            <p className="truncate text-muted-foreground text-xs">{otherPartySubtitle}</p>
           </div>
         </div>
 
         <span
-          aria-label={isMinimized ? "Expandir chat" : "Minimizar chat"}
+          aria-hidden="true"
           className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         >
-          {isMinimized ? (
-            <ChevronUp className="h-4 w-4" />
-          ) : (
-            <ChevronDown className="h-4 w-4" />
-          )}
+          {isMinimized ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </span>
       </button>
 
       {/* Cuerpo del chat */}
       {!isMinimized && (
         <>
-          <div
-            ref={messagesContainerRef}
-            className="flex-1 overflow-y-auto px-3.5 py-3"
-          >
+          <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-3.5 py-3">
             {messagesQuery.isPending ? (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -452,57 +361,36 @@ export function ApplicationChat({
                 <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-muted-foreground">
                   <MessageSquare className="h-5 w-5" />
                 </div>
-                <p className="font-semibold text-foreground text-sm">
-                  {canCompose ? "Iniciá la conversación" : "Todavía no hay mensajes"}
-                </p>
-                {canCompose && (
-                  <p className="mt-1 max-w-60 text-muted-foreground text-xs">
-                    Escribí un mensaje, enviá emojis o compartí archivos del
-                    proceso.
-                  </p>
-                )}
+                <p className="font-semibold text-foreground text-sm">{canCompose ? "Iniciá la conversación" : "Todavía no hay mensajes"}</p>
+                {canCompose && <p className="mt-1 max-w-60 text-muted-foreground text-xs">Escribí un mensaje, enviá emojis o compartí archivos del proceso.</p>}
               </div>
             ) : (
               <div className="space-y-1">
                 {messages.map((message, index) => {
                   const isMine = message.usuarioId === currentUserId;
-                  const prevMessage =
-                    index > 0 ? messages[index - 1] : undefined;
+                  const prevMessage = index > 0 ? messages[index - 1] : undefined;
 
                   const currentDay = formatDayLabel(message.createdAt);
-                  const prevDay = prevMessage
-                    ? formatDayLabel(prevMessage.createdAt)
-                    : null;
+                  const prevDay = prevMessage ? formatDayLabel(prevMessage.createdAt) : null;
                   const showDaySeparator = currentDay !== prevDay;
 
-                  const isGrouped =
-                    !showDaySeparator &&
-                    prevMessage?.usuarioId === message.usuarioId;
+                  const isGrouped = !showDaySeparator && prevMessage?.usuarioId === message.usuarioId;
 
                   const senderName = isMine ? currentUserName : otherPartyName;
                   const receipt = getMessageReceipt(message);
-                  const { text, attachment } = parseMessageContent(
-                    message.contenido,
-                  );
+                  const { text, attachment } = parseMessageContent(message.contenido);
 
                   return (
                     <div key={message.id}>
                       {showDaySeparator && (
                         <div className="my-3.5 flex items-center gap-3">
                           <div className="h-px flex-1 bg-border" />
-                          <span className="font-semibold text-[10px] text-muted-foreground tracking-wider">
-                            {currentDay}
-                          </span>
+                          <span className="font-semibold text-[10px] text-muted-foreground tracking-wider">{currentDay}</span>
                           <div className="h-px flex-1 bg-border" />
                         </div>
                       )}
 
-                      <div
-                        className={cn(
-                          "group flex items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-secondary/40",
-                          !isGrouped && "mt-1.5",
-                        )}
-                      >
+                      <div className={cn("group flex items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-secondary/40", !isGrouped && "mt-1.5")}>
                         {isGrouped ? (
                           <div className="w-8 shrink-0 pt-0.5 text-right text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
                             {formatTime(message.createdAt)}
@@ -511,9 +399,7 @@ export function ApplicationChat({
                           <div
                             className={cn(
                               "flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-semibold text-xs",
-                              isMine
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-secondary text-foreground ring-1 ring-border",
+                              isMine ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground ring-1 ring-border",
                             )}
                           >
                             {getInitials(senderName)}
@@ -523,55 +409,19 @@ export function ApplicationChat({
                         <div className="min-w-0 flex-1 space-y-1.5">
                           {!isGrouped && (
                             <div className="mb-0.5 flex items-baseline gap-1.5">
-                              <span className="font-semibold text-foreground text-xs">
-                                {senderName}
-                              </span>
-                              <span className="text-[11px] text-muted-foreground">
-                                · {formatTime(message.createdAt)}
-                              </span>
+                              <span className="font-semibold text-foreground text-xs">{senderName}</span>
+                              <span className="text-[11px] text-muted-foreground">· {formatTime(message.createdAt)}</span>
                             </div>
                           )}
 
-                          {text && (
-                            <p className="whitespace-pre-wrap wrap-break-word text-foreground/90 text-sm leading-relaxed">
-                              {text}
-                            </p>
-                          )}
+                          {text && <p className="whitespace-pre-wrap wrap-break-word text-foreground/90 text-sm leading-relaxed">{text}</p>}
 
-                          {attachment &&
-                            (attachment.isImage ? (
-                              <a
-                                href={attachment.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block overflow-hidden rounded-lg border border-border bg-secondary/40"
-                              >
-                                <img
-                                  src={attachment.url}
-                                  alt={attachment.name}
-                                  className="max-h-52 w-full object-cover transition-transform hover:scale-[1.01]"
-                                />
-                              </a>
-                            ) : (
-                              <a
-                                href={attachment.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center gap-2 rounded-lg border border-border bg-secondary/60 px-3 py-2 text-xs text-foreground transition-colors hover:bg-secondary"
-                              >
-                                <FileText className="h-4 w-4 shrink-0 text-primary" />
-                                <span className="truncate font-medium">
-                                  {attachment.name}
-                                </span>
-                              </a>
-                            ))}
+                          {attachment && <ChatAttachment applicationId={applicationId} attachment={attachment} />}
                         </div>
 
                         {isMine && (
                           <div className="flex shrink-0 items-center gap-1 self-end pb-0.5">
-                            <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
-                              {formatTime(message.createdAt)}
-                            </span>
+                            <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">{formatTime(message.createdAt)}</span>
                             <WhatsAppTicks receipt={receipt} />
                           </div>
                         )}
@@ -585,16 +435,11 @@ export function ApplicationChat({
 
           {/* Composer */}
           {canCompose && (
-            <form
-              onSubmit={handleSubmit}
-              className="relative border-border border-t bg-card transition-colors focus-within:border-t-2 focus-within:border-t-primary"
-            >
+            <form onSubmit={handleSubmit} className="relative border-border border-t bg-card transition-colors focus-within:border-t-2 focus-within:border-t-primary">
               {showEmojiPicker && (
                 <div className="mx-2.5 mt-2 rounded-lg border border-border bg-card p-2 shadow-lg">
                   <div className="mb-1.5 flex items-center justify-between px-1">
-                    <span className="font-medium text-[11px] text-muted-foreground">
-                      Emojis rápidos
-                    </span>
+                    <span className="font-medium text-[11px] text-muted-foreground">Emojis rápidos</span>
                     <button
                       type="button"
                       onClick={() => setShowEmojiPicker(false)}
@@ -624,11 +469,7 @@ export function ApplicationChat({
                 <div className="mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/50 p-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     {imagePreviewUrl ? (
-                      <img
-                        src={imagePreviewUrl}
-                        alt={attachedFile.name}
-                        className="h-10 w-10 shrink-0 rounded-md object-cover ring-1 ring-border"
-                      />
+                      <img src={imagePreviewUrl} alt={attachedFile.name} className="h-10 w-10 shrink-0 rounded-md object-cover ring-1 ring-border" />
                     ) : (
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                         <FileText className="h-4 w-4" />
@@ -636,12 +477,8 @@ export function ApplicationChat({
                     )}
 
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground text-xs">
-                        {attachedFile.name}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {formatFileSize(attachedFile.size)} · máx. 10 MB
-                      </p>
+                      <p className="truncate font-medium text-foreground text-xs">{attachedFile.name}</p>
+                      <p className="text-[10px] text-muted-foreground">{formatFileSize(attachedFile.size)} · máx. 10 MB</p>
                     </div>
                   </div>
 
@@ -673,13 +510,7 @@ export function ApplicationChat({
                 />
               </div>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={ALLOWED_EXTENSIONS.join(",")}
-                onChange={handleFileChange}
-                className="hidden"
-              />
+              <input ref={fileInputRef} type="file" accept={ALLOWED_EXTENSIONS.join(",")} onChange={handleFileChange} className="hidden" />
 
               <div className="flex items-center justify-between border-border/60 border-t px-2.5 py-2">
                 <div className="flex items-center gap-1">
@@ -717,12 +548,7 @@ export function ApplicationChat({
                   </button>
                 </div>
 
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!canSend}
-                  className="h-7 rounded-full px-3.5 font-semibold text-xs"
-                >
+                <Button type="submit" size="sm" disabled={!canSend} className="h-7 rounded-full px-3.5 font-semibold text-xs">
                   {sendMessage.isPending ? (
                     <>
                       <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />

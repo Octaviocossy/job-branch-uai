@@ -1,7 +1,10 @@
 import type { INestApplication } from "@nestjs/common";
 import type { MeResponse, PermissionMatrix } from "@repo/models";
+import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { componentes } from "../src/database/schema/index";
+import { SincronizarMatrizUseCase } from "../src/modules/security/application/use-cases/sincronizar-matriz.use-case";
 import { createTestApp } from "./setup/app";
 import { crearAdministrador, DEFAULT_PASSWORD, login, registrar } from "./setup/auth";
 import { makeTestDb, type TestDatabase, truncateAll } from "./setup/db";
@@ -64,6 +67,18 @@ describe("Security matrix (e2e)", () => {
     expect(permisos).toContain("security.listGroups");
     expect(permisos).toContain("usuario.list");
     expect(permisos.filter((codigo) => codigo.startsWith("branch."))).toEqual([]);
+  });
+
+  it.each(["postulante", "recruiter"] as const)("gives a %s created before chat.viewAttachment existed that Accion at their next login", async (role) => {
+    const email = `${role}@example.com`;
+    await registrar(http, { email, role });
+    await db.delete(componentes).where(eq(componentes.codigoAccion, "chat.viewAttachment"));
+    expect((await me(await login(http, email, DEFAULT_PASSWORD))).permisos).not.toContain("chat.viewAttachment");
+
+    // What `SecurityModule` runs when the API boots.
+    await app.get(SincronizarMatrizUseCase, { strict: false }).execute();
+
+    expect((await me(await login(http, email, DEFAULT_PASSWORD))).permisos).toContain("chat.viewAttachment");
   });
 
   it("GET /security/matrix returns the caller's role and Acciones grouped by Modulo and Formulario", async () => {

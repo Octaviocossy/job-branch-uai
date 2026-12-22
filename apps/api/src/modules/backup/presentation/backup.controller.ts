@@ -1,15 +1,8 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  UseGuards,
-} from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, InternalServerErrorException, Param, Post, UseGuards } from "@nestjs/common";
 import { RequiereAccion } from "../../../common/decorators/requiere-accion.decorator";
 import { PermissionsGuard } from "../../../common/guards/permissions.guard";
 import { JwtAuthGuard } from "../../../shared/auth/jwt-auth.guard";
+import { InvalidBackupError, RestoreFailedError } from "../domain/errors/backup.errors";
 import { DrizzleBackupService } from "../infrastructure/drizzle-backup.service";
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -41,9 +34,12 @@ export class BackupController {
     try {
       return await this.backupService.restoreBackup(fileName);
     } catch (error) {
-      throw new BadRequestException(
-        error instanceof Error ? error.message : "Error al restaurar respaldo.",
-      );
+      if (error instanceof InvalidBackupError) {
+        throw new BadRequestException(error.message);
+      }
+
+      // Never another error's message: Drizzle and PostgreSQL put row values in theirs.
+      throw new InternalServerErrorException(new RestoreFailedError().message);
     }
   }
 }

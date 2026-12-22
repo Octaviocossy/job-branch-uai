@@ -24,6 +24,8 @@
 - **3. `passwordHash` never leaves `apps/api`.** It is stored only in `usuarios.password_hash` and
   read only by the Usuario entity to `autenticar`; no `@repo/models` type carries it — not
   `Usuario`, not `MeResponse`.
+  The exception is a backup file, which carries the column so that people can still sign in after a
+  restore (ADR-0103).
 - **4. A Postulante has at most one Output Profile.** Making a CvVersion the Output Profile
   demotes the current one (BR-5).
 - **5. A CvVersion leaves `borrador` only with a file attached** (BR-9).
@@ -48,6 +50,7 @@
   change applies from the next login.
 - **14. A Sesion stores its token's SHA-256, never the token, and ends by expiry, never by
   deletion.** `tokenJWT` holds the hash; logout sets `fechaExpiracion` to the moment of logout.
+  The exception is a restore, which replaces the content of every table (ADR-0103).
 - **15. The matrix decides which action; the use case decides on which data.** Ownership — a
   Postulante's own Applications and CvVersions, the evaluations assigned to a Postulante — is
   enforced by the use case, never encoded in the Composite.

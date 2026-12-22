@@ -27,6 +27,7 @@ describe("codigoParaRuta", () => {
     expect(codigoParaRuta("/evaluaciones")).toBe("evaluacion.list");
     expect(codigoParaRuta("/evaluaciones/abc")).toBe("evaluacion.view");
     expect(codigoParaRuta("/evaluaciones/abc/rendir")).toBe("evaluacion.viewAttempt");
+    expect(codigoParaRuta("/evaluaciones/abc/correccion")).toBe("evaluacion.viewCorrection");
   });
 
   it("does not let a dynamic segment span several segments", () => {

@@ -105,6 +105,7 @@
 - **33. Evaluation cardinalities.** `PlantillaTest 1—0..* Pregunta`; `PreguntaOpcionMultiple 1—0..* OpcionRespuesta`;
   `Application 1—0..* EvaluacionTecnica`, only on a published Vacante; `PlantillaTest 1—0..* EvaluacionTecnica`;
   `EvaluacionTecnica 1—0..1 Recordatorio`;
-  `EvaluacionTecnica 1—0..* RespuestaCandidato`, at most one per Pregunta. An
+  `EvaluacionTecnica 1—0..* RespuestaCandidato`, at most one per Pregunta;
+  `RespuestaCandidato 1—0..1 CorreccionManual`. An
   active PlantillaTest has at least one Pregunta, and each multiple-choice one at least two options. A template family
   has at most one active version, and no two of its versions share a number.

@@ -6,12 +6,14 @@ import {
   FechaLimiteInvalidaError,
   PlantillaIncompletaError,
   PlantillaNoEncontradaError,
+  PuntajeFueraDeRangoError,
   RamaNoEncontradaError,
   RespuestaInvalidaError,
+  RespuestaNoCorregibleError,
 } from "../domain/errors/evaluaciones.errors";
 
-const NO_ENCONTRADOS = [PlantillaNoEncontradaError, RamaNoEncontradaError, EvaluacionNoEncontradaError];
-const DATOS_INVALIDOS = [PlantillaIncompletaError, FechaLimiteInvalidaError, RespuestaInvalidaError];
+const NO_ENCONTRADOS = [PlantillaNoEncontradaError, RamaNoEncontradaError, EvaluacionNoEncontradaError, RespuestaNoCorregibleError];
+const DATOS_INVALIDOS = [PlantillaIncompletaError, FechaLimiteInvalidaError, RespuestaInvalidaError, PuntajeFueraDeRangoError];
 
 @Catch(EvaluacionesError)
 export class EvaluacionesErrorFilter extends DomainRuleErrorFilter<EvaluacionesError> {

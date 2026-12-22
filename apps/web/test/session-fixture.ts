@@ -121,6 +121,9 @@ export const RECRUITER_CODES = [
   "evaluacion.view",
   "evaluacion.listPlantillas",
   "evaluacion.assign",
+  "evaluacion.viewCorrection",
+  "evaluacion.correct",
+  "evaluacion.issueVerdict",
 ];
 
 /** What an Administrador holds: the session, security, user, backup and branch-administration codes. */

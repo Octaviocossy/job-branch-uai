@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { errorResult, okResult } from "@/test/api-error-fixture";
 import { evaluacion } from "@/test/evaluacion-fixture";
 import { isolateLocalStorage } from "@/test/isolated-storage";
-import { ALL_POSTULANTE_CODES, sessionWith } from "@/test/session-fixture";
+import { ALL_POSTULANTE_CODES, RECRUITER_CODES, sessionWith } from "@/test/session-fixture";
 import { renderWithClient } from "@/test/test-utils";
 import { setAuthToken } from "@/utilities/auth-token.utility";
 
@@ -149,6 +149,25 @@ describe("EvaluacionView", () => {
 
     const veredicto = await screen.findByText(aprobada ? "Aprobada" : "Desaprobada");
     expect(veredicto.parentElement).toHaveTextContent(texto);
+  });
+
+  it.each([
+    ["Corregir", "PendienteRevision", null],
+    ["Ver corrección", "Corregida", "2026-12-23T10:00:00.000Z"],
+  ] as const)("offers who corrects it to %s", async (nombre, estado, fechaVeredicto) => {
+    vi.mocked(auth_service.me).mockResolvedValue(okResult(sessionWith(RECRUITER_CODES)));
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado, fechaVeredicto, puedeCorregir: true })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByRole("link", { name: nombre })).toHaveAttribute("href", `/evaluaciones/${ASIGNADA.id}/correccion`);
+  });
+
+  it("offers the Postulante no correction", async () => {
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado: "PendienteRevision" })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByRole("link", { name: "Ver rama" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Corregir" })).not.toBeInTheDocument();
   });
 
   it("shows the server's error", async () => {

@@ -1,16 +1,29 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { makeDatosPlantilla } from "../../../../test/setup/evaluaciones-doubles";
 import { sembrarRama } from "../../../../test/setup/ramas";
-import { applications, evaluacionesTecnicas, hitos, opcionesRespuesta, plantillasTest, preguntas, recordatorios, respuestasCandidato } from "../../../database/schema/index";
+import {
+  applications,
+  correccionesManuales,
+  evaluacionesTecnicas,
+  hitos,
+  opcionesRespuesta,
+  plantillasTest,
+  preguntas,
+  recordatorios,
+  respuestasCandidato,
+} from "../../../database/schema/index";
+import { Cipher } from "../../../shared/crypto/cipher";
 import { AppLogger } from "../../../shared/logger/app.logger";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import { datosDesde } from "../application/datos-plantilla";
 import { AsignarEvaluacionUseCase } from "../application/use-cases/asignar-evaluacion.use-case";
+import { CalificarRespuestaUseCase } from "../application/use-cases/calificar-respuesta.use-case";
 import { CerrarEvaluacionesDeRamaUseCase } from "../application/use-cases/cerrar-evaluaciones-de-rama.use-case";
+import { EmitirVeredictoUseCase } from "../application/use-cases/emitir-veredicto.use-case";
 import { EntregarEvaluacionUseCase } from "../application/use-cases/entregar-evaluacion.use-case";
 import { IniciarEvaluacionUseCase } from "../application/use-cases/iniciar-evaluacion.use-case";
 import { PonerAlDiaUseCase } from "../application/use-cases/poner-al-dia.use-case";
@@ -23,7 +36,8 @@ import { DrizzleRepositorioEvaluaciones } from "./drizzle-evaluaciones.repositor
 
 const { pool, db } = makeTestDb();
 const catalogo = new DrizzleCatalogoPlantillas(db);
-const evaluaciones = new DrizzleRepositorioEvaluaciones(db);
+const cipher = Cipher.fromBase64(randomBytes(32).toString("base64"));
+const evaluaciones = new DrizzleRepositorioEvaluaciones(db, cipher);
 
 /** Two questions and two options, saved as a request would be: with ids of their own. */
 const datos = (titulo = "Backend") =>
@@ -395,6 +409,66 @@ describe("DrizzleRepositorioEvaluaciones", () => {
         "Evaluación entregada",
       ]);
       expect(await evaluaciones.buscarPorCerrar(new Date())).toEqual([]);
+    });
+  });
+
+  describe("correcting a test", () => {
+    const ponerAlDia = () => new PonerAlDiaUseCase(evaluaciones, new EventEmitter2(), new AppLogger());
+    const calificar = () => new CalificarRespuestaUseCase(evaluaciones, ponerAlDia(), new AppLogger());
+    const emitir = () => new EmitirVeredictoUseCase(evaluaciones, ponerAlDia(), new AppLogger());
+    const OBSERVACIONES = "No cancela la llamada anterior";
+
+    /** A delivered attempt with its code item still to be scored. */
+    async function entregada() {
+      const datos = await preparar();
+      const { id } = await asignar(datos);
+      await new IniciarEvaluacionUseCase(evaluaciones, ponerAlDia(), new AppLogger()).execute(datos.postulanteId, id);
+      const [, codigo = ""] = await idsDePreguntas(datos.plantillaId);
+      await new RegistrarRespuestaUseCase(evaluaciones, ponerAlDia(), new AppLogger()).execute(datos.postulanteId, id, codigo, "const a = 1;");
+      await new EntregarEvaluacionUseCase(evaluaciones, ponerAlDia(), new AppLogger()).execute(datos.postulanteId, id);
+      const [respuesta] = await db.select().from(respuestasCandidato);
+
+      return { ...datos, id, respuestaId: respuesta?.id ?? "" };
+    }
+
+    const puntuar = ({ recruiterId, id, respuestaId }: Awaited<ReturnType<typeof entregada>>, puntaje: number) =>
+      calificar().execute(recruiterId, id, respuestaId, { puntaje, observaciones: OBSERVACIONES });
+
+    it("stores the observations encrypted, one row per item, and reads them back", async () => {
+      const datos = await entregada();
+
+      await puntuar(datos, 20);
+      const correccion = await puntuar(datos, 45);
+
+      const filas = await db.select().from(correccionesManuales);
+      expect(filas).toEqual([expect.objectContaining({ respuestaId: datos.respuestaId, evaluadorUsuarioId: datos.recruiterId, puntajeAjustado: 45 })]);
+      expect(filas[0]?.observaciones).not.toContain(OBSERVACIONES);
+      expect(cipher.decryptText(filas[0]?.observaciones ?? "")).toBe(OBSERVACIONES);
+      expect(correccion.items).toEqual([expect.objectContaining({ correccion: expect.objectContaining({ puntaje: 45, observaciones: OBSERVACIONES, evaluador: "Bruno Sosa" }) })]);
+    });
+
+    it("issues one verdict when two are asked for at once", async () => {
+      const datos = await entregada();
+      await puntuar(datos, 45);
+
+      const intentos = await Promise.allSettled([emitir().execute(datos.recruiterId, datos.id), emitir().execute(datos.recruiterId, datos.id)]);
+
+      expect(intentos.map((intento) => intento.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect((await db.select().from(hitos).where(eq(hitos.ramaId, datos.ramaId))).filter((hito) => hito.tipo === "Evaluación corregida")).toHaveLength(1);
+    });
+
+    it("leaves a verdict or a cancelled evaluation when the branch is archived while issuing it", async () => {
+      const datos = await entregada();
+      await puntuar(datos, 45);
+
+      const [veredicto] = await Promise.allSettled([emitir().execute(datos.recruiterId, datos.id), archivar(datos.ramaId)]);
+      await cerrar(datos.ramaId);
+
+      const leida = await evaluaciones.buscarPorId(datos.id);
+      const emitido = veredicto.status === "fulfilled";
+      expect(leida?.evaluacion.estado).toBe("Archivada");
+      expect(leida?.evaluacion.datos.fechaVeredicto === null).toBe(!emitido);
+      expect(leida?.evaluacion.datos.puntajeObtenido).toBe(emitido ? 45 : null);
     });
   });
 });

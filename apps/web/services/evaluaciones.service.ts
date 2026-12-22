@@ -1,4 +1,14 @@
-import type { AsignarEvaluacionInput, Evaluacion, Intento, PlantillaResumen, RegistrarRespuestaInput, RespuestaGuardada, TResult } from "@/models";
+import type {
+  AsignarEvaluacionInput,
+  CalificarRespuestaInput,
+  Correccion,
+  Evaluacion,
+  Intento,
+  PlantillaResumen,
+  RegistrarRespuestaInput,
+  RespuestaGuardada,
+  TResult,
+} from "@/models";
 import { api } from "@/utilities/api.utility";
 
 export const evaluaciones_service = {
@@ -19,4 +29,11 @@ export const evaluaciones_service = {
     api.put<RegistrarRespuestaInput, RespuestaGuardada>(`/evaluaciones/${id}/respuestas/${preguntaId}`, input),
 
   entregar: (id: string): Promise<TResult<Evaluacion>> => api.post<object, Evaluacion>(`/evaluaciones/${id}/entregar`, {}),
+
+  correccion: (id: string, signal?: AbortSignal): Promise<TResult<Correccion>> => api.get<Correccion>(`/evaluaciones/${id}/correccion`, undefined, signal),
+
+  calificar: (id: string, respuestaId: string, input: CalificarRespuestaInput): Promise<TResult<Correccion>> =>
+    api.put<CalificarRespuestaInput, Correccion>(`/evaluaciones/${id}/correcciones/${respuestaId}`, input),
+
+  emitirVeredicto: (id: string): Promise<TResult<Evaluacion>> => api.post<object, Evaluacion>(`/evaluaciones/${id}/veredicto`, {}),
 };

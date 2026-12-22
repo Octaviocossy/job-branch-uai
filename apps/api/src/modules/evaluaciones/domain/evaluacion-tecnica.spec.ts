@@ -1,9 +1,19 @@
 import type { ApplicationStatus, EvaluacionEstado } from "@repo/models";
 import { describe, expect, it } from "vitest";
 import { ASIGNADA, makeCodigo, makeEvaluacion, makeOpcionMultiple, makePlantilla, makeRama, PUBLICADA } from "../../../../test/setup/evaluaciones-doubles";
-import { FechaLimiteInvalidaError, IntentoCerradoError, PlantillaNoActivaError, RespuestaInvalidaError, TransicionEvaluacionInvalidaError } from "./errors/evaluaciones.errors";
+import {
+  CorreccionIncompletaError,
+  FechaLimiteInvalidaError,
+  IntentoCerradoError,
+  PlantillaNoActivaError,
+  PuntajeFueraDeRangoError,
+  RespuestaInvalidaError,
+  RespuestaNoCorregibleError,
+  TransicionEvaluacionInvalidaError,
+} from "./errors/evaluaciones.errors";
 import { EvaluacionTecnica } from "./evaluacion-tecnica";
 import type { RamaDeEvaluacion } from "./evaluaciones.repository";
+import { RespuestaCandidato } from "./respuesta-candidato";
 
 const AHORA = new Date("2026-12-22T12:00:00Z");
 const LIMITE = new Date("2026-12-31T02:59:00Z");
@@ -379,5 +389,102 @@ describe("ponerAlDia over an attempt in progress", () => {
 
     expect(evaluacion.estado).toBe("Archivada");
     expect(evaluacion.tomarHitos()).toEqual([]);
+  });
+});
+
+describe("calificar", () => {
+  const CORREGIDA_EN = new Date("2026-12-23T12:00:00Z");
+  /** Delivered with the choice right (40 of 40) and some code, still to be scored (of 60). */
+  const porCorregir = () =>
+    makeEvaluacion({
+      estado: "PendienteRevision",
+      respuestas: [
+        new RespuestaCandidato({ id: "respuesta-1", preguntaId: "pregunta-1", contenido: "opcion-1", fechaRespuesta: AHORA, puntajeAsignado: 40, requiereRevision: false }),
+        new RespuestaCandidato({ id: "respuesta-2", preguntaId: "pregunta-2", contenido: "const x = 1;", fechaRespuesta: AHORA, puntajeAsignado: null, requiereRevision: true }),
+      ],
+    });
+  const calificar = (evaluacion: EvaluacionTecnica, puntaje: number, evaluadorId = "recruiter-1", ahora = CORREGIDA_EN) =>
+    evaluacion.calificar("respuesta-2", { puntaje, observaciones: "Cancela bien", evaluadorId }, ahora);
+  const respuestaDeCodigo = (evaluacion: EvaluacionTecnica) => evaluacion.datos.respuestas.find((respuesta) => respuesta.id === "respuesta-2");
+
+  it.each([0, 60])("takes %i points, between zero and what the question is worth", (puntaje) => {
+    const evaluacion = porCorregir();
+
+    calificar(evaluacion, puntaje);
+
+    expect(respuestaDeCodigo(evaluacion)?.datos).toMatchObject({ puntajeAsignado: puntaje, requiereRevision: true });
+    expect(respuestaDeCodigo(evaluacion)?.correccion?.datos).toMatchObject({ evaluadorId: "recruiter-1", puntajeAjustado: puntaje, observaciones: "Cancela bien" });
+    expect(evaluacion.estado).toBe("PendienteRevision");
+    expect(evaluacion.tomarHitos()).toEqual([]);
+    expect(evaluacion.tomarRespuestas().map((cambio) => cambio.preguntaId)).toEqual(["pregunta-2"]);
+  });
+
+  it.each([-1, 61])("refuses %i points and says which range applies", (puntaje) => {
+    const evaluacion = porCorregir();
+
+    expect(() => calificar(evaluacion, puntaje)).toThrow(PuntajeFueraDeRangoError);
+    expect(() => calificar(evaluacion, puntaje)).toThrow("El puntaje tiene que estar entre 0 y 60");
+    expect(respuestaDeCodigo(evaluacion)?.correccion).toBeNull();
+  });
+
+  it("replaces the score, the evaluator and the date when the item is scored again", () => {
+    const evaluacion = porCorregir();
+    calificar(evaluacion, 30);
+    const primera = respuestaDeCodigo(evaluacion)?.correccion?.id;
+    const despues = new Date("2026-12-24T12:00:00Z");
+
+    calificar(evaluacion, 50, "recruiter-2", despues);
+
+    expect(respuestaDeCodigo(evaluacion)?.correccion?.datos).toEqual({
+      id: primera,
+      evaluadorId: "recruiter-2",
+      fechaCorreccion: despues,
+      observaciones: "Cancela bien",
+      puntajeAjustado: 50,
+    });
+  });
+
+  it.each(["respuesta-1", "respuesta-9"])("does not score %s by hand", (respuestaId) => {
+    expect(() => porCorregir().calificar(respuestaId, { puntaje: 1, observaciones: "x", evaluadorId: "recruiter-1" }, CORREGIDA_EN)).toThrow(RespuestaNoCorregibleError);
+  });
+
+  it("refuses the verdict while an item has no correction", () => {
+    const evaluacion = porCorregir();
+
+    expect(() => evaluacion.emitirVeredicto(CORREGIDA_EN, "recruiter-1")).toThrow(CorreccionIncompletaError);
+    expect(() => evaluacion.emitirVeredicto(CORREGIDA_EN, "recruiter-1")).toThrow("Falta corregir 1 ítem de código");
+    expect(evaluacion.datos).toMatchObject({ estado: "PendienteRevision", puntajeObtenido: null, aprobada: null });
+    expect(evaluacion.tomarHitos()).toEqual([]);
+  });
+
+  it("issues the verdict with the scores given, by whoever issues it, and then changes nothing", () => {
+    const evaluacion = porCorregir();
+    calificar(evaluacion, 20);
+
+    evaluacion.emitirVeredicto(CORREGIDA_EN, "recruiter-1");
+
+    expect(evaluacion.datos).toMatchObject({ estado: "Corregida", puntajeObtenido: 60, aprobada: true, fechaVeredicto: CORREGIDA_EN });
+    expect(evaluacion.tomarHitos()).toEqual([expect.objectContaining({ tipo: "Evaluación corregida", autorId: "recruiter-1" })]);
+    expect(() => calificar(evaluacion, 0)).toThrow(TransicionEvaluacionInvalidaError);
+    expect(() => evaluacion.emitirVeredicto(CORREGIDA_EN, "recruiter-1")).toThrow(TransicionEvaluacionInvalidaError);
+  });
+
+  it.each<EvaluacionEstado>(["Asignada", "EnCurso", "Vencida", "Archivada"])("scores nothing while %s", (estado) => {
+    expect(() => calificar(makeEvaluacion({ estado }), 1)).toThrow(TransicionEvaluacionInvalidaError);
+  });
+
+  it("shows whoever corrects what each part adds up to", () => {
+    const evaluacion = porCorregir();
+    const leer = () => evaluacion.toCorreccion(makeRama(), "recruiter-1", new Map([["recruiter-1", "Bruno Sosa"]]));
+
+    expect(leer()).toMatchObject({ automatico: { obtenido: 40, maximo: 40 }, puntajeParcial: 40, items: [{ respuestaId: "respuesta-2", puntajeMaximo: 60, correccion: null }] });
+
+    calificar(evaluacion, 25);
+
+    expect(leer()).toMatchObject({
+      automatico: { obtenido: 40, maximo: 40 },
+      puntajeParcial: 65,
+      items: [{ correccion: { puntaje: 25, observaciones: "Cancela bien", evaluador: "Bruno Sosa", fecha: CORREGIDA_EN.toISOString() } }],
+    });
   });
 });

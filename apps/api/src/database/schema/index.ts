@@ -1,6 +1,7 @@
 export * from "./applications.schema";
 export * from "./componentes.schema";
 export * from "./conversaciones.schema";
+export * from "./correcciones-manuales.schema";
 export * from "./cv-versions.schema";
 export * from "./empresas.schema";
 export * from "./evaluaciones-tecnicas.schema";

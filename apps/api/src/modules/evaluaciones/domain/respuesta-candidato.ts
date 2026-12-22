@@ -1,3 +1,5 @@
+import type { CorreccionManual } from "./correccion-manual";
+
 export interface RespuestaProps {
   id: string;
   preguntaId: string;
@@ -6,8 +8,10 @@ export interface RespuestaProps {
   fechaRespuesta: Date;
   /** Null until it is scored. */
   puntajeAsignado: number | null;
-  /** Whether it waits for a CorreccionManual. */
+  /** Whether a person scores it, not the system. It stays true once somebody has. */
   requiereRevision: boolean;
+  /** Its CorreccionManual, once a person scored it. */
+  correccion?: CorreccionManual | null;
 }
 
 /** The Postulante's answer to one Pregunta within an EvaluacionTecnica. */
@@ -34,6 +38,10 @@ export class RespuestaCandidato {
     return this.props.requiereRevision;
   }
 
+  get correccion(): CorreccionManual | null {
+    return this.props.correccion ?? null;
+  }
+
   /** Only spaces count as nothing answered. */
   get enBlanco(): boolean {
     return this.props.contenido.trim() === "";
@@ -47,5 +55,11 @@ export class RespuestaCandidato {
   asignarPuntaje(puntaje: number | null): void {
     this.props.puntajeAsignado = puntaje;
     this.props.requiereRevision = puntaje === null;
+  }
+
+  /** Keeps the correction in place of any earlier one, and takes its score. */
+  aplicarCorreccion(correccion: CorreccionManual): void {
+    this.props.correccion = correccion;
+    this.props.puntajeAsignado = correccion.puntajeAjustado;
   }
 }

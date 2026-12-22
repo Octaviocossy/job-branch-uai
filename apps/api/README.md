@@ -70,7 +70,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
 | `publicaciones` | A Recruiter's vacancies and their life cycle, and a Postulante's alerts (`Vacante`, `Suscripcion`). Owns `vacante.publicada`; a job at 00:05 records the expired vacancies |
-| `evaluaciones` | The bank of test templates that every Recruiter shares (`PlantillaTest`, `Pregunta`; port `CatalogoPlantillas`): create, publish, derive a new version, archive, and discard a draft. A branch's responsible Recruiter assigns an active one with a deadline (`EvaluacionTecnica`, State pattern; port `RepositorioEvaluaciones`), which emits `evaluacion.asignada`; closing the branch (`branch.archived`, or a `hito.created` in `Oferta` or `Rechazado`) cancels the unfinished ones. A job every minute expires those not started by their deadline, cancels any a lost event left on a closed branch and emits the 24-hour reminder (`evaluacion.por-vencer`); an expiry, found by the job or on opening the evaluation, emits `evaluacion.vencida`. The Postulante starts the one attempt, saves each answer as it is entered and delivers it against the server's clock; an attempt whose time or deadline passed is delivered with what was answered, by the job or by the next request. Delivery corrects the multiple choice and, with no answered code item left, issues the verdict (`evaluacion.corregida`); otherwise it waits for the Recruiter (`evaluacion.por-corregir`). The Recruiter's correction is not built yet |
+| `evaluaciones` | The bank of test templates that every Recruiter shares (`PlantillaTest`, `Pregunta`; port `CatalogoPlantillas`): create, publish, derive a new version, archive, and discard a draft. A branch's responsible Recruiter assigns an active one with a deadline (`EvaluacionTecnica`, State pattern; port `RepositorioEvaluaciones`), which emits `evaluacion.asignada`; closing the branch (`branch.archived`, or a `hito.created` in `Oferta` or `Rechazado`) cancels the unfinished ones. A job every minute expires those not started by their deadline, cancels any a lost event left on a closed branch and emits the 24-hour reminder (`evaluacion.por-vencer`); an expiry, found by the job or on opening the evaluation, emits `evaluacion.vencida`. The Postulante starts the one attempt, saves each answer as it is entered and delivers it against the server's clock; an attempt whose time or deadline passed is delivered with what was answered, by the job or by the next request. Delivery corrects the multiple choice and, with no answered code item left, issues the verdict (`evaluacion.corregida`); otherwise it waits for the Recruiter (`evaluacion.por-corregir`). The branch's responsible Recruiter, read each time, scores each answered code item against its rubric (`CorreccionManual`), can change a score until the verdict, and then issues it (`evaluacion.corregida`), which nothing changes afterwards |
 | `notificaciones` | The notification center and its preferences. Listeners turn domain events into stored `Notificacion`es; `ServicioNotificaciones` delivers them in-app (Socket.IO, unread count only) and by email (SMTP). A job runs every minute to retry what is still pending |
 | `chat` | The messages between the Postulante and the Recruiter of a branch |
 | `backup` | Database backups: list, create, verify and restore, for the Administrador only, plus a daily automatic one |
@@ -78,7 +78,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (93 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (96 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -163,6 +163,9 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `GET /evaluaciones/:id/intento` | `evaluacion.viewAttempt` | CU-23 | postulante⁸ |
 | `PUT /evaluaciones/:id/respuestas/:preguntaId` | `evaluacion.answer` | CU-23 | postulante⁸ |
 | `POST /evaluaciones/:id/entregar` | `evaluacion.submit` | CU-23 | postulante⁸ |
+| `GET /evaluaciones/:id/correccion` | `evaluacion.viewCorrection` | CU-24 | recruiter⁹ |
+| `PUT /evaluaciones/:id/correcciones/:respuestaId` | `evaluacion.correct` | CU-24 | recruiter⁹ |
+| `POST /evaluaciones/:id/veredicto` | `evaluacion.issueVerdict` | CU-24 | recruiter⁹ |
 | `GET /security/catalog` | `security.viewCatalog` | CU-15 | administrador |
 | `GET /security/groups` | `security.listGroups` | CU-15 | administrador |
 | `POST /security/groups` | `security.createGroup` | CU-15 | administrador |
@@ -194,7 +197,9 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 
 ⁸ Migration `0022` grants the "Rendición de evaluaciones" root to the Postulantes that already exist. Only the branch's Postulante takes its test; anyone else gets 404. No response of these routes carries which option is correct or a rubric.
 
-The CV file, the cover letter and a Feedback's strengths, weaknesses and verdict are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
+⁹ Held through the "Evaluaciones técnicas" root, so existing Recruiters need no grant. Only the branch's responsible Recruiter corrects its test; anyone else, a previous responsible included, gets 404. These are the only routes that carry the rubrics, and the only ones that carry the observations of a correction (invariant 31).
+
+The CV file, the cover letter, a Feedback's strengths, weaknesses and verdict, and the observations of a `CorreccionManual` are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
 
 `analytics` covers the caller's own branches, or, for a Recruiter, the branches assigned to them; archived ones included.
 
@@ -267,6 +272,7 @@ The test tiers point at `postgres-test` via the **committed** [`.env.test`](.env
 | `plantillas_test`, `preguntas`, `opciones_respuesta` | The bank of test templates, one row per version (migration `0017`) |
 | `evaluaciones_tecnicas` | One row per assignment of a template to a branch: deadline, state and outcome (migration `0019`) |
 | `respuestas_candidato` | The Postulante's answer to each question they answered, one per question, with its score once corrected (migration `0021`; migration `0022` gives existing Postulantes the permission to take a test) |
+| `correcciones_manuales` | The Recruiter's score of each answered code item, one per answer, with its observations (encrypted) and who scored it (migration `0023`) |
 | `recordatorios` | The follow-up's reminders and, in the rows with an `evaluacion_id`, the reminder of a test's deadline (migration `0020`) |
 
 ## Scripts

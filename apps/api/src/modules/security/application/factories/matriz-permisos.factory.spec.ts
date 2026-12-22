@@ -79,8 +79,9 @@ describe("PostulanteMatrizFactory", () => {
       "preferencia.",
     );
 
-    // The exact codes: as prefixes they would also take the Recruiter's `vacante.listOwn` and `evaluacion.listPlantillas`.
-    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RAMAS_DEL_RECRUITER];
+    // The exact codes: as prefixes they would also take the Recruiter's `vacante.listOwn`, `evaluacion.listPlantillas`
+    // and `evaluacion.viewCorrection`.
+    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RAMAS_DEL_RECRUITER, "evaluacion.viewCorrection"];
 
     expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !ajenas.includes(codigo)), "vacante.list", "evaluacion.list"].sort());
   });

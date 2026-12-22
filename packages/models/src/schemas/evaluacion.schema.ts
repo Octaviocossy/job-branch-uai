@@ -57,6 +57,33 @@ export const registrarRespuestaSchema = z.object({ contenido: z.string().max(50_
 
 export const respuestaGuardadaSchema = z.object({ fechaRespuesta: z.iso.datetime(), segundosRestantes: z.number().int().nonnegative() });
 
+/** `PUT /evaluaciones/:id/correcciones/:respuestaId`: a saved score is a draft until the verdict. */
+export const calificarRespuestaSchema = z.object({
+  puntaje: z.number().int().nonnegative(),
+  observaciones: z.string().trim().min(1, "Escribí las observaciones").max(5000),
+});
+
+/** An answered code item as whoever scores it reads it. */
+export const itemCorreccionSchema = z.object({
+  respuestaId: z.uuid(),
+  enunciado: z.string(),
+  tecnologia: tecnologiaSchema.nullable(),
+  lenguaje: z.string(),
+  rubrica: z.string(),
+  contenido: z.string(),
+  puntajeMaximo: z.number().int(),
+  correccion: z.object({ puntaje: z.number().int(), observaciones: z.string(), evaluador: z.string(), fecha: z.iso.datetime() }).nullable(),
+});
+
+/** Only for whoever corrects: it carries the rubrics and the observations (invariant 31). */
+export const correccionSchema = z.object({
+  evaluacion: evaluacionSchema,
+  /** What the system scored: the multiple choice and the code items left blank. */
+  automatico: z.object({ obtenido: z.number().int(), maximo: z.number().int() }),
+  puntajeParcial: z.number().int(),
+  items: z.array(itemCorreccionSchema),
+});
+
 export type EvaluacionEstado = z.infer<typeof evaluacionEstadoSchema>;
 export type Evaluacion = z.infer<typeof evaluacionSchema>;
 export type AsignarEvaluacionInput = z.infer<typeof asignarEvaluacionSchema>;
@@ -65,3 +92,6 @@ export type PreguntaIntento = z.infer<typeof preguntaIntentoSchema>;
 export type Intento = z.infer<typeof intentoSchema>;
 export type RegistrarRespuestaInput = z.infer<typeof registrarRespuestaSchema>;
 export type RespuestaGuardada = z.infer<typeof respuestaGuardadaSchema>;
+export type CalificarRespuestaInput = z.infer<typeof calificarRespuestaSchema>;
+export type ItemCorreccion = z.infer<typeof itemCorreccionSchema>;
+export type Correccion = z.infer<typeof correccionSchema>;

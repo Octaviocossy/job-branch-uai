@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   asignarEvaluacionSchema,
+  calificarRespuestaSchema,
+  correccionSchema,
   evaluacionEstadoSchema,
   evaluacionesQuerySchema,
   evaluacionSchema,
@@ -137,5 +139,42 @@ describe("respuestaGuardadaSchema", () => {
     const guardada = { fechaRespuesta: "2026-12-22T12:00:00.000Z", segundosRestantes: 0 };
 
     expect(respuestaGuardadaSchema.parse(guardada)).toEqual(guardada);
+  });
+});
+
+describe("calificarRespuestaSchema", () => {
+  it("takes a score of zero or more with the observations, trimmed", () => {
+    expect(calificarRespuestaSchema.parse({ puntaje: 0, observaciones: "  No cancela la llamada  " })).toEqual({ puntaje: 0, observaciones: "No cancela la llamada" });
+  });
+
+  it.each([
+    ["a negative score", { puntaje: -1, observaciones: "x" }],
+    ["a fraction of a point", { puntaje: 1.5, observaciones: "x" }],
+    ["no observations", { puntaje: 1 }],
+    ["blank observations", { puntaje: 1, observaciones: "   " }],
+    ["observations over 5000 characters", { puntaje: 1, observaciones: "a".repeat(5001) }],
+  ])("refuses %s", (_caso, entrada) => {
+    expect(calificarRespuestaSchema.safeParse(entrada).success).toBe(false);
+  });
+});
+
+describe("correccionSchema", () => {
+  const item = correccionSchema.shape.items.element;
+  const sinCorregir = {
+    respuestaId: "a1111111-1111-4111-8111-111111111111",
+    enunciado: "Implementá un debounce",
+    tecnologia: null,
+    lenguaje: "TypeScript",
+    rubrica: "Cancela la llamada pendiente",
+    contenido: "const x = 1;",
+    puntajeMaximo: 60,
+    correccion: null,
+  };
+
+  it("takes an item still waiting for its score, and one already scored", () => {
+    const correccion = { puntaje: 45, observaciones: "Bien", evaluador: "Bruno Sosa", fecha: "2026-12-22T12:00:00.000Z" };
+
+    expect(item.parse(sinCorregir)).toEqual(sinCorregir);
+    expect(item.parse({ ...sinCorregir, correccion })).toEqual({ ...sinCorregir, correccion });
   });
 });

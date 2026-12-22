@@ -1,4 +1,4 @@
-import type { Evaluacion, Intento } from "@/models";
+import type { Correccion, Evaluacion, Intento } from "@/models";
 
 /** A test assigned to Ada Lovelace (see `sessionWith`) and not started yet, as she reads it. */
 export function evaluacion(overrides: Partial<Evaluacion> = {}): Evaluacion {
@@ -61,6 +61,28 @@ export function intento(overrides: Partial<Intento> = {}): Intento {
         respuesta: null,
         lenguaje: "TypeScript",
         plantillaCodigo: "function debounce() {}",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/** The correction of `evaluacion()` delivered and read by its Recruiter: the choice right, one code item to score. */
+export function correccion(overrides: Partial<Correccion> = {}): Correccion {
+  return {
+    evaluacion: evaluacion({ estado: "PendienteRevision", puedeCorregir: true, fechaInicio: "2026-12-22T12:00:00.000Z", fechaEntrega: "2026-12-22T12:30:00.000Z" }),
+    automatico: { obtenido: 8, maximo: 8 },
+    puntajeParcial: 8,
+    items: [
+      {
+        respuestaId: "d2222222-2222-4222-8222-222222222222",
+        enunciado: "Implementá un debounce",
+        tecnologia: null,
+        lenguaje: "TypeScript",
+        rubrica: "Cancela la llamada pendiente",
+        contenido: "function debounce(fn) { return fn; }",
+        puntajeMaximo: 12,
+        correccion: null,
       },
     ],
     ...overrides,

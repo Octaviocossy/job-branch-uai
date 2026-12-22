@@ -401,11 +401,9 @@ export class DrizzleBranchRepository implements BranchRepository {
 
   async reasignar(id: string, recruiterId: string, autorId: string, hito: NuevoHito): Promise<Hito | null> {
     return this.db.transaction(async (tx) => {
-      const [nuevo] = await tx.select({ nombre: usuarios.nombreCompleto }).from(usuarios).where(eq(usuarios.id, recruiterId));
-      // The name goes along because the follow-up list still reads it from the branch.
       const [reasignada] = await tx
         .update(applications)
-        .set({ recruiterUsuarioId: recruiterId, recruiterName: nuevo?.nombre, lastUpdated: today() })
+        .set({ recruiterUsuarioId: recruiterId, lastUpdated: today() })
         .where(and(eq(applications.id, id), eq(applications.archived, false), isNotNull(applications.recruiterUsuarioId)))
         .returning({ id: applications.id });
 
@@ -538,7 +536,6 @@ export class DrizzleBranchRepository implements BranchRepository {
         status: "Enviado",
         appliedDate,
         lastUpdated: appliedDate,
-        recruiterName: recruiterNombre,
         techStack: [...vacante.datos.tecnologias],
         location: vacante.datos.modalidad,
         source: "JobBranch",

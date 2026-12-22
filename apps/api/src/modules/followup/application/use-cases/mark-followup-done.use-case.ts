@@ -17,8 +17,10 @@ export class MarkFollowupDoneUseCase {
     this.logger.debug(`Marking followup done rama=${ramaId} user=${usuarioId}`);
     const branch = await this.followupRepository.findBranchById(ramaId);
 
-    if (!branch || branch.usuarioId !== usuarioId) {
-      this.logger.warn(`Branch not found or not owned by user rama=${ramaId} user=${usuarioId}`);
+    // Only whoever works on the branch answers its reminder: the responsible Recruiter, or the Postulante of a
+    // branch that has none (invariant 26).
+    if (!branch || (branch.recruiterUsuarioId ?? branch.usuarioId) !== usuarioId) {
+      this.logger.warn(`Branch not found or not worked on by the user rama=${ramaId} user=${usuarioId}`);
       return null;
     }
 

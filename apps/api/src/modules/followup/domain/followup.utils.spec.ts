@@ -1,5 +1,6 @@
+import type { Recordatorio } from "@repo/models";
 import { describe, expect, it } from "vitest";
-import { calculateDaysSince, calculateUrgency, DEFAULT_FOLLOWUP_THRESHOLDS, resolveThresholds, todayIsoDate } from "./followup.utils";
+import { calculateDaysSince, calculateUrgency, debeRefrescarRecordatorio, estaSilenciada, todayIsoDate } from "./followup.utils";
 
 describe("calculateDaysSince", () => {
   it("returns 0 when the last update was today", () => {
@@ -41,17 +42,41 @@ describe("calculateUrgency", () => {
   });
 });
 
-describe("resolveThresholds", () => {
-  it("falls back to the default thresholds when none is given", () => {
-    expect(resolveThresholds(undefined)).toEqual(DEFAULT_FOLLOWUP_THRESHOLDS);
+const WARN = 7;
+
+/** Without a Hito since the 1st, and marked "Hecho" on the 9th, its 8th day of waiting. */
+const HECHO: Recordatorio = { id: "r1", ramaId: "rama-1", fechaVencimiento: "2024-01-09", diasInactividad: 8, estado: "resuelto" };
+
+describe("estaSilenciada", () => {
+  it.each([
+    [8, true],
+    [14, true],
+    [15, false],
+  ])("day %i of a wait resolved on day 8: silenced is %s", (daysSince, silenciada) => {
+    expect(estaSilenciada(HECHO, "2024-01-01", daysSince, WARN)).toBe(silenciada);
   });
 
-  it("uses the given threshold as warn, keeping the default critical", () => {
-    expect(resolveThresholds(10)).toEqual({ warn: 10, critical: 15 });
+  it.each([
+    ["on a later day than the resolution", "2024-01-10"],
+    ["on the day of the resolution", "2024-01-09"],
+  ])("ends with a Hito recorded %s", (_caso, lastUpdated) => {
+    expect(estaSilenciada(HECHO, lastUpdated, 7, WARN)).toBe(false);
   });
 
-  it("raises critical to match warn when warn exceeds the default critical", () => {
-    expect(resolveThresholds(20)).toEqual({ warn: 20, critical: 20 });
+  it("silences nothing without a resolved reminder", () => {
+    expect(estaSilenciada(null, "2024-01-01", 8, WARN)).toBe(false);
+    expect(estaSilenciada({ ...HECHO, estado: "pendiente" }, "2024-01-01", 8, WARN)).toBe(false);
+  });
+});
+
+describe("debeRefrescarRecordatorio", () => {
+  it("raises a reminder where there is none, or over a resolved one", () => {
+    expect(debeRefrescarRecordatorio(null)).toBe(true);
+    expect(debeRefrescarRecordatorio(HECHO)).toBe(true);
+  });
+
+  it("leaves a pending one as it is", () => {
+    expect(debeRefrescarRecordatorio({ ...HECHO, estado: "pendiente" })).toBe(false);
   });
 });
 

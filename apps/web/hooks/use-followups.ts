@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { followup_service } from "@/services/followup.service";
 
-export const useFollowups = (threshold: number) =>
+export const useFollowups = ({ enabled = true }: { enabled?: boolean } = {}) =>
   useQuery({
-    queryKey: ["followup", threshold],
-    queryFn: ({ signal }) => followup_service.list(threshold, signal),
+    queryKey: ["followup"],
+    queryFn: ({ signal }) => followup_service.list(signal),
+    enabled,
   });

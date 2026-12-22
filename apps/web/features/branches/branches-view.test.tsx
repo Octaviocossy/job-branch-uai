@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EResult } from "@/models";
+import { EResult, type FollowupItem } from "@/models";
 import { application, RECLUTADORA } from "@/test/application-fixture";
 import { isolateLocalStorage } from "@/test/isolated-storage";
 import { ALL_POSTULANTE_CODES, RECRUITER_CODES, sessionWith } from "@/test/session-fixture";
@@ -19,6 +19,10 @@ vi.mock("@/services/cv-versions.service", () => ({
   cv_versions_service: { list: vi.fn(), create: vi.fn(), uploadFile: vi.fn(), setOutputProfile: vi.fn(), archive: vi.fn() },
 }));
 
+vi.mock("@/services/followup.service", () => ({
+  followup_service: { list: vi.fn(), markDone: vi.fn() },
+}));
+
 vi.mock("@/services/auth.service", () => ({
   auth_service: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
 }));
@@ -27,6 +31,7 @@ import { BranchesView } from "@/features/branches/branches-view";
 import { applications_service } from "@/services/applications.service";
 import { auth_service } from "@/services/auth.service";
 import { cv_versions_service } from "@/services/cv-versions.service";
+import { followup_service } from "@/services/followup.service";
 
 const MELI = application({ id: "app-1" });
 const GLOBANT = application({
@@ -51,6 +56,18 @@ const ARCHIVED = application({
   archived: true,
 });
 
+function followupLists(items: FollowupItem[]) {
+  vi.mocked(followup_service.list).mockResolvedValue({
+    type: EResult.SUCCESS,
+    value: { items, summary: { critical: 0, warn: 0, ok: 0 }, thresholds: { warn: 7, critical: 15 } },
+    status: 200,
+  });
+}
+
+function followupItem(ramaId: string, urgency: FollowupItem["urgency"]): FollowupItem {
+  return { ramaId, company: "Mercado Libre", role: "Senior Frontend Engineer", status: "RRHH", lastUpdated: "2024-01-02", daysSince: 9, urgency, contacto: null };
+}
+
 describe("BranchesView", () => {
   isolateLocalStorage();
 
@@ -59,6 +76,8 @@ describe("BranchesView", () => {
     vi.mocked(applications_service.clone).mockReset();
     vi.mocked(applications_service.archive).mockReset();
     vi.mocked(cv_versions_service.list).mockReset();
+    vi.mocked(followup_service.list).mockReset();
+    followupLists([]);
     vi.mocked(auth_service.me).mockReset();
     vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(ALL_POSTULANTE_CODES), status: 200 });
     setAuthToken("test-token");
@@ -110,6 +129,20 @@ describe("BranchesView", () => {
     expect(card.getByText("RRHH")).toBeInTheDocument();
     expect(card.queryByText(/sin resp\./)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Archivar rama de OldCo" })).not.toBeInTheDocument();
+  }, 15000);
+
+  it("says how long a branch has waited only when the follow-up lists it past the warning period", async () => {
+    const reciente = application({ id: "app-6", company: "Ualá" });
+    const sinListar = application({ id: "app-7", company: "Deel", responsable: RECLUTADORA, puedeGestionar: false });
+    vi.mocked(applications_service.list).mockResolvedValue({ type: EResult.SUCCESS, value: [MELI, reciente, sinListar], status: 200 });
+    followupLists([followupItem("app-1", "warn"), followupItem("app-6", "ok")]);
+
+    renderWithClient(<BranchesView />);
+
+    // All three are as old: only what the API says about each tells them apart.
+    expect(await within(await screen.findByRole("link", { name: /Mercado Libre/ })).findByText(/sin resp\./)).toBeInTheDocument();
+    expect(within(screen.getByRole("link", { name: /Ualá/ })).queryByText(/sin resp\./)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("link", { name: /Deel/ })).queryByText(/sin resp\./)).not.toBeInTheDocument();
   }, 15000);
 
   it("asks for the reason before archiving from a card", async () => {

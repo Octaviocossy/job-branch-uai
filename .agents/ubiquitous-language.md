@@ -111,7 +111,7 @@ applications that track each process.
 | Hito | `Hito` (`hitoSchema`, `hito.schema.ts`); table `hitos` | *HitoProceso* as a code identifier | SPEC `HitoProceso`. One milestone in an Application's `timeline`: its `tipo` (what happened), the Application's status once it was recorded, the execution date, its issuer (a Usuario, or SYSTEM) and the server time it was recorded, with optional `observaciones` (invariant 25). A person records only the `tipo` values of `hitoTipoRegistrableSchema`; an action appends the rest. |
 | Feedback | `Feedback` (`feedbackSchema`, `feedback.schema.ts`); table `feedback` | *FeedbackPostMortem* as a code identifier | SPEC `FeedbackPostMortem` (RF04): one post-mortem of an `RRHH` or `Entrevista Técnica` Hito, with two scores from 1 to 5, strengths, weaknesses, a verdict and missing skills, dated and typed by its Hito. One per Hito and immutable. Read and written by whoever manages the branch (invariant 26); to anyone else it does not exist. The three texts are encrypted (ADR-0102). |
 | Message | `Message` (`messageSchema`, `chat.schema.ts`); tables `conversaciones`, `mensajes` | — | A chat message between the two parties of an Application: its Postulante and its Responsible Recruiter. An attachment is a file named by a link in `contenido` and served only to them (ADR-0103). |
-| Recordatorio | `Recordatorio` (`recordatorioSchema`, `recordatorio.schema.ts`); table `recordatorios` | — | An anti-ghosting follow-up reminder on an Application (RF05/RF13); `estado` starts `pendiente`. |
+| Recordatorio | `Recordatorio` (`recordatorioSchema`, `recordatorio.schema.ts`); table `recordatorios` | — | An anti-ghosting follow-up reminder on an Application (RF05/RF13); `estado` starts `pendiente`. "Hecho" moves it to `resuelto`, which silences that branch for one warning period. |
 
 ### Notifications
 
@@ -147,7 +147,7 @@ Shapes computed on read and never persisted directly.
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
 | Metrics | `ProfileRoi`, `Conversion`, `TechHeatmap`, `SkillGap`, `UserStats`, `SourceDistribution`, `AnalyticsOverview` (`metrics.schema.ts`) | *RendimientoPerfil*, *EstadisticaUsuario* as code identifiers | SPEC `RendimientoPerfil` / `EstadisticaUsuario`: RF06/RF10/RF11, computed by the `analytics` module through its own `AnalyticsReadRepository` over the caller's own branches, or those assigned to a Recruiter, archived ones included. `SkillGap` combines the missing skills of the Feedback the caller may read with the technologies of rejected processes. `AnalyticsOverview` is the `GET /analytics/overview` bundle of the web "Analítica" screen. |
-| FollowupItem | `FollowupItem`, `FollowupThresholds`, `FollowupSummary`, `FollowupListResponse` (`followup.schema.ts`) | — | One active Application's anti-ghosting row (RF05/RF12/RF13): `daysSince` its last update and an `urgency` (`ok`, `warn`, `critical`) from configurable `FollowupThresholds`, plus the Recruiter contact. "Mark as followed up" persists through Recordatorio rows. |
+| FollowupItem | `FollowupItem`, `FollowupContacto`, `FollowupThresholds`, `FollowupSummary`, `FollowupListResponse` (`followup.schema.ts`) | — | The anti-ghosting row (RF05/RF12/RF13) of one active Application the caller works on (invariant 26): `daysSince` its last update, an `urgency` (`ok`, `warn`, `critical`) from the thresholds in the API's environment, and who to write to — the Postulante on a published one, the Recruiter contact on an external one. |
 
 ### Domain events
 
@@ -164,7 +164,7 @@ its payload type live under the emitting module's `domain/events/`.
 | persona.created | `PERSONA_CREATED_EVENT`, payload `{ usuarioId, tipo }` | — | Emitted by `RegisterUseCase` once the new Usuario has its Persona, so its role is known. The `notificaciones` module creates the default preferences on it. |
 | vacante.publicada | `VACANTE_PUBLICADA_EVENT`, payload `{ vacanteId }` | — | Emitted on a Vacante's first publication only, never on a resume or a renewal; it notifies the matching Suscripciones (invariant 21). |
 | mensaje.enviado | `MENSAJE_ENVIADO_EVENT`, payload `{ mensajeId, ramaId, autorId, destinatarioId }` | — | Emitted by the `chat` module after a message is stored. It leaves the text out on purpose. |
-| recordatorio.pendiente | `RECORDATORIO_PENDIENTE_EVENT`, payload `{ ramaId, usuarioId, recruiterUsuarioId, lastUpdated, diasInactividad }` | — | Emitted daily by the `followup` module for each Application past the inactivity threshold; `lastUpdated` identifies the period, so each one notifies once. |
+| recordatorio.pendiente | `RECORDATORIO_PENDIENTE_EVENT`, payload `{ ramaId, usuarioId, recruiterUsuarioId, lastUpdated, diasInactividad }` | — | Emitted daily by the `followup` module for each Application past the inactivity threshold that no "Hecho" silences; `lastUpdated` identifies the period, so each one notifies once. |
 
 ---
 

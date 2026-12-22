@@ -9,8 +9,9 @@ import { ArchiveBranchDialog } from "@/features/branches/archive-branch-dialog";
 import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
 import { CreateBranchDialog } from "@/features/branches/create-branch-dialog";
 import { useApplications } from "@/hooks/use-applications";
+import { useInactiveBranches } from "@/hooks/use-inactive-branches";
 import { usePermissions } from "@/hooks/use-permissions";
-import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES, TERMINAL_STATUSES } from "@/models";
+import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
@@ -46,6 +47,7 @@ function BranchesList({ applications: todas, cvVersionId }: { applications: Appl
   const [aArchivar, setAArchivar] = useState<Application | null>(null);
 
   const { canDo } = usePermissions();
+  const inactive = useInactiveBranches();
 
   // The profile filter goes first, so that the counters of each stage speak of the same branches as the list.
   const applications = cvVersionId ? todas.filter((app) => app.cvVersionId === cvVersionId) : todas;
@@ -171,7 +173,7 @@ function BranchesList({ applications: todas, cvVersionId }: { applications: Appl
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filtered.map((app) => (
-            <BranchCard key={app.id} app={app} onClone={() => setAClonar(app)} onArchive={() => setAArchivar(app)} />
+            <BranchCard key={app.id} app={app} inactive={inactive.has(app.id)} onClone={() => setAClonar(app)} onArchive={() => setAArchivar(app)} />
           ))}
         </div>
       )}
@@ -187,14 +189,15 @@ function BranchesList({ applications: todas, cvVersionId }: { applications: Appl
 
 interface BranchCardProps {
   app: Application;
+  /** Whether it has waited past the warning period and the caller is who has to act. */
+  inactive: boolean;
   onClone: () => void;
   onArchive: () => void;
 }
 
-function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
+function BranchCard({ app, inactive, onClone, onArchive }: BranchCardProps) {
   const { canDo } = usePermissions();
   const daysSince = differenceInDays(new Date(), new Date(app.lastUpdated));
-  const isGhosting = daysSince >= 7 && !app.archived && !TERMINAL_STATUSES.includes(app.status);
   const visibleStages: ApplicationStatus[] = PIPELINE_STAGES.filter((s) => s !== "Rechazado");
   const stageIdx = visibleStages.indexOf(app.status);
 
@@ -254,7 +257,7 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
           {new Date(`${app.appliedDate}T00:00:00`).toLocaleDateString("es-AR", { day: "numeric", month: "short" })}
         </span>
         {app.salary && <span className="text-emerald-400/80">{app.salary}</span>}
-        {isGhosting && <span className="font-medium text-red-400">{daysSince}d sin resp.</span>}
+        {inactive && <span className="font-medium text-red-400">{daysSince}d sin resp.</span>}
       </div>
 
       <div className="mt-2.5 flex flex-wrap gap-1">

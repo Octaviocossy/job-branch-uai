@@ -55,12 +55,25 @@ export function foldProfileRoi(rows: AnalyticsApplicationRow[]): ProfileRoi[] {
     .sort((a, b) => b.roi - a.roi);
 }
 
+/** Case and outer spaces do not make two technologies or skills different. */
+function claveDe(nombre: string): string {
+  return nombre.trim().toLowerCase();
+}
+
+/** One entry per technology, shown with the first spelling met; a branch counts once for it. */
 export function computeTechCounts(rows: AnalyticsApplicationRow[]): TechCounts[] {
   const counts = new Map<string, TechCounts>();
 
   for (const row of rows) {
+    const porClave = new Map<string, string>();
+
     for (const technology of row.techStack) {
-      const entry = counts.get(technology) ?? { technology, applications: 0, rejections: 0, advances: 0 };
+      const clave = claveDe(technology);
+      porClave.set(clave, porClave.get(clave) ?? technology.trim());
+    }
+
+    for (const [clave, technology] of porClave) {
+      const entry = counts.get(clave) ?? { technology, applications: 0, rejections: 0, advances: 0 };
 
       entry.applications += 1;
 
@@ -70,7 +83,7 @@ export function computeTechCounts(rows: AnalyticsApplicationRow[]): TechCounts[]
         entry.advances += 1;
       }
 
-      counts.set(technology, entry);
+      counts.set(clave, entry);
     }
   }
 
@@ -92,22 +105,16 @@ export function foldTechHeatmap(rows: AnalyticsApplicationRow[], topN = TOP_N_TE
   );
 }
 
-/** Case and outer spaces do not make two skills different. */
-function claveDe(skill: string): string {
-  return skill.trim().toLowerCase();
-}
-
 /**
  * A branch lacks a skill when its Feedback names it, or when it was rejected while asking for a technology that is
  * rejected more often than it advances. It counts once per skill, however many ways it got there; the first spelling
  * met is the one shown.
  */
 export function foldSkillGaps(rows: AnalyticsApplicationRow[]): SkillGap[] {
-  const porClave = rows.map((row) => ({ ...row, techStack: [...new Set(row.techStack.map(claveDe))] }));
   const rechazadas = new Set(
-    computeTechCounts(porClave)
+    computeTechCounts(rows)
       .filter((entry) => entry.rejections > entry.advances)
-      .map((entry) => entry.technology),
+      .map((entry) => claveDe(entry.technology)),
   );
   const gaps = new Map<string, { skill: string; ramas: Set<string> }>();
 

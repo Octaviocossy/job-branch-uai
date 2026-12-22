@@ -39,21 +39,7 @@ See the **"Where things live"** table in [`.agents/rules/nextjs-api-workflow.md`
 
 ## Screens
 
-What each role sees depends on the permissions of its Persona ([`config/permissions.config.ts`](config/permissions.config.ts) maps every route and button to the Acción it needs). The interface is in Spanish; [`docs/MANUAL-USUARIO.md`](../../docs/MANUAL-USUARIO.md) describes each screen for its users.
-
-| Route | Screen |
-|-------|--------|
-| `/` | Dashboard |
-| `/branches`, `/branches/[id]` | The pipeline board and one application, with its Hitos, Feedback and chat |
-| `/vacantes`, `/vacantes/[id]` | Vacancy search and detail |
-| `/publicaciones`, `/publicaciones/nueva`, `/publicaciones/[id]/editar` | A Recruiter's own vacancies |
-| `/profiles` | CV versions |
-| `/alertas` | Vacancy alerts |
-| `/analytics`, `/followup` | Metrics and follow-up |
-| `/notificaciones`, `/configuracion/notificaciones` | Notification center and preferences |
-| `/configuracion/datos` | "Mis datos": a Recruiter's LinkedIn |
-| `/admin/permisos`, `/admin/ramas` | The Administrador's permission matrix, and reassignment and reactivation of applications |
-| `/signin`, `/signup` | Public sign-in and registration |
+What each role sees depends on the permissions of its Persona ([`config/permissions.config.ts`](config/permissions.config.ts) maps every route and button to the Acción it needs). The interface is in Spanish; [`docs/MANUAL-USUARIO.md`](../../docs/MANUAL-USUARIO.md) describes each screen for its users. The routes themselves are the folders under [`app/`](app).
 
 From `md` up the menu is a fixed column (`components/sidebar.tsx`). On a phone it is a top bar whose button opens the same menu as a drawer (`components/mobile-nav.tsx`); both render `components/sidebar-content.tsx`.
 

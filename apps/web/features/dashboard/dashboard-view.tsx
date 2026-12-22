@@ -9,7 +9,7 @@ import { useApplications } from "@/hooks/use-applications";
 import { useInactiveBranches } from "@/hooks/use-inactive-branches";
 import { usePermissions } from "@/hooks/use-permissions";
 import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES, TERMINAL_STATUSES } from "@/models";
-import { differenceInDays } from "@/utilities/date.utility";
+import { diasDesde } from "@/utilities/date.utility";
 
 /** When the branch last moved: the server's time of its last Hito. */
 const lastMovement = (app: Application): string => app.timeline.at(-1)?.registradoEn ?? app.lastUpdated;
@@ -141,7 +141,7 @@ function Dashboard({ applications }: { applications: Application[] }) {
             </p>
           )}
           {filteredApps.slice(0, 6).map((app) => {
-            const daysSince = differenceInDays(new Date(), new Date(app.lastUpdated));
+            const daysSince = diasDesde(app.lastUpdated);
             const ghosting = inactive.has(app.id);
             return (
               <Link
@@ -181,7 +181,7 @@ function Dashboard({ applications }: { applications: Application[] }) {
           </div>
           <div className="space-y-2">
             {kpis.ghostingApps.map((app) => {
-              const days = differenceInDays(new Date(), new Date(app.lastUpdated));
+              const days = diasDesde(app.lastUpdated);
               return (
                 <div key={app.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <div className="flex min-w-0 items-center gap-2">

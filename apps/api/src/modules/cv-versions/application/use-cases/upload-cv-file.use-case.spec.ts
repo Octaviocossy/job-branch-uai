@@ -123,4 +123,11 @@ describe("UploadCvFileUseCase", () => {
       estado: "disponible",
     });
   });
+
+  it("RF07: refuses when an Application was opened between the check and the write", async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(draft), updateFile: vi.fn().mockResolvedValue(null) });
+    const useCase = new UploadCvFileUseCase(repo, makeLogger());
+
+    await expect(useCase.execute("u1", "cv1", validFile)).rejects.toMatchObject({ response: { codigo: "CV_EN_USO" } });
+  });
 });

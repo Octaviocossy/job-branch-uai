@@ -17,6 +17,38 @@ export class AddHitoUseCase {
   }
 
   async execute(branchId: string, userId: string, input: CreateHitoInput): Promise<Application | null> {
+    const branch = await this.buscarAbierta(branchId, userId);
+
+    if (!branch) {
+      return null;
+    }
+
+    const status = ESTADO_DE_HITO[input.tipo];
+    const daysInStage = this.daysSinceLastHito(branch, input.date);
+    const result = await this.branchRepository.addHito(branchId, userId, { ...input, status, daysInStage });
+
+    if (!result) {
+      // The write refused what the read allowed, so the branch changed in between: answer with what it became.
+      await this.buscarAbierta(branchId, userId);
+      return null;
+    }
+
+    // Emit AFTER persistence succeeds — never before (see §7).
+    this.eventEmitter.emit(HITO_CREATED_EVENT, {
+      branchId,
+      hito: result.hito,
+      autorId: userId,
+      estadoAnterior: branch.status,
+      usuarioId: result.usuarioId,
+      recruiterUsuarioId: result.recruiterUsuarioId,
+    } satisfies HitoCreatedEvent);
+    this.logger.log(`Hito added branchId=${branchId} tipo=${input.tipo} status=${status}`);
+
+    return result.application;
+  }
+
+  /** The branch the caller may record a Hito on (invariant 9); null when there is none for them. */
+  private async buscarAbierta(branchId: string, userId: string): Promise<Application | null> {
     const branch = await this.branchRepository.findById(branchId, userId);
 
     // The other party reads the branch but does not work on it (invariant 26): to them there is nothing to write on.
@@ -32,24 +64,7 @@ export class AddHitoUseCase {
       throw new PostulacionFinalizadaError();
     }
 
-    const status = ESTADO_DE_HITO[input.tipo];
-    const daysInStage = this.daysSinceLastHito(branch, input.date);
-    const result = await this.branchRepository.addHito(branchId, userId, { ...input, status, daysInStage });
-
-    if (result) {
-      // Emit AFTER persistence succeeds — never before (see §7).
-      this.eventEmitter.emit(HITO_CREATED_EVENT, {
-        branchId,
-        hito: result.hito,
-        autorId: userId,
-        estadoAnterior: branch.status,
-        usuarioId: result.usuarioId,
-        recruiterUsuarioId: result.recruiterUsuarioId,
-      } satisfies HitoCreatedEvent);
-      this.logger.log(`Hito added branchId=${branchId} tipo=${input.tipo} status=${status}`);
-    }
-
-    return result ? result.application : null;
+    return branch;
   }
 
   private daysSinceLastHito(branch: Application, nextDate: string): number | undefined {

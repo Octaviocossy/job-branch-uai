@@ -1,5 +1,8 @@
-export function differenceInDays(a: Date, b: Date): number {
-  return Math.abs(Math.floor((a.getTime() - b.getTime()) / (1000 * 60 * 60 * 24)));
+import { hoyArgentina } from "@repo/models";
+
+/** Days from a date the API recorded (`YYYY-MM-DD`) until today. The API records its dates in Argentina. */
+export function diasDesde(dia: string, ahora: Date = new Date()): number {
+  return Math.max(0, Math.round((Date.parse(hoyArgentina(ahora)) - Date.parse(dia)) / (1000 * 60 * 60 * 24)));
 }
 
 /** `YYYY-MM-DD` of a moment, in the browser's own calendar. */

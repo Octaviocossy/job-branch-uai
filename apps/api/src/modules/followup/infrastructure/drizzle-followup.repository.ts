@@ -1,8 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { type ApplicationStatus, type CreateRecordatorioInput, type FollowupContacto, type Recordatorio, type RecordatorioEstado, TERMINAL_STATUSES } from "@repo/models";
-import { and, asc, eq, inArray, isNull, notInArray, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
+import { gestionadaPor } from "../../../database/gestionada-por";
 import { applications, empresas, recordatorios, usuarios, vacantes } from "../../../database/schema/index";
 import type { FollowupBranch, FollowupRepository } from "../domain/followup.repository";
 
@@ -26,7 +27,7 @@ export class DrizzleFollowupRepository implements FollowupRepository {
   constructor(@Inject(DRIZZLE) private readonly db: Database) {}
 
   findActiveBranches(usuarioId: string): Promise<FollowupBranch[]> {
-    return this.selectActiveBranches(or(eq(applications.recruiterUsuarioId, usuarioId), and(isNull(applications.recruiterUsuarioId), eq(applications.usuarioId, usuarioId))));
+    return this.selectActiveBranches(gestionadaPor(usuarioId));
   }
 
   findAllActiveBranches(): Promise<FollowupBranch[]> {

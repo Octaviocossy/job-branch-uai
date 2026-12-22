@@ -5,7 +5,7 @@ import { ChevronRight, GitBranch, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { codigoParaRuta, NAV_ITEMS, type NavItem } from "@/config/permissions.config";
+import { NAV_ITEMS, type NavItem } from "@/config/permissions.config";
 import { useLogout } from "@/hooks/use-logout";
 import { useNoLeidas } from "@/hooks/use-no-leidas";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -81,17 +81,11 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user, isPending } = useSession();
-  const { can } = usePermissions();
+  const { can, canOpen } = usePermissions();
   const logout = useLogout();
   const noLeidas = useNoLeidas(can("notificacion.countUnread"));
 
-  const visibleItems = isPending
-    ? []
-    : NAV_ITEMS.filter(({ href }) => {
-        const codigo = codigoParaRuta(href);
-
-        return codigo !== undefined && can(codigo);
-      });
+  const visibleItems = isPending ? [] : NAV_ITEMS.filter(({ href }) => canOpen(href));
 
   const mainItems = visibleItems.filter(({ footer }) => !footer);
   const footerItems = visibleItems.filter(({ footer }) => footer);

@@ -13,18 +13,18 @@ import {
   type RecruiterResponsable,
   TERMINAL_STATUSES,
 } from "@repo/models";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or } from "drizzle-orm";
-import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
-import { alias, type PgDatabase } from "drizzle-orm/pg-core";
+import { and, asc, desc, eq, inArray, ne, notInArray, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import type * as schema from "../../../database/schema/index";
+import type { DbClient } from "../../../database/db-client";
+import { gestionadaPor } from "../../../database/gestionada-por";
 import { applications, cvVersions, empresas, feedback as feedbackTable, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { Vacante } from "../../publicaciones/domain/vacante";
 import { vacanteDesdeFila } from "../../publicaciones/infrastructure/vacante.mapper";
-import type { AddHitoResult, ArchiveResult, BranchRepository, CvDeRama, FindAllByUserOptions, NuevoFeedback, NuevoHito } from "../domain/branch.repository";
+import type { AddHitoResult, ArchiveResult, BranchRepository, CambioDeResponsable, CvDeRama, FindAllByUserOptions, NuevoFeedback, NuevoHito } from "../domain/branch.repository";
 import {
   CvNoDisponibleError,
   DestinoDeClonInvalidoError,
@@ -34,10 +34,8 @@ import {
   VacanteInexistenteError,
 } from "../domain/errors/postulacion.errors";
 import { esCvUtilizable, validarPostulacion } from "../domain/postulacion";
+import { usuarioQueGestiona } from "../domain/quien-gestiona";
 import { puedeLeer } from "../domain/visibilidad-hito";
-
-/** Accepted by both `this.db` and a `db.transaction(tx => ...)` callback's `tx`, so writes that must be atomic can share one client. */
-type DbClient = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 
 // An Application joins `usuarios` twice: once for each of its parties.
 const postulantes = alias(usuarios, "postulante");
@@ -114,15 +112,6 @@ interface RamaAbierta {
   hitoId: string;
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-/** Who works on a branch: its responsible Recruiter, or the Postulante of one that has none (invariant 26). */
-function gestiona({ usuarioId, recruiterUsuarioId }: Pick<BranchRow, "usuarioId" | "recruiterUsuarioId">, viewerId: string): boolean {
-  return (recruiterUsuarioId ?? usuarioId) === viewerId;
-}
-
 @Injectable()
 export class DrizzleBranchRepository implements BranchRepository {
   constructor(
@@ -133,11 +122,6 @@ export class DrizzleBranchRepository implements BranchRepository {
   /** Who may read: both parties of the branch. */
   private visibleTo(userId: string) {
     return or(eq(applications.usuarioId, userId), eq(applications.recruiterUsuarioId, userId));
-  }
-
-  /** Who may write: the responsible Recruiter, or the Postulante of a branch that has none (invariant 26). */
-  private gestionadaPor(userId: string) {
-    return or(eq(applications.recruiterUsuarioId, userId), and(isNull(applications.recruiterUsuarioId), eq(applications.usuarioId, userId)));
   }
 
   private branchQuery(db: DbClient) {
@@ -258,7 +242,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       const [original] = await tx
         .select()
         .from(applications)
-        .where(and(eq(applications.id, id), this.gestionadaPor(userId)));
+        .where(and(eq(applications.id, id), gestionadaPor(userId)));
 
       if (!original) {
         return null;
@@ -289,8 +273,8 @@ export class DrizzleBranchRepository implements BranchRepository {
       // The status stays: archiving takes the branch off the boards and says nothing about how the process went.
       const [updated] = await tx
         .update(applications)
-        .set({ archived: true, lastUpdated: today() })
-        .where(and(eq(applications.id, id), this.gestionadaPor(userId), eq(applications.archived, false)))
+        .set({ archived: true, lastUpdated: hoyArgentina() })
+        .where(and(eq(applications.id, id), gestionadaPor(userId), eq(applications.archived, false)))
         .returning();
 
       if (!updated) {
@@ -315,8 +299,8 @@ export class DrizzleBranchRepository implements BranchRepository {
       // race to an archiving or to the end of the process writes nothing.
       const [owned] = await tx
         .update(applications)
-        .set({ status: hito.status, lastUpdated: today() })
-        .where(and(eq(applications.id, id), this.gestionadaPor(userId), eq(applications.archived, false), notInArray(applications.status, [...TERMINAL_STATUSES])))
+        .set({ status: hito.status, lastUpdated: hoyArgentina() })
+        .where(and(eq(applications.id, id), gestionadaPor(userId), eq(applications.archived, false), notInArray(applications.status, [...TERMINAL_STATUSES])))
         .returning({ usuarioId: applications.usuarioId, recruiterUsuarioId: applications.recruiterUsuarioId });
 
       if (!owned) {
@@ -345,7 +329,9 @@ export class DrizzleBranchRepository implements BranchRepository {
         .select({ id: hitos.id })
         .from(hitos)
         .innerJoin(applications, eq(hitos.ramaId, applications.id))
-        .where(and(eq(hitos.id, hitoId), eq(applications.id, branchId), this.gestionadaPor(userId)));
+        .where(and(eq(hitos.id, hitoId), eq(applications.id, branchId), gestionadaPor(userId), eq(applications.archived, false)))
+        // Held until the Feedback is in, so that the branch cannot be archived in between.
+        .for("share", { of: applications });
 
       if (!owned) {
         return null;
@@ -382,7 +368,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       .from(feedbackTable)
       .innerJoin(hitos, eq(feedbackTable.hitoId, hitos.id))
       .innerJoin(applications, eq(hitos.ramaId, applications.id))
-      .where(and(eq(hitos.id, hitoId), eq(applications.id, branchId), this.gestionadaPor(userId)));
+      .where(and(eq(hitos.id, hitoId), eq(applications.id, branchId), gestionadaPor(userId)));
 
     return row ? this.toFeedback(row.fila) : null;
   }
@@ -399,12 +385,12 @@ export class DrizzleBranchRepository implements BranchRepository {
     return row ? this.toSummary(row) : null;
   }
 
-  async reasignar(id: string, recruiterId: string, autorId: string, hito: NuevoHito): Promise<Hito | null> {
+  async reasignar(id: string, { anteriorId, recruiterId }: CambioDeResponsable, autorId: string, hito: NuevoHito): Promise<Hito | null> {
     return this.db.transaction(async (tx) => {
       const [reasignada] = await tx
         .update(applications)
-        .set({ recruiterUsuarioId: recruiterId, lastUpdated: today() })
-        .where(and(eq(applications.id, id), eq(applications.archived, false), isNotNull(applications.recruiterUsuarioId)))
+        .set({ recruiterUsuarioId: recruiterId, lastUpdated: hoyArgentina() })
+        .where(and(eq(applications.id, id), eq(applications.archived, false), eq(applications.recruiterUsuarioId, anteriorId)))
         .returning({ id: applications.id });
 
       return reasignada ? this.anotarHito(tx, id, autorId, hito) : null;
@@ -415,7 +401,7 @@ export class DrizzleBranchRepository implements BranchRepository {
     return this.db.transaction(async (tx) => {
       const [reactivada] = await tx
         .update(applications)
-        .set({ archived: false, lastUpdated: today() })
+        .set({ archived: false, lastUpdated: hoyArgentina() })
         .where(and(eq(applications.id, id), eq(applications.archived, true)))
         .returning({ usuarioId: applications.usuarioId, vacanteId: applications.vacanteId });
 
@@ -716,7 +702,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       }
 
       // Only whoever works on the branch learns that a Feedback exists.
-      const hito = this.toHito(fila, autorNombre, feedbackId !== null && gestiona(rama, viewerId));
+      const hito = this.toHito(fila, autorNombre, feedbackId !== null && usuarioQueGestiona(rama) === viewerId);
 
       // Left out here, so that a text the caller may not read never leaves the API (invariant 25).
       if (!puedeLeer(viewerId, rama.usuarioId, { autorId: fila.autorId, tipo: hito.tipo })) {
@@ -821,7 +807,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       recruiter,
       postulante: { usuarioId: row.usuarioId, nombre: row.postulanteNombre, email: row.postulanteEmail },
       responsable,
-      puedeGestionar: gestiona(row, viewerId),
+      puedeGestionar: usuarioQueGestiona(row) === viewerId,
       techStack: row.techStack,
       notes: (esDueno && row.notes) || undefined,
       salary: (esDueno && row.salary) || undefined,

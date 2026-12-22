@@ -95,7 +95,7 @@ describe("VacantesView", () => {
     vi.mocked(vacantes_service.list).mockResolvedValue(errorResult(500, {}));
     renderWithClient(<VacantesView />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Server error. Please try again later.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Error del servidor. Volvé a intentarlo más tarde.");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });

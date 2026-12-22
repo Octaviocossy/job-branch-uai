@@ -122,6 +122,15 @@ describe("Publicaciones y postulaciones (e2e)", () => {
     expect((await get(recruiter, "/analytics/overview").expect(200)).body.gaps).toMatchObject([{ skill: "AWS", missingCount: 1 }]);
   });
 
+  it("refuses to clone a published branch as an external one", async () => {
+    const { id } = await publicar();
+    const rama = (await postularse(id).expect(201)).body as Application;
+
+    const { body } = await post(recruiter, `/branches/${rama.id}/clone`, { destino: "externa", company: "Otra", role: "Backend" }).expect(400);
+
+    expect(body.codigo).toBe("DESTINO_DE_CLON_INVALIDO");
+  });
+
   it("turns an application into a branch that both read and only the Recruiter works on", async () => {
     const { id } = await publicar();
     const rama = (await postularse(id).expect(201)).body as Application;

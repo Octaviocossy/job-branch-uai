@@ -61,7 +61,7 @@ La siguiente abstracción representa el sistema completo, omitiendo detalles de 
                                    ▼
 ┌──────────────────────────── CAPA DE PRESENTACIÓN ───────────────────────────┐
 │  apps/web — Next.js 16 (App Router) · React 19 · Tailwind · TanStack Query  │
-│  Rutas /signin /signup / /branches /analytics /followup /profiles           │
+│  Pantallas: la lista está en MANUAL-USUARIO.md §5                           │
 │  Componente → Hook → Service → utilidad api → Axios                         │
 │  (filtra menú/rutas/botones por permisos — solo cosmético)                  │
 └──────────────────────────────────┬──────────────────────────────────────────┘
@@ -313,9 +313,9 @@ proceso (ver §9).
 | AD-4 | Matriz de permisos **persistida** (Composite en tablas) y evaluada en runtime | RBAC codificado (roles fijos en código) | RF15 exige una matriz jerárquica administrable por el `Administrador` sin desplegar código |
 | AD-5 | Permisos resueltos **una vez al iniciar sesión** (contexto en memoria) | Resolver el árbol en cada petición | Rendimiento; contraparte: una sola instancia de API (§9) |
 | AD-6 | Eventos **en proceso** (`EventEmitter2`) | Broker (Kafka/RabbitMQ) | Un solo proceso y sin consumidores externos; el broker agregaría operación sin beneficio hoy |
-| AD-7 | Recordatorios anti-ghosting **lazy** (generados al consultar `GET /followup`) | Scheduler/cron (`@nestjs/schedule`) | Simplifica el despliegue; contraparte: no es automático (riesgo R-07) |
+| AD-7 | Recordatorios anti-ghosting generados por un **job diario** dentro de la API (`@nestjs/schedule`) | Generación *lazy* al consultar `GET /followup` | La especificación pide que los genere el Sistema; contraparte: el job depende de que la única instancia esté levantada |
 | AD-8 | Métricas recalculadas por request (lectura plana + folds en memoria) | Tablas/materialización de métricas | Volumen actual bajo, criterio < 3 s; evita invalidación de caché derivada |
-| AD-9 | Sin OAuth ni email/WebSockets | Federación (RF14) y push (RF20/RF28) | Alcance acotado: solo auth nativa (BCrypt + JWT); el `authProvider` queda previsto |
+| AD-9 | Sin OAuth | Federación (RF14) | Alcance acotado: solo auth nativa (BCrypt + JWT); el `authProvider` queda previsto |
 
 ---
 
@@ -323,12 +323,12 @@ proceso (ver §9).
 
 | Atributo | Requerimiento | Tácticas arquitectónicas |
 |---|---|---|
-| **Seguridad** | Autenticar, autorizar por matriz jerárquica, acotar datos al dueño | Pipeline de guards en dos niveles (`JwtAuthGuard` + `PermissionsGuard`); hashes BCrypt (10 rounds) y SHA-256 de tokens; auditoría por reflexión que exige un `Accion` por endpoint (29/29); UI filtra pero **el servidor siempre revalida**; pertenencia validada en el caso de uso |
+| **Seguridad** | Autenticar, autorizar por matriz jerárquica, acotar datos al dueño | Pipeline de guards en dos niveles (`JwtAuthGuard` + `PermissionsGuard`); hashes BCrypt (10 rounds) y SHA-256 de tokens; auditoría por reflexión que exige un `Accion` por endpoint; UI filtra pero **el servidor siempre revalida**; pertenencia validada en el caso de uso |
 | **Testabilidad** | Tiers unit / integración / e2e con Vitest | Puertos e inyección (mocks sin BD); funciones puras `fold*` para métricas; `postgres-test` dedicado para los tiers con BD; specs de auditoría de endpoints |
 | **Mantenibilidad** | Un solo equipo, cambios frecuentes por iteración | Módulos autocontenidos con la misma forma; Biome único (lint + formato); contratos compartidos; logging obligatorio con contexto de clase |
 | **Rendimiento** | Métricas < 3 s; UI ágil | Consultas planas sin N+1 (`inArray`, joins explícitos); folds en memoria; caché TanStack `staleTime: 30 s` + invalidación selectiva; caché de Turborepo en build |
 | **Disponibilidad** | Demo funcional, datos consistentes | Health check `GET /health` (ping a BD); transacciones en operaciones multi-tabla; estado derivado siempre consistente con su timeline (rama + hito en la misma transacción) |
-| **Evolucionabilidad** | Iteraciones futuras (publicaciones, notificaciones, mensajería, evaluaciones) | Un módulo nuevo = carpeta nueva + `Accion` nueva + migración; un rol nuevo = una fábrica + una entrada en un `Record`; eventos ya existen como base para notificaciones |
+| **Evolucionabilidad** | Iteraciones futuras (evaluaciones técnicas) | Un módulo nuevo = carpeta nueva + `Accion` nueva + migración; un rol nuevo = una fábrica + una entrada en un `Record`; eventos ya existen como base para notificaciones |
 
 ---
 
@@ -340,19 +340,12 @@ Estas son limitaciones **conocidas y aceptadas** hoy; cada una se gestiona como 
 1. **Una sola instancia de la API.** Los `ContextoSeguridad` de las sesiones vivas están en
    memoria (`ContextosSesionStore`); un reinicio cierra todas las sesiones (los usuarios deben
    volver a iniciar sesión). Impide escalar horizontalmente sin rediseñar.
-2. **Anti-ghosting perezoso, no automático.** Sin scheduler: si el usuario no entra a `/followup`
-   no se generan recordatorios, a diferencia de la especificación ("actor Sistema", generación
-   periódica).
-3. **Contrato documento ↔ código no sincronizado.** Divergencias registradas (recruiter
-   denormalizado en 3 columnas, feedback 0–10 en vez de 1–5, estados de recordatorio, OAuth no
-   implementado) que deben conocerse para no contradecirse.
-4. **Módulos pendientes.** Iteración 2 (publicaciones/notificaciones), mensajería (RF17–RF20) y
-   evaluaciones (RF21–RF25) están especificados pero no implementados; la arquitectura los prevé
-   (tabla `vacantes`, `EventEmitter2`) sin contenerlos aún.
-5. **Concesiones de permisos provisorias.** El `Postulante` conserva raíces de Pipeline y
-   Seguimiento hasta que el lado Recruiter del pipeline se separe; se quitarán de
-   `PostulanteMatrizFactory` entonces.
-6. **Sin CI.** Los tiers con BD se corren manualmente; solo el tier unitario es apto para
+2. **Contrato documento ↔ código no sincronizado.** Las divergencias registradas (`notificado`
+   nunca se escribe, el Recruiter como cuenta o como texto, OAuth no implementado, chat y
+   respaldos fuera del modelo de la especificación) deben conocerse para no contradecirse.
+3. **Módulo pendiente.** Las evaluaciones técnicas (RF21–RF25) están especificadas pero no
+   implementadas.
+4. **Sin CI.** Los tiers con BD se corren manualmente; solo el tier unitario es apto para
    ejecución headless.
 
 ---
@@ -370,8 +363,8 @@ La elección es la que mejor se adapta a los requerimientos actuales porque el p
 **varias iteraciones sobre la misma base**, **control de acceso administrable en runtime**,
 **trazabilidad transaccional** y **pruebas en tres niveles** — y el estilo en capas con hexagonal
 interno ofrece exactamente esas fronteras sin imponer la complejidad operativa de estilos más
-distribuidos. Las restricciones conocidas (instancia única, recordatorios lazy, módulos
-pendientes) están identificadas y gestionadas como riesgos, no como sorpresas.
+distribuidos. Las restricciones conocidas (instancia única, evaluaciones pendientes, sin
+CI) están identificadas y gestionadas como riesgos, no como sorpresas.
 
 ---
 

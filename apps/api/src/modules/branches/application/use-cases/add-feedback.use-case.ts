@@ -44,8 +44,14 @@ export class AddFeedbackUseCase {
 
     if (feedback) {
       this.logger.log(`Feedback added branchId=${branchId} hitoId=${hitoId}`);
+      return feedback;
     }
 
-    return feedback;
+    // Archived between the read and the write.
+    if ((await this.branchRepository.findById(branchId, userId))?.archived) {
+      throw new PostulacionArchivadaError();
+    }
+
+    return null;
   }
 }

@@ -1,9 +1,11 @@
 import type { FollowupThresholds, FollowupUrgency, Recordatorio } from "@repo/models";
+import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
+/** Whole days from `lastUpdated`, a date in Argentina, to today's date there. */
 export function calculateDaysSince(lastUpdated: string, now: Date = new Date()): number {
-  const elapsedMs = now.getTime() - new Date(lastUpdated).getTime();
+  const elapsedMs = new Date(hoyArgentina(now)).getTime() - new Date(lastUpdated).getTime();
 
   return Math.max(0, Math.floor(elapsedMs / MS_PER_DAY));
 }
@@ -31,8 +33,4 @@ export function estaSilenciada(recordatorio: Recordatorio | null, lastUpdated: s
 /** A reminder is raised when there is none, or over a resolved one; ask `estaSilenciada` first. */
 export function debeRefrescarRecordatorio(existing: Recordatorio | null): boolean {
   return !existing || existing.estado === "resuelto";
-}
-
-export function todayIsoDate(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
 }

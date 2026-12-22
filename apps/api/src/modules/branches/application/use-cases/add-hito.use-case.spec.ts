@@ -108,6 +108,16 @@ describe("AddHitoUseCase", () => {
     });
   });
 
+  it("says the branch was archived when that happened between the read and the write", async () => {
+    const { repo, eventEmitter, useCase } = setup(makeBranch(), vi.fn().mockResolvedValue(null));
+    vi.mocked(repo.findById)
+      .mockResolvedValueOnce(makeBranch())
+      .mockResolvedValue({ ...makeBranch(), archived: true });
+
+    await expect(useCase.execute("b1", "u1", RRHH)).rejects.toMatchObject({ codigo: "POSTULACION_ARCHIVADA" });
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
   it("returns null and skips the event when the repository can't apply the hito", async () => {
     const { eventEmitter, useCase } = setup(makeBranch(), vi.fn().mockResolvedValue(null));
 

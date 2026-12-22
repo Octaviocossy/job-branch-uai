@@ -118,11 +118,14 @@ export function codigoParaRuta(pathname: string): string | undefined {
   return ROUTE_PERMISSIONS.find(({ route }) => matchesPattern(route, pathname))?.codigoAccion;
 }
 
+/** Whether the given permisos open a route. A route outside the map opens for nobody. */
+export function puedeAbrir(pathname: string, permisos: ReadonlySet<string>): boolean {
+  const codigo = codigoParaRuta(pathname);
+
+  return codigo !== undefined && permisos.has(codigo);
+}
+
 /** The first nav route the given permisos allow, or undefined. */
 export function primeraRutaPermitida(permisos: ReadonlySet<string>): string | undefined {
-  return NAV_ITEMS.find(({ href }) => {
-    const codigo = codigoParaRuta(href);
-
-    return codigo !== undefined && permisos.has(codigo);
-  })?.href;
+  return NAV_ITEMS.find(({ href }) => puedeAbrir(href, permisos))?.href;
 }

@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { diaLocal, differenceInDays, formatearDia, formatearFechaHora, formatearMomento, sumarDias } from "@/utilities/date.utility";
+import { diaLocal, diasDesde, formatearDia, formatearFechaHora, formatearMomento, sumarDias } from "@/utilities/date.utility";
 
-describe("differenceInDays", () => {
-  it("returns the number of days between two dates", () => {
-    expect(differenceInDays(new Date("2024-05-01"), new Date("2024-04-28"))).toBe(3);
-  });
+describe("diasDesde", () => {
+  it("counts whole days, and none for a date written today in Argentina after 21:00", () => {
+    // 21:30 of the 22nd in Argentina is already the 23rd in UTC.
+    const ahora = new Date("2026-12-23T00:30:00Z");
 
-  it("is order-independent", () => {
-    expect(differenceInDays(new Date("2024-04-28"), new Date("2024-05-01"))).toBe(3);
-  });
-
-  it("returns 0 for the same date", () => {
-    expect(differenceInDays(new Date("2024-05-01"), new Date("2024-05-01"))).toBe(0);
+    expect(diasDesde("2026-12-22", ahora)).toBe(0);
+    expect(diasDesde("2026-12-19", ahora)).toBe(3);
   });
 });
 

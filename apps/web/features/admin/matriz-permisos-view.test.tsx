@@ -226,14 +226,14 @@ describe("MatrizPermisosView", () => {
   });
 
   it("shows the API message when deleting a group is refused", async () => {
-    vi.mocked(security_service.deleteGroup).mockResolvedValue(apiError("Invalid request."));
+    vi.mocked(security_service.deleteGroup).mockResolvedValue(apiError("La solicitud no es válida."));
     const user = userEvent.setup();
     renderWithClient(<MatrizPermisosView />);
 
     const seguimientoCard = (await screen.findByText("Follow-up de procesos")).closest("li") as HTMLElement;
     await user.click(within(seguimientoCard).getByRole("button", { name: /Eliminar/ }));
 
-    expect(await screen.findByText("Invalid request.")).toBeInTheDocument();
+    expect(await screen.findByText("La solicitud no es válida.")).toBeInTheDocument();
     expect(security_service.deleteGroup).toHaveBeenCalledWith(ID.seguimiento);
   });
 

@@ -122,3 +122,11 @@ export class PostulacionActivaError extends PostulacionError {
     super("La postulación ya está activa.");
   }
 }
+
+export class PostulacionModificadaError extends PostulacionError {
+  readonly codigo = "POSTULACION_MODIFICADA";
+
+  constructor() {
+    super("La postulación cambió mientras la editabas. Volvé a intentarlo.");
+  }
+}

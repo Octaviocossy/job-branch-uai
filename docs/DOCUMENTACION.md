@@ -91,8 +91,9 @@ timeline.
 
 **Note — session and permissions.** Every authenticated request needs a live `Sesion` (table
 `sesiones`, persisted), and **every endpoint except registration, login and health** declares its
-own `Accion` with `@RequiereAccion('<codigo>')`: there are 77 `Accion`es, one per protected
-endpoint. The endpoint → `codigoAccion` table is in [`apps/api/README.md`](../apps/api/README.md).
+own `Accion` with `@RequiereAccion('<codigo>')`, one `Accion` per protected endpoint. How many
+there are, and the endpoint → `codigoAccion` table, are in
+[`apps/api/README.md`](../apps/api/README.md).
 
 Each `CvVersion` (profile repository) may also carry an optional `snapshotVacanteId`
 (`cv_versions.snapshot_vacante_id`, nullable FK → `vacantes`) naming the `Vacante` that version was
@@ -745,7 +746,7 @@ The factories are plain classes (not `@Injectable`) so that the seed script can 
 
 **Seed catalog — `.../domain/catalogo-matriz.ts`.** Pure data defining 9 `Modulo`s (Cuenta,
 Pipeline, Perfiles CV, Analítica, Seguimiento, Publicaciones, Alertas, Notificaciones,
-Administración), 22 `Formulario`s, 21 default groups and 77 `Accion`es. Each `Accion` names its
+Administración), 22 `Formulario`s, 21 default groups and the `Accion`es (§1 says where their number is). Each `Accion` names its
 `Formulario`, the group it is first seeded under (`grupoPorDefecto`) and the use cases it traces to
 (`cu`). Seven `Accion`es have an empty `cu`, because the specification has no use case for them:
 `chat.list`, `chat.send`, `chat.viewAttachment`, `backup.list`, `backup.create`, `backup.verify`
@@ -1002,7 +1003,7 @@ to the unit tier (no database):
   replaces the root; that an empty `GrupoPermisos` evaluates to `false`; that `remover` removes
   only the child with the same `id`; and that `Accion.agregar`/`remover` throw — a leaf admits no
   children (an invariant of the pattern).
-- **Seed catalog** — `security/domain/catalogo-matriz.spec.ts`: exactly 77 `Accion`es, with unique
+- **Seed catalog** — `security/domain/catalogo-matriz.spec.ts`: an exact number of `Accion`es, with unique
   codes, each with an existing `Formulario` and default group and traced to at least one use case,
   except the seven of chat and backups; none of the retired codes (`board.*`, `candidate.*`);
   distinct UUIDs; and the traversal helpers (`subgruposDe`, `conDescendientes`,
@@ -1031,7 +1032,7 @@ to the unit tier (no database):
 - **Endpoint audit** — `common/guards/endpoint-permissions.audit.spec.ts`: walks by reflection all
   the controllers of `src/modules` and checks that only registration, login and health carry no
   code; that every other handler carries `JwtAuthGuard` and then `PermissionsGuard`; that each code
-  exists in the catalog; and that no code is repeated — 77 codes, 77 handlers. A controller added
+  exists in the catalog; and that no code is repeated — one code per handler. A controller added
   later is audited without editing the spec.
 
 With the test database up, the integration and e2e tiers join in:

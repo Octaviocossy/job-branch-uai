@@ -63,6 +63,11 @@ export class UploadCvFileUseCase {
       estado: nextEstado,
     });
 
+    // An Application opened since the check above.
+    if (!updated) {
+      throw cvEnUso();
+    }
+
     this.logger.log(`CV file uploaded id=${id} estado=${nextEstado}`);
 
     return { ...updated, rendimiento };

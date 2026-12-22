@@ -22,8 +22,17 @@ vi.mock("@/services/notificaciones.service", () => ({ notificaciones_service: { 
 
 import { MobileNav } from "@/components/mobile-nav";
 import { Sidebar } from "@/components/sidebar";
+import { useNoLeidas } from "@/hooks/use-no-leidas";
+import { usePermissions } from "@/hooks/use-permissions";
 import { auth_service } from "@/services/auth.service";
 import { notificaciones_service } from "@/services/notificaciones.service";
+
+/** Shows what the bar decides from, so that a test can wait for it instead of for a timeout. */
+function CuentaDeNoLeidas() {
+  const { can } = usePermissions();
+
+  return <output>{useNoLeidas(can("notificacion.countUnread")) || ""}</output>;
+}
 
 /** Both containers of the menu, as the dashboard layout mounts them: jsdom applies no media query. */
 async function openMenu() {
@@ -63,12 +72,17 @@ describe("MobileNav", () => {
   });
 
   it("shows no way to the notifications to a session that may not open them", async () => {
-    vi.mocked(notificaciones_service.noLeidas).mockClear();
     vi.mocked(auth_service.me).mockResolvedValue(okResult(sessionWith(ALL_POSTULANTE_CODES.filter((code) => code !== "notificacion.list"))));
-    renderWithClient(<MobileNav />);
+    renderWithClient(
+      <>
+        <MobileNav />
+        <CuentaDeNoLeidas />
+      </>,
+    );
 
-    await waitFor(() => expect(notificaciones_service.noLeidas).toHaveBeenCalled());
-    await expect(screen.findByRole("link", { name: "3 sin leer" })).rejects.toThrow();
+    // Once this shows the count, the session and the count have both arrived and the bar has rendered with them.
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("3"));
+    expect(screen.queryByRole("link", { name: "3 sin leer" })).not.toBeInTheDocument();
   });
 
   it("opens the menu with the sections of the session", async () => {

@@ -5,7 +5,6 @@ import { Menu } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Logo, SidebarContent, UnreadBadge } from "@/components/sidebar-content";
-import { codigoParaRuta } from "@/config/permissions.config";
 import { useNoLeidas } from "@/hooks/use-no-leidas";
 import { usePermissions } from "@/hooks/use-permissions";
 import { cn } from "@/utilities/tailwind.utility";
@@ -13,10 +12,9 @@ import { cn } from "@/utilities/tailwind.utility";
 /** Below `md`: a top bar whose button opens the menu over the page. */
 export function MobileNav() {
   const [open, setOpen] = useState(false);
-  const { can } = usePermissions();
+  const { can, canOpen } = usePermissions();
   const noLeidas = useNoLeidas(can("notificacion.countUnread"));
-  const codigo = codigoParaRuta("/notificaciones");
-  const verAviso = noLeidas > 0 && codigo !== undefined && can(codigo);
+  const verAviso = noLeidas > 0 && canOpen("/notificaciones");
   const close = () => setOpen(false);
 
   return (

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { NotFoundException } from "@nestjs/common";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { cvVersions, empresas, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, usuarios, vacantes } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
 import { DrizzleCvVersionRepository } from "./drizzle-cv-version.repository";
 
@@ -115,6 +115,48 @@ describe("DrizzleCvVersionRepository", () => {
       cartaPresentacion: CARTA,
     });
     await expect(repo.update(cvVersionId, userId, { cartaPresentacion: null })).resolves.toMatchObject({ cartaPresentacion: null });
+  });
+
+  const rama = () => ({ usuarioId: userId, cvVersionId, vacanteId, status: "Enviado", appliedDate: "2026-12-01", lastUpdated: "2026-12-01" });
+
+  it("writes neither the name nor the file once an Application uses the version, and still writes the focus", async () => {
+    await db.insert(applications).values(rama());
+
+    await expect(repo.update(cvVersionId, userId, { name: "v2" })).resolves.toBeNull();
+    await expect(repo.updateFile(cvVersionId, userId, archivo)).resolves.toBeNull();
+    await expect(repo.update(cvVersionId, userId, { focus: "Backend" })).resolves.toMatchObject({ name: "v1", focus: "Backend" });
+  });
+
+  it("waits for an Application being opened at the same time, and then writes nothing", async () => {
+    let confirmar = () => {};
+    let insertada = () => {};
+    const yaInsertada = new Promise<void>((resolve) => {
+      insertada = resolve;
+    });
+    const apertura = db.transaction(async (tx) => {
+      await tx.insert(applications).values(rama());
+      insertada();
+      await new Promise<void>((resolve) => {
+        confirmar = resolve;
+      });
+    });
+    await yaInsertada;
+
+    const cambio = repo.update(cvVersionId, userId, { name: "v2" });
+    // The Application commits only once the write is waiting on a lock, so the test cannot pass without that lock.
+    try {
+      await vi.waitFor(async () => {
+        const { rows } = await pool.query("select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()");
+        expect(rows).not.toHaveLength(0);
+      });
+    } finally {
+      // Also when it fails: an open transaction would block the next tests.
+      confirmar();
+    }
+
+    await expect(cambio).resolves.toBeNull();
+    await apertura;
+    expect((await fila(cvVersionId)).name).toBe("v1");
   });
 
   it("unarchive brings a version back to disponible, never as the Output Profile", async () => {

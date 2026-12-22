@@ -1,7 +1,6 @@
 import { Global, Module, type OnApplicationBootstrap } from "@nestjs/common";
 import { PermissionsGuard } from "../../common/guards/permissions.guard";
 import { PersonaModule } from "../persona/persona.module";
-import { ContextosSeguridadService } from "./application/contextos-seguridad.service";
 import { crearFactories, MATRIZ_PERMISOS_FACTORIES } from "./application/factories/matriz-permisos.factory";
 import { ActualizarGrupoUseCase } from "./application/use-cases/actualizar-grupo.use-case";
 import { AsignarRaizUseCase } from "./application/use-cases/asignar-raiz.use-case";
@@ -36,12 +35,11 @@ import { SecurityController } from "./presentation/security.controller";
     ListarPersonasConRaicesUseCase,
     AsignarRaizUseCase,
     RemoverRaizUseCase,
-    ContextosSeguridadService,
     PermissionsGuard,
     { provide: COMPONENTE_PERMISO_REPOSITORY, useClass: DrizzleComponentePermisoRepository },
     { provide: MATRIZ_PERMISOS_FACTORIES, inject: [COMPONENTE_PERMISO_REPOSITORY], useFactory: crearFactories },
   ],
-  exports: [ResolverPermisosUseCase, ContextosSeguridadService, PermissionsGuard, COMPONENTE_PERMISO_REPOSITORY, MATRIZ_PERMISOS_FACTORIES],
+  exports: [ResolverPermisosUseCase, PermissionsGuard, COMPONENTE_PERMISO_REPOSITORY, MATRIZ_PERMISOS_FACTORIES],
 })
 export class SecurityModule implements OnApplicationBootstrap {
   constructor(private readonly sincronizarMatrizUseCase: SincronizarMatrizUseCase) {}

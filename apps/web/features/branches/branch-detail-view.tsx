@@ -17,7 +17,7 @@ import { useDownloadBranchCv } from "@/hooks/use-download-branch-cv";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
 import { type Application, type ApplicationStatus, EResult, type Hito, hitoEvaluativoSchema, PIPELINE_STAGES } from "@/models";
-import { differenceInDays } from "@/utilities/date.utility";
+import { diasDesde } from "@/utilities/date.utility";
 import { saveAs } from "@/utilities/save-file.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
@@ -51,7 +51,7 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
 }
 
 function BranchDetail({ app }: { app: Application }) {
-  const daysSinceUpdate = differenceInDays(new Date(), new Date(app.lastUpdated));
+  const daysSinceUpdate = diasDesde(app.lastUpdated);
 
   const { canDo } = usePermissions();
   const [cloneOpen, setCloneOpen] = useState(false);

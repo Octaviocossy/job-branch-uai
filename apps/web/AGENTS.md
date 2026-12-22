@@ -30,7 +30,7 @@ The menu, the action buttons and the routes show only what the signed-in Persona
 `codigoAccion`, dynamic segments as `[param]`), `ACTION_PERMISSIONS` (button → the
 `codigoAccion` values it needs) and `NAV_ITEMS` (the sidebar). `hooks/use-permissions.ts`
 (`usePermissions`) turns the `permisos` of `GET /auth/me` (`MeResponse`, read by `useSession`)
-into `can(...codes)` and `canDo(action)`; `components/route-permission-guard.tsx` redirects a
+into `can(...codes)`, `canDo(action)` and `canOpen(pathname)` (whether to show a way to a screen); `components/route-permission-guard.tsx` redirects a
 route the Persona may not open. **When you add a screen, a button or an endpoint call, give it a
 `codigoAccion` in that map and gate it with `usePermissions`.** The `codigoAccion` values are the
 API's `Accion` catalog (`apps/api/src/modules/security/domain/catalogo-matriz.ts`; the

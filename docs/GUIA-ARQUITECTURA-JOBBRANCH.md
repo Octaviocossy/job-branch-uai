@@ -2,7 +2,7 @@
 
 > Documento de estudio para las materias **Ingeniería de Software** y **Trabajo de Diploma**.
 > Guía original de **Ailén Rodríguez**, actualizada al 2026-12-22 para describir el código después de
-> la iteración 1 del equipo (épica #44).
+> la iteración 1 del equipo (épica #44) y los cambios del issue #57.
 >
 > **Cómo se verificó:** leyendo el código, sin ejecutar la aplicación, los tests ni la base de datos.
 > Lo que dice **(sin verificar)** viene de la versión anterior o de otro documento y no se comprobó.
@@ -433,7 +433,7 @@ cuentan. Las habilidades faltantes del Feedback solo se leen de ramas que quien 
 
 | Métrica | Fórmula real |
 |---|---|
-| Heatmap | Por tecnología: `applications`, `rejections` (estado `Rechazado`), `advances` (estado `Entrevista Técnica`, `RRHH` u `Oferta`). Se descartan las que no tienen ni avances ni rechazos, se ordena por rechazos y quedan 10 |
+| Heatmap | Por tecnología: `applications`, `rejections` (estado `Rechazado`), `advances` (estado `Entrevista Técnica`, `RRHH` u `Oferta`). No distingue mayúsculas ni espacios en los extremos; muestra la primera forma escrita y cuenta una vez por rama. Se descartan las que no tienen ni avances ni rechazos, se ordena por rechazos y quedan 10 |
 | ROI | Por versión de CV **usada**: `entrevistas / aplicaciones`; entrevista = alcanzó `Entrevista Técnica`. Incluye el nombre del postulante. Orden descendente |
 | Embudo | Etapas `Enviado, RRHH, Entrevista Técnica, Oferta`; una rama "alcanzó" una etapa si es su estado o el de algún hito |
 | Brechas | Unión de las habilidades faltantes del Feedback y las tecnologías de ramas rechazadas que se rechazan más de lo que avanzan. No distingue mayúsculas; cuenta una vez por rama |
@@ -461,6 +461,8 @@ RecordatoriosJob  @Cron("0 8 * * *", America/Argentina/Buenos_Aires)
 
 - **Umbrales:** `FOLLOWUP_WARN_DAYS` = 7 y `FOLLOWUP_CRITICAL_DAYS` = 15 (token
   `FOLLOWUP_THRESHOLDS`). No hay parámetro en la consulta.
+- **Fechas:** los días se cuentan entre la fecha de la última actualización y la de hoy, ambas en
+  hora de Argentina (`hoyArgentina`).
 - **Lectura:** `GET /followup` → `ListFollowupsUseCase`, que **solo lee**.
 - **Alcance por rol:** las ramas que uno trabaja. Recruiter: las publicadas que tiene asignadas.
   Postulante: sus externas.
@@ -543,6 +545,12 @@ En todo el repositorio de ramas los hitos solo se insertan y leen: la línea de 
 | Reasignar `POST /admin/branches/:id/reassign` | Administrador | Solo publicadas no archivadas; nuevo Recruiter distinto; hito `Asignación de responsable` ("De X a Y") |
 | Reactivar `POST /admin/branches/:id/reactivate` | Administrador | Quita el flag; hito `Reactivación`; respeta que no haya otra rama activa en la misma vacante |
 
+**Escrituras que pierden una carrera:** hito, feedback, archivar, reasignar y reactivar repiten la
+condición al escribir. Si otra petición ganó, el caso de uso relee la rama y responde `409` según lo
+que pasó a ser: `POSTULACION_ARCHIVADA`, `POSTULACION_FINALIZADA` (hito), `POSTULACION_ACTIVA`
+(reactivar) o `POSTULACION_MODIFICADA` (reasignar, si cambió el responsable). Responde `404` solo si
+la rama ya no existe para quien la pide.
+
 La vacante conserva a quien la publicó aunque la rama cambie de responsable. El Administrador tiene su
 pantalla (`/admin/ramas`, `GET /admin/branches`), que **no muestra notas, textos ni línea de tiempo**.
 
@@ -592,7 +600,7 @@ columnas.
 |---|---|
 | Vacantes publicadas y suscripciones | `modules/publicaciones/` |
 | Centro de notificaciones y preferencias | `modules/notificaciones/` |
-| Pantallas | `/vacantes`, `/publicaciones`, `/alertas`, `/notificaciones`, `/configuracion/notificaciones` |
+| Pantallas | La lista de pantallas está en [`MANUAL-USUARIO.md`](./MANUAL-USUARIO.md) §5 |
 
 ## F.2 La Vacante: entidad rica con ciclo de vida
 
@@ -730,7 +738,8 @@ informa si el destino es `accesible` para esa persona.
 ## G.2 Matriz de permisos
 
 Árbol persistido en `componentes`, raíces por Persona en `persona_componentes`, evaluado con
-Composite (Parte H). Hay **una `Accion` por endpoint protegido: 77**. El test
+Composite (Parte H). Hay **una `Accion` por endpoint protegido**; cuántas son y cuál corresponde a
+cada endpoint está en [`apps/api/README.md`](../apps/api/README.md). El test
 `common/guards/endpoint-permissions.audit.spec.ts` controla que los endpoints declaren la suya.
 
 Endpoints: `GET /security/matrix` (la propia) y la administración: `GET /security/catalog`, `GET`,
@@ -930,11 +939,9 @@ implementado.
 | Esquema compartido | `packages/models` | Una definición para API y web |
 | Patrón en capas / MVC | todo `apps/api` | Separar presentación, lógica y persistencia |
 
-`docs/patrones-de-diseno.md` tiene un catálogo con fragmentos, pero declara estar basado en un commit
-anterior de `main`: no cubre la estrategia de notificaciones.
+[`patrones-de-diseno.md`](./patrones-de-diseno.md) tiene el catálogo con fragmentos de código.
 
-**Código que existe pero no se usa (no citarlo como ejemplo):** `ContextosSeguridadService`
-(el vigente es `ContextosSesionStore`) y las subclases de `Persona`.
+**Código que existe pero no se usa (no citarlo como ejemplo):** las subclases de `Persona`.
 
 ---
 
@@ -960,8 +967,8 @@ anterior de `main`: no cubre la estrategia de notificaciones.
 
 | Técnica | Ejemplo |
 |---|---|
-| **Bloqueo pesimista** (`FOR UPDATE`) | vacante al postular, usuario al suscribirse, rama al hacer upsert de recordatorio |
-| **Condición en el UPDATE** (optimista) | hito solo si la rama sigue activa y no terminal; vacante solo si sigue en el estado leído |
+| **Bloqueo pesimista** (`FOR UPDATE` / `FOR SHARE`) | vacante al postular, usuario al suscribirse, rama al hacer upsert de recordatorio, versión de CV al cambiar un campo congelado; al cargar feedback, la rama (`FOR SHARE`) |
+| **Condición en el UPDATE** (optimista) | hito solo si la rama sigue activa y no terminal; reasignar solo si sigue el mismo responsable; vacante solo si sigue en el estado leído |
 | **Restricción única** | feedback por hito, notificación por evento, conversación por rama |
 
 ## I.3 Restricciones
@@ -981,7 +988,7 @@ anterior de `main`: no cubre la estrategia de notificaciones.
 |---|---|
 | Una rama activa por Postulante y vacante publicada | `validarPostulacion` con la vacante bloqueada |
 | Solo vacante publicada vigente admite ramas | `Vacante.admiteRamas()` |
-| Cada parte escribe solo en sus ramas | `puedeGestionar` y la condición del repositorio |
+| Cada parte escribe solo en sus ramas | `usuarioQueGestiona` (dominio; de ahí sale `puedeGestionar`) y `gestionadaPor` (la misma regla como condición SQL) |
 | Textos privados entre las partes | `puedeLeer` |
 | CV congelado si está en uso | `cv-versions` (`CV_EN_USO`) |
 | Máximo 5 suscripciones activas | `Suscripcion` dentro de la transacción |
@@ -1031,7 +1038,7 @@ Ejemplo: Postulante y Recruiter tienen el permiso `branch.addHito`, pero sobre u
 escribe quien la trabaja. **La matriz decide la acción; el caso de uso decide el dato.**
 
 **En el frontend** la ocultación es solo experiencia de usuario: `config/permissions.config.ts`
-(`ROUTE_PERMISSIONS`, `ACTION_PERMISSIONS`, `NAV_ITEMS`), `usePermissions()` (`can`, `canDo`) y
+(`ROUTE_PERMISSIONS`, `ACTION_PERMISSIONS`, `NAV_ITEMS`), `usePermissions()` (`can`, `canDo`, `canOpen`) y
 `RoutePermissionGuard`. Los permisos salen de `GET /auth/me`. El servidor revalida siempre.
 
 ---

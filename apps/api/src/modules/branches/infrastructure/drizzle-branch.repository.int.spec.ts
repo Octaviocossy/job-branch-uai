@@ -102,8 +102,6 @@ describe("DrizzleBranchRepository", () => {
 
   const hitoRrhh: NuevoHito = { tipo: "RRHH", date: "2024-05-05", status: "RRHH", observaciones: "Llamada" };
 
-  const hoy = () => new Date().toISOString().slice(0, 10);
-
   const unFeedback: NuevoFeedback = {
     fechaEntrevista: "2024-05-05",
     tipoEntrevista: "Entrevista Técnica",
@@ -225,7 +223,7 @@ describe("DrizzleBranchRepository", () => {
 
       const archived = await repo.archive(branch.id, userId, "Acepté otra oferta");
 
-      expect(archived?.application).toMatchObject({ archived: true, status: "RRHH", lastUpdated: hoy() });
+      expect(archived?.application).toMatchObject({ archived: true, status: "RRHH", lastUpdated: hoyArgentina() });
       expect(archived?.application.timeline).toHaveLength(2);
       expect(archived?.hito).toEqual(archived?.application.timeline.at(-1));
       expect(archived?.hito).toMatchObject({
@@ -261,7 +259,7 @@ describe("DrizzleBranchRepository", () => {
 
       expect(result?.hito).toMatchObject({ tipo: "RRHH", status: "RRHH", date: "2024-05-05", observaciones: "Llamada", emisor: { usuarioId: userId, nombre: "Demo" } });
       expect(result?.application.status).toBe("RRHH");
-      expect(result?.application.lastUpdated).toBe(hoy());
+      expect(result?.application.lastUpdated).toBe(hoyArgentina());
       expect(result?.application.timeline).toHaveLength(2);
       expect(result?.application.timeline.at(-1)).toEqual(result?.hito);
     });
@@ -367,6 +365,12 @@ describe("DrizzleBranchRepository", () => {
       await expect(repo.addHito(ramaId, recruiterId, hitoRrhh)).resolves.toMatchObject({ application: { status: "RRHH" } });
       await expect(repo.addFeedback(ramaId, hitoId, recruiterId, unFeedback)).resolves.toMatchObject({ hitoId });
       await expect(repo.archive(ramaId, recruiterId, "Motivo")).resolves.toMatchObject({ application: { status: "RRHH", archived: true } });
+    });
+
+    it("writes no Feedback once the branch is archived", async () => {
+      await repo.archive(ramaId, recruiterId, "Motivo");
+
+      await expect(repo.addFeedback(ramaId, hitoId, recruiterId, unFeedback)).resolves.toBeNull();
     });
 
     it("keeps no copy of the publisher's name on the branch", async () => {
@@ -560,7 +564,7 @@ describe("DrizzleBranchRepository", () => {
     });
 
     it("hands the branch to the new Recruiter, and the previous one loses it", async () => {
-      const hito = await repo.reasignar(ramaId, brunoId, adminId, asignacion);
+      const hito = await repo.reasignar(ramaId, { anteriorId: anaId, recruiterId: brunoId }, adminId, asignacion);
 
       expect(hito).toMatchObject({ tipo: "Asignación de responsable", emisor: { usuarioId: adminId, nombre: "Alma Admin" } });
       await expect(repo.findById(ramaId, brunoId)).resolves.toMatchObject({ puedeGestionar: true, responsable: { usuarioId: brunoId } });
@@ -575,12 +579,19 @@ describe("DrizzleBranchRepository", () => {
       expect(fila?.recruiterName).toBeNull();
     });
 
+    it("writes nothing when the Recruiter it replaces is no longer the responsible one", async () => {
+      await repo.reasignar(ramaId, { anteriorId: anaId, recruiterId: brunoId }, adminId, asignacion);
+
+      await expect(repo.reasignar(ramaId, { anteriorId: anaId, recruiterId: anaId }, adminId, asignacion)).resolves.toBeNull();
+      await expect(repo.findById(ramaId, brunoId)).resolves.toMatchObject({ responsable: { usuarioId: brunoId } });
+    });
+
     it("does not reassign an external branch, nor an archived one", async () => {
       const externa = await repo.create(userId, baseInput());
       await repo.archive(ramaId, anaId, "Motivo");
 
-      await expect(repo.reasignar(externa.id, brunoId, adminId, asignacion)).resolves.toBeNull();
-      await expect(repo.reasignar(ramaId, brunoId, adminId, asignacion)).resolves.toBeNull();
+      await expect(repo.reasignar(externa.id, { anteriorId: anaId, recruiterId: brunoId }, adminId, asignacion)).resolves.toBeNull();
+      await expect(repo.reasignar(ramaId, { anteriorId: anaId, recruiterId: brunoId }, adminId, asignacion)).resolves.toBeNull();
     });
 
     it("reactivates with the status and history it had, even on a closed vacancy", async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { ACTION_PERMISSIONS, type ActionKey } from "@/config/permissions.config";
+import { ACTION_PERMISSIONS, type ActionKey, puedeAbrir } from "@/config/permissions.config";
 import { useSession } from "@/hooks/use-session";
 
 export const usePermissions = () => {
@@ -8,5 +8,7 @@ export const usePermissions = () => {
   const can = useCallback((...codigos: readonly string[]) => codigos.every((codigo) => permisos.has(codigo)), [permisos]);
   const canDo = useCallback((action: ActionKey) => can(...ACTION_PERMISSIONS[action]), [can]);
 
-  return { permisos, can, canDo, isPending, isLoaded: session !== undefined };
+  const canOpen = useCallback((pathname: string) => puedeAbrir(pathname, permisos), [permisos]);
+
+  return { permisos, can, canDo, canOpen, isPending, isLoaded: session !== undefined };
 };

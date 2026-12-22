@@ -12,7 +12,7 @@ import { useApplications } from "@/hooks/use-applications";
 import { useInactiveBranches } from "@/hooks/use-inactive-branches";
 import { usePermissions } from "@/hooks/use-permissions";
 import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
-import { differenceInDays } from "@/utilities/date.utility";
+import { diasDesde } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
 const ALL_STATUSES: (ApplicationStatus | "Todas")[] = ["Todas", ...PIPELINE_STAGES];
@@ -197,7 +197,7 @@ interface BranchCardProps {
 
 function BranchCard({ app, inactive, onClone, onArchive }: BranchCardProps) {
   const { canDo } = usePermissions();
-  const daysSince = differenceInDays(new Date(), new Date(app.lastUpdated));
+  const daysSince = diasDesde(app.lastUpdated);
   const visibleStages: ApplicationStatus[] = PIPELINE_STAGES.filter((s) => s !== "Rechazado");
   const stageIdx = visibleStages.indexOf(app.status);
 

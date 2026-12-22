@@ -75,13 +75,17 @@ describe("ReactivarRamaUseCase", () => {
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["no branch has the id", null, vi.fn()],
-    ["the repository reactivated nothing", rama(), vi.fn().mockResolvedValue(null)],
-  ])("returns null without an event when %s", async (_caso, actual, reactivar) => {
-    const { eventEmitter, useCase } = setup(actual, reactivar);
+  it("returns null without an event when no branch has the id", async () => {
+    const { eventEmitter, useCase } = setup(null, vi.fn());
 
     expect(await useCase.execute("b1", "admin")).toBeNull();
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
+  it("refuses, and emits nothing, when someone else reactivated the branch first", async () => {
+    const { eventEmitter, useCase } = setup(rama(), vi.fn().mockResolvedValue(null));
+
+    await expect(useCase.execute("b1", "admin")).rejects.toMatchObject({ codigo: "POSTULACION_ACTIVA" });
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 });

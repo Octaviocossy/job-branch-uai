@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { AppLogger } from "../../../../shared/logger/app.logger";
+import { usuarioQueGestiona } from "../../../branches/domain/quien-gestiona";
 import { RECORDATORIO_PENDIENTE_EVENT, type RecordatorioPendienteEvent } from "../../../followup/domain/events/recordatorio-pendiente.event";
 import { ORIGEN_NOTIFICACION_REPOSITORY, type OrigenNotificacionRepository } from "../../domain/origen-notificacion.repository";
 import { notificarRama } from "../notificar-rama";
@@ -25,7 +26,7 @@ export class RecordatorioPendienteListener {
         tipo: "RECORDATORIO_SEGUIMIENTO",
         tipoOrigen: "Rama",
         claveEvento: `${ramaId}:${lastUpdated}`,
-        destinatarios: [recruiterUsuarioId ?? usuarioId],
+        destinatarios: [usuarioQueGestiona({ usuarioId, recruiterUsuarioId })],
         redactar: ({ puesto, empresa }) => ({ titulo: `Seguimiento pendiente: ${puesto}`, mensaje: `La postulación a ${empresa} lleva ${diasInactividad} días sin novedades.` }),
       });
     } catch (error) {

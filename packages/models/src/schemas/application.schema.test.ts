@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applicationSchema, cloneApplicationSchema, createApplicationSchema, estadoInicialSchema, parteSchema, recruiterSchema } from "./application.schema";
+import {
+  applicationSchema,
+  archiveApplicationSchema,
+  cloneApplicationSchema,
+  createApplicationSchema,
+  estadoInicialSchema,
+  parteSchema,
+  recruiterSchema,
+} from "./application.schema";
 
 const validApplication = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -18,8 +26,11 @@ const validApplication = {
     {
       id: "3f2504e0-4f89-41d3-9a0c-0305e82c3302",
       ramaId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      tipo: "Postulación",
       date: "2024-04-28",
       status: "Enviado",
+      registradoEn: "2024-04-28T12:00:00.000Z",
+      emisor: { usuarioId: "3f2504e0-4f89-41d3-9a0c-0305e82c3303", nombre: "Ana Pérez" },
     },
   ],
 };
@@ -129,12 +140,22 @@ describe("createApplicationSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it.each(["Rechazado", "Archivado"])("refuses %s as the initial stage", (status) => {
-    expect(createApplicationSchema.safeParse({ ...validCreate, status }).success).toBe(false);
+  it("refuses a rejection as the initial stage", () => {
+    expect(createApplicationSchema.safeParse({ ...validCreate, status: "Rechazado" }).success).toBe(false);
   });
 
   it("offers every other stage as the initial one", () => {
     expect(estadoInicialSchema.options).toEqual(["Enviado", "Entrevista Técnica", "RRHH", "Oferta"]);
+  });
+});
+
+describe("archiveApplicationSchema", () => {
+  it("takes the reason, trimmed", () => {
+    expect(archiveApplicationSchema.parse({ motivo: "  Acepté otra oferta " })).toEqual({ motivo: "Acepté otra oferta" });
+  });
+
+  it.each([{}, { motivo: "" }, { motivo: "   " }, { motivo: "a".repeat(2001) }])("refuses %o", (body) => {
+    expect(archiveApplicationSchema.safeParse(body).success).toBe(false);
   });
 });
 

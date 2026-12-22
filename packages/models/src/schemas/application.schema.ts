@@ -41,7 +41,7 @@ export const applicationSchema = z.object({
 });
 
 /** A branch may start at any stage but a rejection, which needs its reason and so is recorded as a Hito. */
-export const estadoInicialSchema = applicationStatusSchema.exclude(["Rechazado", "Archivado"]);
+export const estadoInicialSchema = applicationStatusSchema.exclude(["Rechazado"]);
 
 /** `POST /branches`: a Postulante records a process found outside JobBranch. */
 export const createApplicationSchema = applicationSchema
@@ -58,7 +58,11 @@ export const cloneApplicationSchema = z.discriminatedUnion("destino", [
   }),
 ]);
 
+/** `POST /branches/:id/archive`: why the process leaves the boards, kept in the Archivo Hito. */
+export const archiveApplicationSchema = z.object({ motivo: z.string().trim().min(1, "Ingresá el motivo").max(2000) });
+
 export type Parte = z.infer<typeof parteSchema>;
+export type ArchiveApplicationInput = z.infer<typeof archiveApplicationSchema>;
 export type CloneApplicationInput = z.infer<typeof cloneApplicationSchema>;
 export type Recruiter = z.infer<typeof recruiterSchema>;
 export type Application = z.infer<typeof applicationSchema>;

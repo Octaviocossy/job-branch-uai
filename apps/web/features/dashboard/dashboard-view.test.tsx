@@ -22,7 +22,7 @@ function card(overrides: Partial<Application>): Application {
 const ENVIADO = card({ id: "app-1", status: "Enviado" });
 const ENTREVISTA = card({ id: "app-2", company: "Globant", role: "React Developer", status: "Entrevista Técnica", lastUpdated: TODAY });
 const OFERTA = card({ id: "app-3", company: "Deel", role: "Backend Developer", status: "Oferta", lastUpdated: TODAY, techStack: ["Go"] });
-const ARCHIVED = card({ id: "app-4", company: "OldCo", role: "Backend Developer", status: "Archivado", techStack: ["Go"], archived: true });
+const ARCHIVED = card({ id: "app-4", company: "OldCo", role: "Backend Developer", status: "Enviado", techStack: ["Go"], archived: true });
 
 describe("DashboardView", () => {
   it("derives KPI counts (active, offers, ghosting risk) from the applications list", async () => {

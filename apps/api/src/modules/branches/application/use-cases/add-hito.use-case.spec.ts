@@ -1,14 +1,22 @@
 import type { EventEmitter2 } from "@nestjs/event-emitter";
 import type { Application, CreateHitoInput, Hito } from "@repo/models";
 import { describe, expect, it, vi } from "vitest";
-import type { AppLogger } from "../../../../shared/logger/app.logger";
+import { makeLogger } from "../../../../../test/setup/doubles";
 import type { BranchRepository } from "../../domain/branch.repository";
-import { InvalidStatusTransitionError } from "../../domain/errors/invalid-status-transition.error";
 import { HITO_CREATED_EVENT } from "../../domain/events/hito-created.event";
 import { AddHitoUseCase } from "./add-hito.use-case";
 
-function makeLogger(): AppLogger {
-  return { setContext: vi.fn(), log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+function makeHito(overrides: Partial<Hito> = {}): Hito {
+  return {
+    id: "h1",
+    ramaId: "b1",
+    tipo: "Postulación",
+    date: "2024-05-01",
+    status: "Enviado",
+    registradoEn: "2024-05-01T12:00:00.000Z",
+    emisor: { usuarioId: "u1", nombre: "Ana Pérez" },
+    ...overrides,
+  };
 }
 
 function makeBranch(overrides: Partial<Application> = {}): Application {
@@ -25,68 +33,69 @@ function makeBranch(overrides: Partial<Application> = {}): Application {
     responsable: null,
     puedeGestionar: true,
     techStack: [],
-    timeline: [{ id: "h1", ramaId: "b1", date: "2024-05-01", status: "Enviado" }],
+    archived: false,
+    timeline: [makeHito()],
     ...overrides,
   };
 }
 
-function makeRepo(overrides: Partial<BranchRepository> = {}): BranchRepository {
-  return {
-    findAllByUser: vi.fn(),
-    findById: vi.fn(),
-    create: vi.fn(),
-    clone: vi.fn(),
-    archive: vi.fn(),
-    addHito: vi.fn(),
-    addFeedback: vi.fn(),
-    ...overrides,
-  } as unknown as BranchRepository;
+function setup(branch: Application | null, addHito = vi.fn()) {
+  const repo = { findById: vi.fn().mockResolvedValue(branch), addHito } as unknown as BranchRepository;
+  const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
+
+  return { repo, eventEmitter, useCase: new AddHitoUseCase(repo, makeLogger(), eventEmitter) };
 }
 
+const persisted = (application: Application, hito: Hito) => vi.fn().mockResolvedValue({ application, hito, usuarioId: "u1", recruiterUsuarioId: "r1" });
+
+const RRHH: CreateHitoInput = { tipo: "RRHH", date: "2024-05-05" };
+
 describe("AddHitoUseCase", () => {
-  it("returns null when the branch does not belong to the user", async () => {
-    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(null) });
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);
+  it.each([
+    ["does not reach the caller", null],
+    ["is not theirs to work on", makeBranch({ puedeGestionar: false })],
+  ])("returns null when the branch %s", async (_caso, branch) => {
+    const { repo, useCase } = setup(branch);
 
-    const result = await useCase.execute("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH" } as CreateHitoInput);
-
-    expect(result).toBeNull();
+    expect(await useCase.execute("b1", "u1", RRHH)).toBeNull();
     expect(repo.addHito).not.toHaveBeenCalled();
   });
 
-  it("rejects a transition once the branch is already in a terminal status", async () => {
-    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(makeBranch({ status: "Oferta" })) });
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);
+  it.each([
+    ["an archived branch", { archived: true }, "POSTULACION_ARCHIVADA"],
+    ["an archived branch that had also ended", { archived: true, status: "Rechazado" as const }, "POSTULACION_ARCHIVADA"],
+    ["a branch with an offer", { status: "Oferta" as const }, "POSTULACION_FINALIZADA"],
+    ["a rejected branch", { status: "Rechazado" as const }, "POSTULACION_FINALIZADA"],
+  ])("refuses a Hito on %s with its code", async (_caso, cambios, codigo) => {
+    const { repo, eventEmitter, useCase } = setup(makeBranch(cambios));
 
-    await expect(useCase.execute("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH" } as CreateHitoInput)).rejects.toThrow(InvalidStatusTransitionError);
+    await expect(useCase.execute("b1", "u1", RRHH)).rejects.toMatchObject({ codigo });
     expect(repo.addHito).not.toHaveBeenCalled();
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
-  it("rejects setting the status directly to Archivado — use the archive endpoint instead", async () => {
-    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(makeBranch()) });
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);
+  it.each([
+    ["RRHH", "RRHH"],
+    ["Entrevista Técnica", "Entrevista Técnica"],
+    ["Oferta", "Oferta"],
+    ["Candidato Rechazado", "Rechazado"],
+  ] as const)("moves a %s Hito's branch to %s", async (tipo, status) => {
+    const addHito = persisted(makeBranch({ status }), makeHito({ id: "h2", tipo, status }));
+    const { useCase } = setup(makeBranch(), addHito);
 
-    await expect(useCase.execute("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "Archivado" } as CreateHitoInput)).rejects.toThrow(InvalidStatusTransitionError);
-    expect(repo.addHito).not.toHaveBeenCalled();
+    await useCase.execute("b1", "u1", { tipo, date: "2024-05-05", observaciones: "Detalle" });
+
+    expect(addHito).toHaveBeenCalledWith("b1", "u1", { tipo, date: "2024-05-05", observaciones: "Detalle", status, daysInStage: 4 });
   });
 
-  it("computes daysInStage from the last hito when not provided, persists, and emits hito.created with the exact created hito", async () => {
-    const branch = makeBranch();
-    const newHito: Hito = { id: "h2", ramaId: "b1", date: "2024-05-05", status: "RRHH", daysInStage: 4 };
-    const updatedApplication = makeBranch({ status: "RRHH", timeline: [...branch.timeline, newHito] });
-    const repo = makeRepo({
-      findById: vi.fn().mockResolvedValue(branch),
-      addHito: vi.fn().mockResolvedValue({ application: updatedApplication, hito: newHito, usuarioId: "u1", recruiterUsuarioId: "r1" }),
-    });
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);
+  it("returns the branch and emits hito.created with the exact created hito", async () => {
+    const newHito = makeHito({ id: "h2", tipo: "RRHH", date: "2024-05-05", status: "RRHH", daysInStage: 4 });
+    const updated = makeBranch({ status: "RRHH", timeline: [makeHito(), newHito] });
+    const { eventEmitter, useCase } = setup(makeBranch(), persisted(updated, newHito));
 
-    const result = await useCase.execute("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH" } as CreateHitoInput);
+    const result = await useCase.execute("b1", "u1", RRHH);
 
-    expect(repo.addHito).toHaveBeenCalledWith("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH", daysInStage: 4 });
+    expect(result).toBe(updated);
     expect(eventEmitter.emit).toHaveBeenCalledWith(HITO_CREATED_EVENT, {
       branchId: "b1",
       hito: newHito,
@@ -95,37 +104,12 @@ describe("AddHitoUseCase", () => {
       usuarioId: "u1",
       recruiterUsuarioId: "r1",
     });
-    expect(result).toBe(updatedApplication);
-  });
-
-  it("keeps an explicitly provided daysInStage instead of recomputing it", async () => {
-    const branch = makeBranch();
-    const newHito: Hito = { id: "h2", ramaId: "b1", date: "2024-05-05", status: "RRHH", daysInStage: 9 };
-    const updatedApplication = makeBranch({ status: "RRHH" });
-    const repo = makeRepo({
-      findById: vi.fn().mockResolvedValue(branch),
-      addHito: vi.fn().mockResolvedValue({ application: updatedApplication, hito: newHito, usuarioId: "u1", recruiterUsuarioId: "r1" }),
-    });
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);
-
-    await useCase.execute("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH", daysInStage: 9 } as CreateHitoInput);
-
-    expect(repo.addHito).toHaveBeenCalledWith("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH", daysInStage: 9 });
   });
 
   it("returns null and skips the event when the repository can't apply the hito", async () => {
-    const branch = makeBranch();
-    const repo = makeRepo({
-      findById: vi.fn().mockResolvedValue(branch),
-      addHito: vi.fn().mockResolvedValue(null),
-    });
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);
+    const { eventEmitter, useCase } = setup(makeBranch(), vi.fn().mockResolvedValue(null));
 
-    const result = await useCase.execute("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH" } as CreateHitoInput);
-
-    expect(result).toBeNull();
+    expect(await useCase.execute("b1", "u1", RRHH)).toBeNull();
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 });

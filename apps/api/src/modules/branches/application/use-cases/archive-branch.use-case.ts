@@ -1,8 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
-import type { Application } from "@repo/models";
+import type { Application, ArchiveApplicationInput } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { BRANCH_REPOSITORY, type BranchRepository } from "../../domain/branch.repository";
+import { PostulacionArchivadaError } from "../../domain/errors/postulacion.errors";
 import { BRANCH_ARCHIVED_EVENT, type BranchArchivedEvent } from "../../domain/events/branch-archived.event";
 
 @Injectable()
@@ -15,18 +16,28 @@ export class ArchiveBranchUseCase {
     this.logger.setContext(ArchiveBranchUseCase.name);
   }
 
-  async execute(id: string, userId: string): Promise<Application | null> {
+  async execute(id: string, userId: string, { motivo }: ArchiveApplicationInput): Promise<Application | null> {
     this.logger.debug(`Archiving branch id=${id} userId=${userId}`);
-    const result = await this.branchRepository.archive(id, userId);
+    const actual = await this.branchRepository.findById(id, userId);
+
+    if (!actual?.puedeGestionar) {
+      return null;
+    }
+
+    if (actual.archived) {
+      throw new PostulacionArchivadaError();
+    }
+
+    const result = await this.branchRepository.archive(id, userId, motivo);
 
     if (!result) {
       return null;
     }
 
-    const { application: branch, usuarioId, recruiterUsuarioId } = result;
+    const { application: branch, hito, usuarioId, recruiterUsuarioId } = result;
 
     // Emit AFTER persistence succeeds — never before (see §7).
-    this.eventEmitter.emit(BRANCH_ARCHIVED_EVENT, { branch, autorId: userId, usuarioId, recruiterUsuarioId } satisfies BranchArchivedEvent);
+    this.eventEmitter.emit(BRANCH_ARCHIVED_EVENT, { branch, hitoId: hito.id, autorId: userId, usuarioId, recruiterUsuarioId } satisfies BranchArchivedEvent);
     this.logger.log(`Branch archived id=${branch.id}`);
 
     return branch;

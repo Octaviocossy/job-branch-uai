@@ -43,7 +43,7 @@ const ARCHIVED = application({
   id: "app-3",
   company: "OldCo",
   role: "Backend Developer",
-  status: "Archivado",
+  status: "RRHH",
   cvVersion: "v1.0 — General",
   appliedDate: "2023-12-01",
   lastUpdated: "2023-12-15",
@@ -57,6 +57,7 @@ describe("BranchesView", () => {
   beforeEach(() => {
     vi.mocked(applications_service.list).mockReset();
     vi.mocked(applications_service.clone).mockReset();
+    vi.mocked(applications_service.archive).mockReset();
     vi.mocked(cv_versions_service.list).mockReset();
     vi.mocked(auth_service.me).mockReset();
     vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(ALL_POSTULANTE_CODES), status: 200 });
@@ -92,6 +93,40 @@ describe("BranchesView", () => {
     await user.click(screen.getByRole("button", { name: /Archivadas/i }));
 
     expect(await screen.findByText("OldCo")).toBeInTheDocument();
+  }, 15000);
+
+  it("marks an archived branch beside its status, without ghosting or a second archiving", async () => {
+    vi.mocked(applications_service.list).mockResolvedValue({ type: EResult.SUCCESS, value: [ARCHIVED], status: 200 });
+
+    const user = userEvent.setup();
+    renderWithClient(<BranchesView />);
+
+    await user.click(await screen.findByRole("button", { name: /Archivadas/i }));
+
+    // The clone icon proves the permissions are loaded.
+    expect(await screen.findByRole("button", { name: "Clonar rama de OldCo" })).toBeInTheDocument();
+    const card = within(screen.getByRole("link", { name: /OldCo/ }));
+    expect(card.getByText("Archivada")).toBeInTheDocument();
+    expect(card.getByText("RRHH")).toBeInTheDocument();
+    expect(card.queryByText(/sin resp\./)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archivar rama de OldCo" })).not.toBeInTheDocument();
+  }, 15000);
+
+  it("asks for the reason before archiving from a card", async () => {
+    vi.mocked(applications_service.list).mockResolvedValue({ type: EResult.SUCCESS, value: [MELI], status: 200 });
+    vi.mocked(applications_service.archive).mockResolvedValue({ type: EResult.SUCCESS, value: { ...MELI, archived: true }, status: 201 });
+
+    const user = userEvent.setup();
+    renderWithClient(<BranchesView />);
+
+    await user.click(await screen.findByRole("button", { name: "Archivar rama de Mercado Libre" }));
+    const dialog = screen.getByRole("dialog", { name: "Archivar postulación" });
+    expect(applications_service.archive).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText("Motivo"), "Acepté otra oferta");
+    await user.click(within(dialog).getByRole("button", { name: "Archivar" }));
+
+    await waitFor(() => expect(applications_service.archive).toHaveBeenCalledWith("app-1", { motivo: "Acepté otra oferta" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   }, 15000);
 
   it("asks for the target, clones, and goes to the new branch", async () => {

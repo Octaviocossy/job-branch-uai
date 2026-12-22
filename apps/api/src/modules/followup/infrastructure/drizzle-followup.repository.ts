@@ -6,7 +6,7 @@ import type { Database } from "../../../database/database.module";
 import { applications, empresas, recordatorios, vacantes } from "../../../database/schema/index";
 import type { FollowupBranch, FollowupRepository } from "../domain/followup.repository";
 
-const INACTIVE_BRANCH_STATUSES: string[] = ["Archivado", "Oferta", "Rechazado"];
+const INACTIVE_BRANCH_STATUSES: string[] = ["Oferta", "Rechazado"];
 
 @Injectable()
 export class DrizzleFollowupRepository implements FollowupRepository {

@@ -115,7 +115,7 @@ describe("DrizzleVacanteRepository", () => {
     await db.insert(applications).values([
       { ...base, status: "Enviado" },
       { ...base, status: "Rechazado" },
-      { ...base, status: "Archivado", archived: true },
+      { ...base, status: "Enviado", archived: true },
     ]);
 
     expect((await vacantes.listarPorRecruiter(recruiterId))[0]).toMatchObject({ ramas: 3, ramasActivas: 1 });
@@ -180,7 +180,7 @@ describe("DrizzleVacanteRepository", () => {
       const [cv] = await db.insert(cvVersions).values({ usuarioId, name: "v1", focus: "General", estado: "disponible" }).returning();
       const [rama] = await db
         .insert(applications)
-        .values({ usuarioId, vacanteId, cvVersionId: cv?.id ?? "", appliedDate: HOY, lastUpdated: HOY, techStack: [], status: archived ? "Archivado" : "Enviado", archived })
+        .values({ usuarioId, vacanteId, cvVersionId: cv?.id ?? "", appliedDate: HOY, lastUpdated: HOY, techStack: [], status: "Enviado", archived })
         .returning();
 
       return rama?.id;

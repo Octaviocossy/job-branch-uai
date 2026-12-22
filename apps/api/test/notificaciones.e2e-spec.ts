@@ -91,7 +91,7 @@ describe("Notificaciones (e2e)", () => {
     const { body: vacante } = await post(recruiter, "/vacantes", VACANTE).expect(201);
     const { body: rama } = await post(postulante, `/vacantes/${vacante.id}/postulaciones`, { cvVersionId: cv?.id }).expect(201);
 
-    await post(recruiter, `/branches/${rama.id}/hitos`, { ramaId: rama.id, date: "2026-12-21", status: "RRHH" }).expect(201);
+    await post(recruiter, `/branches/${rama.id}/hitos`, { tipo: "RRHH", date: "2026-12-21" }).expect(201);
     expect((await esperar(postulante, 1))[0]).toMatchObject({ tipo: "CAMBIO_ESTADO_RAMA", tipoOrigen: "Rama", idOrigen: rama.id });
 
     await post(postulante, `/chat/${rama.id}/messages`, { contenido: "Texto privado del chat" }).expect(201);

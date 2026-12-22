@@ -1,53 +1,66 @@
 import type { EventEmitter2 } from "@nestjs/event-emitter";
-import type { Application } from "@repo/models";
+import type { Application, Hito } from "@repo/models";
 import { describe, expect, it, vi } from "vitest";
-import type { AppLogger } from "../../../../shared/logger/app.logger";
+import { makeLogger } from "../../../../../test/setup/doubles";
 import type { BranchRepository } from "../../domain/branch.repository";
 import { BRANCH_ARCHIVED_EVENT } from "../../domain/events/branch-archived.event";
 import { ArchiveBranchUseCase } from "./archive-branch.use-case";
 
-function makeLogger(): AppLogger {
-  return { setContext: vi.fn(), log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+const actual = (cambios: Partial<Application> = {}) => ({ id: "b1", status: "RRHH", archived: false, puedeGestionar: true, ...cambios }) as Application;
+
+const MOTIVO = { motivo: "Acepté otra oferta" };
+
+function setup(branch: Application | null, archive = vi.fn()) {
+  const repo = { findById: vi.fn().mockResolvedValue(branch), archive } as unknown as BranchRepository;
+  const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
+
+  return { repo, eventEmitter, useCase: new ArchiveBranchUseCase(repo, makeLogger(), eventEmitter) };
 }
 
 describe("ArchiveBranchUseCase", () => {
-  it("archives the branch and emits branch.archived when found", async () => {
-    const branch = { id: "b1", status: "Archivado", archived: true } as unknown as Application;
-    const repo = {
-      findAllByUser: vi.fn(),
-      findById: vi.fn(),
-      create: vi.fn(),
-      clone: vi.fn(),
-      archive: vi.fn().mockResolvedValue({ application: branch, usuarioId: "u1", recruiterUsuarioId: null }),
-      addHito: vi.fn(),
-      addFeedback: vi.fn(),
-    } as unknown as BranchRepository;
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new ArchiveBranchUseCase(repo, makeLogger(), eventEmitter);
+  it("archives with the reason and emits branch.archived with the Hito it appended", async () => {
+    const branch = actual({ archived: true });
+    const hito = { id: "h9" } as Hito;
+    const archive = vi.fn().mockResolvedValue({ application: branch, hito, usuarioId: "u1", recruiterUsuarioId: null });
+    const { eventEmitter, useCase } = setup(actual(), archive);
 
-    const result = await useCase.execute("b1", "u1");
+    const result = await useCase.execute("b1", "u1", MOTIVO);
 
-    expect(repo.archive).toHaveBeenCalledWith("b1", "u1");
-    expect(eventEmitter.emit).toHaveBeenCalledWith(BRANCH_ARCHIVED_EVENT, { branch, autorId: "u1", usuarioId: "u1", recruiterUsuarioId: null });
+    expect(archive).toHaveBeenCalledWith("b1", "u1", "Acepté otra oferta");
+    expect(eventEmitter.emit).toHaveBeenCalledWith(BRANCH_ARCHIVED_EVENT, { branch, hitoId: "h9", autorId: "u1", usuarioId: "u1", recruiterUsuarioId: null });
     expect(result).toBe(branch);
   });
 
-  it("does not emit an event when the branch does not belong to the user", async () => {
-    const repo = {
-      findAllByUser: vi.fn(),
-      findById: vi.fn(),
-      create: vi.fn(),
-      clone: vi.fn(),
-      archive: vi.fn().mockResolvedValue(null),
-      addHito: vi.fn(),
-      addFeedback: vi.fn(),
-    } as unknown as BranchRepository;
-    const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
-    const useCase = new ArchiveBranchUseCase(repo, makeLogger(), eventEmitter);
+  it.each(["Oferta", "Rechazado"] as const)("archives a branch that ended in %s", async (status) => {
+    const archive = vi.fn().mockResolvedValue({ application: actual({ status, archived: true }), hito: { id: "h9" }, usuarioId: "u1", recruiterUsuarioId: null });
+    const { useCase } = setup(actual({ status }), archive);
 
-    const result = await useCase.execute("b1", "u1");
+    await expect(useCase.execute("b1", "u1", MOTIVO)).resolves.toMatchObject({ status, archived: true });
+  });
 
+  it("refuses a branch that is archived already, with its code", async () => {
+    const { repo, eventEmitter, useCase } = setup(actual({ archived: true }));
+
+    await expect(useCase.execute("b1", "u1", MOTIVO)).rejects.toMatchObject({ codigo: "POSTULACION_ARCHIVADA" });
+    expect(repo.archive).not.toHaveBeenCalled();
     expect(eventEmitter.emit).not.toHaveBeenCalled();
-    expect(result).toBeNull();
+  });
+
+  it.each([
+    ["does not reach the caller", null],
+    ["is not theirs to work on", actual({ puedeGestionar: false })],
+  ])("returns null when the branch %s", async (_caso, branch) => {
+    const { repo, eventEmitter, useCase } = setup(branch);
+
+    expect(await useCase.execute("b1", "u1", MOTIVO)).toBeNull();
+    expect(repo.archive).not.toHaveBeenCalled();
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
+  it("does not emit an event when the repository archived nothing", async () => {
+    const { eventEmitter, useCase } = setup(actual(), vi.fn().mockResolvedValue(null));
+
+    expect(await useCase.execute("b1", "u1", MOTIVO)).toBeNull();
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 });

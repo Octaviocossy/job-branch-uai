@@ -33,7 +33,7 @@ export function DashboardView() {
 function Dashboard({ applications }: { applications: Application[] }) {
   const [activeStage, setActiveStage] = useState<ApplicationStatus | null>(null);
 
-  const activeApps = useMemo(() => applications.filter((a) => !a.archived && a.status !== "Archivado"), [applications]);
+  const activeApps = useMemo(() => applications.filter((a) => !a.archived), [applications]);
 
   const kpis = useMemo(() => {
     const totalActive = activeApps.length;

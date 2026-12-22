@@ -22,6 +22,13 @@ export function formatearDia(dia: string): string {
   return `${fecha.getDate()} ${mes} ${fecha.getFullYear()}`;
 }
 
+/** The day and the time of a moment, whatever day it was: "24 sept 2026, 15:05". */
+export function formatearFechaHora(momento: Date): string {
+  const hora = momento.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+  return `${formatearDia(diaLocal(momento))}, ${hora}`;
+}
+
 /** "hace 20 min" within the day, the date before that. */
 export function formatearMomento(momento: Date, ahora: Date): string {
   if (diaLocal(momento) !== diaLocal(ahora)) {

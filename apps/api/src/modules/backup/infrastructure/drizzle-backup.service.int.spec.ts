@@ -78,7 +78,7 @@ describe("DrizzleBackupService", () => {
         })
         .returning(),
     );
-    const hito = await first(db.insert(schema.hitos).values({ ramaId: application.id, date: "2026-12-01", status: "Enviado" }).returning());
+    const hito = await first(db.insert(schema.hitos).values({ ramaId: application.id, tipo: "Postulación", date: "2026-12-01", status: "Enviado" }).returning());
     await db.insert(schema.feedback).values({ hitoId: hito.id, fechaEntrevista: "2026-12-03", tipoEntrevista: "Técnica", scoreTecnico: 4, scoreCultura: 5, comentarios: "Bien" });
     await db.insert(schema.recordatorios).values({ ramaId: application.id, fechaVencimiento: "2026-12-30" });
     const conversacion = await first(db.insert(schema.conversaciones).values({ applicationId: application.id }).returning());

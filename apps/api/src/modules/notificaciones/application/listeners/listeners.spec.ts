@@ -63,12 +63,15 @@ describe("CambioEstadoRamaListener", () => {
 
     await new CambioEstadoRamaListener(origenes, emitir, makeLogger()).handleBranchArchived({
       branch: { id: "rama-1" } as Application,
+      hitoId: "h9",
       autorId: "r1",
       usuarioId: "p1",
       recruiterUsuarioId: "r1",
     });
 
     expect(destinatarios(execute)).toEqual(["p1"]);
+    // One key per archiving, so that archiving the same branch again notifies again.
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ claveEvento: "h9", idOrigen: "rama-1" }));
   });
 
   it("keeps a failure away from the action that caused it", async () => {

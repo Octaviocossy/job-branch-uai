@@ -1,9 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
-import type { Application, ApplicationStatus, CreateHitoInput } from "@repo/models";
+import { type Application, type CreateHitoInput, ESTADO_DE_HITO } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { BRANCH_REPOSITORY, type BranchRepository } from "../../domain/branch.repository";
-import { InvalidStatusTransitionError } from "../../domain/errors/invalid-status-transition.error";
+import { PostulacionArchivadaError, PostulacionFinalizadaError } from "../../domain/errors/postulacion.errors";
 import { HITO_CREATED_EVENT, type HitoCreatedEvent } from "../../domain/events/hito-created.event";
 import { TERMINAL_STATUSES } from "../../domain/terminal-statuses";
 
@@ -20,14 +20,22 @@ export class AddHitoUseCase {
   async execute(branchId: string, userId: string, input: CreateHitoInput): Promise<Application | null> {
     const branch = await this.branchRepository.findById(branchId, userId);
 
-    if (!branch) {
+    // The other party reads the branch but does not work on it (invariant 26): to them there is nothing to write on.
+    if (!branch?.puedeGestionar) {
       return null;
     }
 
-    this.assertValidTransition(branch.status, input.status);
+    if (branch.archived) {
+      throw new PostulacionArchivadaError();
+    }
 
-    const daysInStage = input.daysInStage ?? this.daysSinceLastHito(branch, input.date);
-    const result = await this.branchRepository.addHito(branchId, userId, { ...input, daysInStage });
+    if (TERMINAL_STATUSES.includes(branch.status)) {
+      throw new PostulacionFinalizadaError();
+    }
+
+    const status = ESTADO_DE_HITO[input.tipo];
+    const daysInStage = this.daysSinceLastHito(branch, input.date);
+    const result = await this.branchRepository.addHito(branchId, userId, { ...input, status, daysInStage });
 
     if (result) {
       // Emit AFTER persistence succeeds — never before (see §7).
@@ -39,20 +47,10 @@ export class AddHitoUseCase {
         usuarioId: result.usuarioId,
         recruiterUsuarioId: result.recruiterUsuarioId,
       } satisfies HitoCreatedEvent);
-      this.logger.log(`Hito added branchId=${branchId} status=${input.status}`);
+      this.logger.log(`Hito added branchId=${branchId} tipo=${input.tipo} status=${status}`);
     }
 
     return result ? result.application : null;
-  }
-
-  private assertValidTransition(currentStatus: ApplicationStatus, nextStatus: ApplicationStatus): void {
-    if (TERMINAL_STATUSES.includes(currentStatus)) {
-      throw new InvalidStatusTransitionError(currentStatus, nextStatus);
-    }
-
-    if (nextStatus === "Archivado") {
-      throw new InvalidStatusTransitionError(currentStatus, nextStatus);
-    }
   }
 
   private daysSinceLastHito(branch: Application, nextDate: string): number | undefined {

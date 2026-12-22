@@ -17,7 +17,7 @@ function setup(agregarCandidato: BranchRepository["agregarCandidato"]) {
 describe("AgregarCandidatoUseCase", () => {
   it("returns the new branch and announces it to the Postulante, after persisting it", async () => {
     const application = { id: "b1", status: "Enviado" } as Application;
-    const hito: Hito = { id: "h1", ramaId: "b1", date: "2024-05-05", status: "Enviado" };
+    const hito = { id: "h1", ramaId: "b1", tipo: "Postulación", status: "Enviado" } as Hito;
     const agregar = vi.fn().mockResolvedValue({ application, hito, usuarioId: "p1", recruiterUsuarioId: "r1" });
     const { eventEmitter, useCase } = setup(agregar);
 

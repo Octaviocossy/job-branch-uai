@@ -1,4 +1,4 @@
-import type { Application, CloneApplicationInput, CreateApplicationInput, CreateFeedbackInput, CreateHitoInput, Feedback, Hito } from "@repo/models";
+import type { Application, ApplicationStatus, CloneApplicationInput, CreateApplicationInput, CreateFeedbackInput, Feedback, Hito, HitoTipo } from "@repo/models";
 
 export const BRANCH_REPOSITORY = Symbol("BRANCH_REPOSITORY");
 
@@ -19,6 +19,18 @@ export interface AddHitoResult extends Participantes {
 
 export interface ArchiveResult extends Participantes {
   application: Application;
+  /** The `Archivo` Hito the archiving appended. */
+  hito: Hito;
+}
+
+/** A Hito ready to persist; the database stamps `registradoEn`. */
+export interface NuevoHito {
+  tipo: HitoTipo;
+  date: string;
+  status: ApplicationStatus;
+  observaciones?: string;
+  daysInStage?: number;
+  fechaRecordatorioFollowUp?: string;
 }
 
 /** Reads reach both parties of a branch; writes only the one that works on its kind (invariant 26). */
@@ -33,7 +45,9 @@ export interface BranchRepository {
   clone(id: string, userId: string, destino: CloneApplicationInput): Promise<AddHitoResult | null>;
   /** Opens a branch on the Recruiter's own published vacancy with the Postulante's Output Profile. */
   agregarCandidato(recruiterId: string, vacanteId: string, postulanteId: string): Promise<AddHitoResult>;
-  archive(id: string, userId: string): Promise<ArchiveResult | null>;
-  addHito(id: string, userId: string, input: CreateHitoInput): Promise<AddHitoResult | null>;
+  /** Flags the branch as archived, keeping its status; null when the caller does not manage it or it is archived already. */
+  archive(id: string, userId: string, motivo: string): Promise<ArchiveResult | null>;
+  /** Null when the caller does not manage the branch or it is archived. */
+  addHito(id: string, userId: string, hito: NuevoHito): Promise<AddHitoResult | null>;
   addFeedback(branchId: string, hitoId: string, userId: string, input: CreateFeedbackInput): Promise<Feedback | null>;
 }

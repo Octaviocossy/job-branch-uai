@@ -23,5 +23,6 @@ export function makeTestDb() {
 export async function truncateAll(db: TestDatabase) {
   // "usuarios" and "empresas" sit at the root of every FK chain (applications/cv_versions/personas
   // off usuarios; vacantes off empresas) — CASCADE clears every dependent table transitively.
-  await db.execute(sql`TRUNCATE TABLE "usuarios", "empresas" RESTART IDENTITY CASCADE`);
+  // "plantillas_test" hangs from neither: the bank has no owner. CASCADE takes its questions and options.
+  await db.execute(sql`TRUNCATE TABLE "usuarios", "empresas", "plantillas_test" RESTART IDENTITY CASCADE`);
 }

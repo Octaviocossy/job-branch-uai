@@ -48,9 +48,9 @@ validated result instead.
     `.env.test` and runs the committed `apps/api/drizzle/` migrations against the test DB
     once, before any test file in that tier runs.
   - `test/setup/db.ts` — `makeTestDb()` (a `Pool` + `drizzle(pool, { schema })` pair wired to
-    `DATABASE_URL`) and `truncateAll(db)` (clears `usuarios` and `empresas` with `CASCADE`,
-    which empties every table hanging off them — `personas`, `sesiones`,
-    `persona_componentes`, `applications`, `cv_versions`, `vacantes`, … — between tests).
+    `DATABASE_URL`) and `truncateAll(db)` (clears `usuarios`, `empresas` and `plantillas_test`
+    with `CASCADE`, which empties every table hanging off them — `personas`, `sesiones`,
+    `persona_componentes`, `applications`, `cv_versions`, `vacantes`, `preguntas`, … — between tests).
     Import this from integration specs; call `truncateAll` in a `beforeEach`/`afterEach` so
     tests don't leak state into each other. **The permission-matrix catalog (`componentes`,
     `formularios`, `modulos`) is never truncated:** it is seed data that

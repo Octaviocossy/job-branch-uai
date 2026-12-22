@@ -13,6 +13,7 @@ export * from "./schemas/metrics.schema";
 export * from "./schemas/notificacion.schema";
 export * from "./schemas/permiso.schema";
 export * from "./schemas/persona.schema";
+export * from "./schemas/plantilla.schema";
 export * from "./schemas/recordatorio.schema";
 export * from "./schemas/suscripcion.schema";
 export * from "./schemas/tecnologia.schema";

@@ -102,3 +102,5 @@
 - **32. A closed Application holds no unfinished EvaluacionTecnica and admits no new one.** Archiving it, or
   reaching `Oferta` or `Rechazado`, cancels the unfinished one without a verdict. Reopening it never revives a
   cancelled one.
+- **33. Evaluation cardinalities.** `PlantillaTest 1—0..* Pregunta`; `PreguntaOpcionMultiple 1—0..* OpcionRespuesta`. An
+  active PlantillaTest has at least one Pregunta, and each multiple-choice one at least two options.

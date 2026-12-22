@@ -244,6 +244,10 @@ para seguir una búsqueda de afuera.
      viene preseleccionado tu Perfil de Salida. Si no tenés ninguna, la pantalla te manda a subir
      un CV en **Perfiles CV**.
    - **Stack (separado por coma)** — ej.: `React, Node, SQL`.
+   - **Reclutador (opcional)** — nombre, **Email** y **LinkedIn** de quien lleva la búsqueda. Si
+     cargás un dato, el nombre es obligatorio. Si ya guardaste contactos en otras ramas, elegí uno en
+     **"Usar un contacto ya cargado"** y se completan solos. El contacto aparece en el detalle de la
+     rama y en **Follow-up**.
 3. Clic en **"Crear rama"**. La rama aparece en la lista con su primer hito.
 
 ### 7.3 Clonar una rama

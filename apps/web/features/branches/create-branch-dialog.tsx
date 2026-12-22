@@ -12,15 +12,20 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCreateApplication } from "@/hooks/use-create-application";
 import { useCvVersions } from "@/hooks/use-cv-versions";
-import { type CreateApplicationInput, createApplicationSchema, EResult, estadoInicialSchema } from "@/models";
+import { type Application, type CreateApplicationInput, createApplicationSchema, EResult, estadoInicialSchema } from "@/models";
 import { esUtilizable, perfilInicial } from "@/utilities/cv-version.utility";
+import { contactosCargados, sinContactoVacio } from "./recruiter-contact";
+
+const resolver = zodResolver(createApplicationSchema);
 
 interface CreateBranchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The caller's branches, whose Recruiter contacts are offered again. */
+  applications: Application[];
 }
 
-export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogProps) {
+export function CreateBranchDialog({ open, onOpenChange, applications }: CreateBranchDialogProps) {
   const createApplication = useCreateApplication();
   const { data: cvVersions } = useCvVersions();
   const [formError, setFormError] = useState<string | null>(null);
@@ -31,14 +36,16 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
     control,
     getValues,
     setValue,
+    clearErrors,
     formState: { errors },
   } = useForm<CreateApplicationInput>({
-    resolver: zodResolver(createApplicationSchema),
+    resolver: (values, context, options) => resolver(sinContactoVacio(values), context, options),
     defaultValues: { status: "Enviado", cvVersionId: "" },
   });
 
   const versiones = cvVersions?.type === EResult.SUCCESS ? cvVersions.value.filter(esUtilizable) : [];
   const sinVersiones = cvVersions?.type === EResult.SUCCESS && versiones.length === 0;
+  const contactos = contactosCargados(applications);
   const inicialId = perfilInicial(versiones)?.id;
 
   useEffect(() => {
@@ -54,6 +61,15 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
       setValue("cvVersionId", inicialId);
     }
   }, [open, inicialId, getValues, setValue]);
+
+  const usarContacto = (indice: string) => {
+    const contacto = indice === "" ? undefined : contactos[Number(indice)];
+
+    clearErrors("recruiter");
+    setValue("recruiter.name", contacto?.name ?? "");
+    setValue("recruiter.email", contacto?.email ?? "");
+    setValue("recruiter.linkedin", contacto?.linkedin ?? "");
+  };
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
@@ -162,6 +178,39 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
             />
             {errors.techStack && <p className="text-destructive text-xs">{errors.techStack.message}</p>}
           </div>
+          <fieldset className="space-y-4 rounded-md border border-border p-4">
+            <legend className="px-1 font-medium text-sm">Reclutador (opcional)</legend>
+            {contactos.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="branch-recruiter-saved">Usar un contacto ya cargado</Label>
+                <NativeSelect id="branch-recruiter-saved" defaultValue="" onChange={(event) => usarContacto(event.target.value)}>
+                  <option value="">Contacto nuevo</option>
+                  {contactos.map(({ name, email }, indice) => (
+                    <option key={email ?? name} value={indice}>
+                      {email ? `${name} — ${email}` : name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="branch-recruiter-name">Nombre del reclutador</Label>
+              <Input id="branch-recruiter-name" type="text" placeholder="Laura García" {...register("recruiter.name")} />
+              {errors.recruiter?.name && <p className="text-destructive text-xs">{errors.recruiter.name.message}</p>}
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="branch-recruiter-email">Email</Label>
+                <Input id="branch-recruiter-email" type="email" placeholder="laura@empresa.com" {...register("recruiter.email")} />
+                {errors.recruiter?.email && <p className="text-destructive text-xs">{errors.recruiter.email.message}</p>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="branch-recruiter-linkedin">LinkedIn</Label>
+                <Input id="branch-recruiter-linkedin" type="text" placeholder="linkedin.com/in/laura" {...register("recruiter.linkedin")} />
+                {errors.recruiter?.linkedin && <p className="text-destructive text-xs">{errors.recruiter.linkedin.message}</p>}
+              </div>
+            </div>
+          </fieldset>
           {formError && (
             <p className="text-destructive text-sm" role="alert">
               {formError}

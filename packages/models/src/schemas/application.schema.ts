@@ -23,6 +23,18 @@ export const linkedinUrlSchema = z.url({
   error: "Ingresá una dirección https de linkedin.com",
 });
 
+/** The contact a Postulante types on an external branch. Its LinkedIn is kept without the scheme, however it was pasted. */
+export const recruiterContactoSchema = recruiterSchema.extend({
+  name: z.string().trim().min(1, "Ingresá el nombre del reclutador"),
+  linkedin: z
+    .string()
+    .trim()
+    .transform((value) => value.replace(/^https?:\/\//i, ""))
+    .refine((value) => linkedinUrlSchema.safeParse(`https://${value}`).success, "Ingresá una dirección de linkedin.com")
+    .optional(),
+  email: z.email("Ingresá un email válido").optional(),
+});
+
 /** The account of a Recruiter, with the LinkedIn they chose to show. */
 export const recruiterResponsableSchema = parteSchema.extend({ linkedin: linkedinUrlSchema.optional() });
 
@@ -83,7 +95,7 @@ export const createApplicationSchema = applicationSchema
     responsable: true,
     puedeGestionar: true,
   })
-  .extend({ status: estadoInicialSchema, cvVersionId: z.uuid("Elegí una versión de CV") });
+  .extend({ status: estadoInicialSchema, cvVersionId: z.uuid("Elegí una versión de CV"), recruiter: recruiterContactoSchema.optional() });
 
 /** `POST /branches/:id/clone`: a published branch goes to another published Vacante, an external one to another posting. */
 export const cloneApplicationSchema = z.discriminatedUnion("destino", [

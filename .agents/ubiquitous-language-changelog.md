@@ -88,3 +88,4 @@
 | 2026-12-22 | Gave **CorreccionManual** its real type, said that `requiereRevision` marks what a person scores, and added `RespuestaCandidato 1—0..1 CorreccionManual` to invariant 33 | Issue #65: the Recruiter's correction and the verdict (RF24) |
 | 2026-12-22 | **ResultadoTecnologia** names its real type, table and port; **evaluacion.corregida** says that its rows are stored on it; invariant 33 relates an EvaluacionTecnica to them; the Technical evaluations area no longer says part of it is not built | Issue #66: the result of an evaluation by technology (RF25) |
 | 2026-12-22 | **Metrics** says that an approved evaluation counts as an interview in every ROI, and that `TechHeatmap` and `SkillGap` carry what the tests measured | Issue #67: measured results feed the analytics (RF25) |
+| 2026-12-22 | **Recruiter contact** names `recruiterContactoSchema`, the schema it is typed through | The form of an external branch now registers the contact (RF12, CU-12) |

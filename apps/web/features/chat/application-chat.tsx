@@ -307,9 +307,10 @@ export function ApplicationChat({
 
   return (
     <div
+      // A card of the page on a phone, where a floating window would cover it; it floats from `md` up.
       className={cn(
-        "fixed right-6 bottom-0 z-50 flex flex-col overflow-hidden rounded-t-xl border border-border border-b-0 bg-card shadow-2xl transition-all duration-200",
-        isMinimized ? "w-80" : "h-140 w-97.5 sm:w-107.5",
+        "flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 md:fixed md:right-6 md:bottom-0 md:z-50 md:rounded-b-none md:border-b-0 md:shadow-2xl",
+        isMinimized ? "md:w-80" : "max-h-[70dvh] md:h-140 md:max-h-[calc(100dvh-1rem)] md:w-107.5",
       )}
     >
       {/* Header clickeable estilo LinkedIn */}
@@ -345,7 +346,7 @@ export function ApplicationChat({
       {/* Cuerpo del chat */}
       {!isMinimized && (
         <>
-          <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-3.5 py-3">
+          <div ref={messagesContainerRef} className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
             {messagesQuery.isPending ? (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -392,7 +393,7 @@ export function ApplicationChat({
 
                       <div className={cn("group flex items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-secondary/40", !isGrouped && "mt-1.5")}>
                         {isGrouped ? (
-                          <div className="w-8 shrink-0 pt-0.5 text-right text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="w-8 shrink-0 pt-0.5 text-right text-[10px] text-muted-foreground transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                             {formatTime(message.createdAt)}
                           </div>
                         ) : (
@@ -421,7 +422,9 @@ export function ApplicationChat({
 
                         {isMine && (
                           <div className="flex shrink-0 items-center gap-1 self-end pb-0.5">
-                            <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">{formatTime(message.createdAt)}</span>
+                            <span className="text-[10px] text-muted-foreground transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                              {formatTime(message.createdAt)}
+                            </span>
                             <WhatsAppTicks receipt={receipt} />
                           </div>
                         )}
@@ -506,7 +509,7 @@ export function ApplicationChat({
                   placeholder="Escribí un mensaje..."
                   maxLength={4000}
                   disabled={sendMessage.isPending}
-                  className="w-full resize-none rounded-lg bg-secondary/50 px-3 py-2 text-foreground text-sm placeholder:text-muted-foreground focus:bg-secondary/70 focus:outline-none"
+                  className="w-full resize-none rounded-lg bg-secondary/50 px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:bg-secondary/70 focus:outline-none sm:text-sm"
                 />
               </div>
 

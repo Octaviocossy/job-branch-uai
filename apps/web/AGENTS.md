@@ -35,8 +35,12 @@ route the Persona may not open. **When you add a screen, a button or an endpoint
 `codigoAccion` in that map and gate it with `usePermissions`.** The `codigoAccion` values are the
 API's `Accion` catalog (`apps/api/src/modules/security/domain/catalogo-matriz.ts`; the
 endpoint → code table is in `apps/api/README.md`). Hiding is UX, not security — the API checks
-every request. The Administrador's matrix screen is `features/admin/`. A component test of a
-gated control must sign in first (see `.agents/rules/testing-strategy.md`).
+every request. The Administrador's two screens, the permission matrix (`/admin/permisos`) and
+the reassignment and reactivation of branches (`/admin/ramas`), are `features/admin/`. A
+component test of a gated control must sign in first (see `.agents/rules/testing-strategy.md`).
+
+`components/sidebar-content.tsx` is the one menu: `sidebar.tsx` shows it as a column from `md`
+up, and `mobile-nav.tsx` as a drawer on a phone. Every screen has to work at both widths.
 
 ## Commands
 

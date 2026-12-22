@@ -39,12 +39,13 @@ export function toSourceSlices(sources: SourceDistribution[]): SourceSlice[] {
   return sources.map(({ source, count }) => ({ name: source, value: count }));
 }
 
-export function toCvRoiBars(roi: ProfileRoi[]): CvRoiBar[] {
+/** A Recruiter reads many people's versions, so each of their bars also says whose it is. */
+export function toCvRoiBars(roi: ProfileRoi[], conPostulante: boolean): CvRoiBar[] {
   return [...roi]
     .sort((a, b) => b.roi - a.roi)
-    .map(({ cvVersionId, applications, interviews, roi: rate }) => ({
+    .map(({ cvVersionId, cvVersion, postulante, applications, interviews, roi: rate }) => ({
       cvVersionId,
-      label: `CV ${cvVersionId.slice(0, 8)}`,
+      label: conPostulante ? `${cvVersion} — ${postulante}` : cvVersion,
       applications,
       interviews,
       pct: Math.round(rate * 100),

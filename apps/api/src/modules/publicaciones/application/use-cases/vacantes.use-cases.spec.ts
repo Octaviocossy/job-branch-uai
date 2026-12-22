@@ -1,6 +1,6 @@
 import type { EventEmitter2 } from "@nestjs/event-emitter";
-import type { GuardarVacanteInput } from "@repo/models";
-import { describe, expect, it, vi } from "vitest";
+import type { CriteriosBusqueda, GuardarVacanteInput } from "@repo/models";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeLogger } from "../../../../../test/setup/doubles";
 import { makeVacante, makeVacanteRepository } from "../../../../../test/setup/publicaciones-doubles";
 import { RamasActivasError, TransicionVacanteInvalidaError, VacanteNoEncontradaError } from "../../domain/errors/publicaciones.errors";
@@ -9,6 +9,7 @@ import { ActualizarVacanteUseCase } from "./actualizar-vacante.use-case";
 import { CerrarVacanteUseCase } from "./cerrar-vacante.use-case";
 import { CrearVacanteUseCase } from "./crear-vacante.use-case";
 import { DescartarVacanteUseCase } from "./descartar-vacante.use-case";
+import { ListarVacantesUseCase } from "./listar-vacantes.use-case";
 import { PausarVacanteUseCase } from "./pausar-vacante.use-case";
 import { RenovarVacanteUseCase } from "./renovar-vacante.use-case";
 import { VerVacanteUseCase } from "./ver-vacante.use-case";
@@ -131,6 +132,25 @@ describe("DescartarVacanteUseCase", () => {
 
     await expect(new DescartarVacanteUseCase(publicada, makeLogger()).execute("v1", "r1")).rejects.toThrow(TransicionVacanteInvalidaError);
     expect(publicada.descartar).not.toHaveBeenCalled();
+  });
+});
+
+describe("ListarVacantesUseCase", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("asks for the criteria, today in Argentina and the caller, and maps what comes back", async () => {
+    // 01:00 UTC on the 22nd is still the 21st in Argentina.
+    vi.useFakeTimers({ now: new Date("2026-12-22T01:00:00Z") });
+    const vacante = makeVacante({ id: "v1", empresa: "Acme" });
+    const listarPublicadas = vi.fn().mockResolvedValue([{ vacante, recruiterNombre: "Rita", ramaPropiaId: "rama-1" }]);
+    const criterios: CriteriosBusqueda = { tecnologias: ["Node.js"], modalidad: "Remoto" };
+
+    const resultado = await new ListarVacantesUseCase(makeVacanteRepository({ listarPublicadas }), makeLogger()).execute(criterios, "p1");
+
+    expect(listarPublicadas).toHaveBeenCalledExactlyOnceWith(criterios, "2026-12-21", "p1");
+    expect(resultado).toEqual({ items: [{ ...vacante.toModel(), empresa: "Acme", recruiterNombre: "Rita", ramaPropiaId: "rama-1" }] });
   });
 });
 

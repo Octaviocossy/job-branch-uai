@@ -8,12 +8,15 @@ import { renderWithClient } from "@/test/test-utils";
 import { publicacion } from "@/test/vacante-fixture";
 import { setAuthToken } from "@/utilities/auth-token.utility";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/services/auth.service", () => ({ auth_service: { me: vi.fn() } }));
+vi.mock("@/services/postulantes.service", () => ({ postulantes_service: { list: vi.fn() } }));
 vi.mock("@/services/vacantes.service", () => ({
   vacantes_service: { listMias: vi.fn(), pausar: vi.fn(), reanudar: vi.fn(), renovar: vi.fn(), cerrar: vi.fn(), descartar: vi.fn() },
 }));
 
 import { auth_service } from "@/services/auth.service";
+import { postulantes_service } from "@/services/postulantes.service";
 import { vacantes_service } from "@/services/vacantes.service";
 import { PublicacionesView } from "./publicaciones-view";
 
@@ -53,11 +56,30 @@ describe("PublicacionesView", () => {
 
     const acciones = (titulo: string) =>
       [...within(fila(titulo)).queryAllByRole("button"), ...within(fila(titulo)).queryAllByRole("link", { name: /^Editar/ })].map((el) => el.textContent);
-    expect(acciones("Senior Frontend Engineer")).toEqual(["Pausar", "Cerrar"]);
+    expect(acciones("Senior Frontend Engineer")).toEqual(["Agregar candidato", "Pausar", "Cerrar"]);
     expect(acciones("Data Engineer")).toEqual(["Reanudar", "Cerrar"]);
     expect(acciones("QA Automation")).toEqual(["Descartar", "Editar"]);
     expect(acciones("DevOps Engineer")).toEqual(["Renovar", "Cerrar"]);
     expect(acciones("Mobile Developer")).toEqual([]);
+  });
+
+  it("opens the candidates from a Publicada vacancy", async () => {
+    const user = userEvent.setup();
+    vi.mocked(postulantes_service.list).mockResolvedValue(okResult({ items: [] }));
+    renderWithClient(<PublicacionesView />);
+
+    await user.click(await screen.findByRole("button", { name: "Agregar candidato Senior Frontend Engineer" }));
+
+    expect(screen.getByRole("dialog", { name: "Agregar candidato a Senior Frontend Engineer" })).toBeInTheDocument();
+    expect(postulantes_service.list).toHaveBeenCalled();
+  });
+
+  it("hides Agregar candidato without vacante.addCandidate", async () => {
+    vi.mocked(auth_service.me).mockResolvedValue(okResult(sessionWith(RECRUITER_CODES.filter((codigo) => codigo !== "vacante.addCandidate"))));
+    renderWithClient(<PublicacionesView />);
+
+    expect(await screen.findByRole("button", { name: "Pausar Senior Frontend Engineer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Agregar candidato/ })).not.toBeInTheDocument();
   });
 
   it("counts the applications of the active vacancies only", async () => {

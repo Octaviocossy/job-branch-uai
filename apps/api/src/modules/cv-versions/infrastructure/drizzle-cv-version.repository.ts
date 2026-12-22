@@ -1,42 +1,46 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import type { CvVersionEstado, CvVersionRendimiento } from "@repo/models";
+import type { CvVersionEstado, CvVersionRendimiento, UpdateCvVersionInput } from "@repo/models";
 import { and, eq, inArray } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { applications, cvVersions, hitos } from "../../../database/schema/index";
-import type { CreateCvVersionParams, CvVersionRecord, CvVersionRepository, UpdateCvFileParams } from "../domain/cv-version.repository";
+import { Cipher } from "../../../shared/crypto/cipher";
+import type { CreateCvVersionParams, CvFile, CvVersionRecord, CvVersionRepository, UpdateCvFileParams } from "../domain/cv-version.repository";
 
-function toRecord(row: typeof cvVersions.$inferSelect): CvVersionRecord {
-  return {
-    id: row.id,
-    name: row.name,
-    focus: row.focus,
-    tags: row.tags,
-    esPerfilSalida: row.esPerfilSalida,
-    estado: row.estado as CvVersionEstado,
-    tamanioBytes: row.tamanioBytes ?? 0,
-    createdAt: row.createdAt.toISOString().slice(0, 10),
-    snapshotVacanteId: row.snapshotVacanteId ?? null,
-  };
-}
+// Every column but `archivo_cv`, which only `findFile` reads: a list must not load 10 MB per row.
+const columns = {
+  id: cvVersions.id,
+  name: cvVersions.name,
+  focus: cvVersions.focus,
+  tags: cvVersions.tags,
+  esPerfilSalida: cvVersions.esPerfilSalida,
+  estado: cvVersions.estado,
+  tamanioBytes: cvVersions.tamanioBytes,
+  createdAt: cvVersions.createdAt,
+  snapshotVacanteId: cvVersions.snapshotVacanteId,
+  archivoNombre: cvVersions.archivoNombre,
+  cartaPresentacion: cvVersions.cartaPresentacion,
+};
+
+type CvVersionRow = Pick<typeof cvVersions.$inferSelect, keyof typeof columns>;
 
 @Injectable()
 export class DrizzleCvVersionRepository implements CvVersionRepository {
-  constructor(@Inject(DRIZZLE) private readonly db: Database) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Database,
+    private readonly cipher: Cipher,
+  ) {}
 
   async findAllByUser(usuarioId: string): Promise<CvVersionRecord[]> {
-    const rows = await this.db.select().from(cvVersions).where(eq(cvVersions.usuarioId, usuarioId));
+    const rows = await this.db.select(columns).from(cvVersions).where(eq(cvVersions.usuarioId, usuarioId));
 
-    return rows.map(toRecord);
+    return rows.map((row) => this.toRecord(row));
   }
 
   async findById(id: string, usuarioId: string): Promise<CvVersionRecord | null> {
-    const [row] = await this.db
-      .select()
-      .from(cvVersions)
-      .where(and(eq(cvVersions.id, id), eq(cvVersions.usuarioId, usuarioId)));
+    const [row] = await this.db.select(columns).from(cvVersions).where(this.propia(id, usuarioId));
 
-    return row ? toRecord(row) : null;
+    return row ? this.toRecord(row) : null;
   }
 
   async create(params: CreateCvVersionParams): Promise<CvVersionRecord> {
@@ -47,30 +51,59 @@ export class DrizzleCvVersionRepository implements CvVersionRepository {
         name: params.name,
         focus: params.focus,
         tags: params.tags,
+        cartaPresentacion: params.cartaPresentacion && this.cipher.encryptText(params.cartaPresentacion),
         esPerfilSalida: false,
         estado: "borrador",
       })
-      .returning();
+      .returning(columns);
 
     if (!row) {
       throw new Error("Failed to create cv version");
     }
 
-    return toRecord(row);
+    return this.toRecord(row);
+  }
+
+  async update(id: string, usuarioId: string, { cartaPresentacion, ...cambios }: UpdateCvVersionInput): Promise<CvVersionRecord> {
+    const [row] = await this.db
+      .update(cvVersions)
+      // Drizzle leaves alone the columns whose value is undefined; null removes the letter.
+      .set({ ...cambios, cartaPresentacion: cartaPresentacion && this.cipher.encryptText(cartaPresentacion) })
+      .where(this.propia(id, usuarioId))
+      .returning(columns);
+
+    return this.exigir(row, id);
   }
 
   async updateFile(id: string, usuarioId: string, params: UpdateCvFileParams): Promise<CvVersionRecord> {
     const [row] = await this.db
       .update(cvVersions)
-      .set({ archivoCv: params.buffer, tamanioBytes: params.sizeBytes, estado: params.estado })
-      .where(and(eq(cvVersions.id, id), eq(cvVersions.usuarioId, usuarioId)))
-      .returning();
+      .set({
+        archivoCv: this.cipher.encrypt(params.buffer),
+        archivoNombre: params.nombre,
+        archivoTipo: params.tipo,
+        // The size of the plain file, which is what the 10 MB limit is about (invariant 6).
+        tamanioBytes: params.sizeBytes,
+        estado: params.estado,
+      })
+      .where(this.propia(id, usuarioId))
+      .returning(columns);
 
-    if (!row) {
-      throw new NotFoundException(`CV version ${id} not found`);
+    return this.exigir(row, id);
+  }
+
+  async findFile(id: string, usuarioId: string): Promise<CvFile | null> {
+    const [row] = await this.db
+      .select({ nombre: cvVersions.archivoNombre, tipo: cvVersions.archivoTipo, contenido: cvVersions.archivoCv })
+      .from(cvVersions)
+      .where(this.propia(id, usuarioId));
+
+    // A file stored before it had a name was never encrypted, so it cannot be opened.
+    if (!row?.nombre || !row.tipo || !row.contenido) {
+      return null;
     }
 
-    return toRecord(row);
+    return { nombre: row.nombre, tipo: row.tipo, contenido: this.cipher.decrypt(row.contenido) };
   }
 
   async setOutputProfile(id: string, usuarioId: string): Promise<CvVersionRecord> {
@@ -80,46 +113,28 @@ export class DrizzleCvVersionRepository implements CvVersionRepository {
         .set({ esPerfilSalida: false, estado: "disponible" })
         .where(and(eq(cvVersions.usuarioId, usuarioId), eq(cvVersions.esPerfilSalida, true)));
 
-      const [row] = await tx
-        .update(cvVersions)
-        .set({ esPerfilSalida: true, estado: "seleccionado_salida" })
-        .where(and(eq(cvVersions.id, id), eq(cvVersions.usuarioId, usuarioId)))
-        .returning();
+      const [row] = await tx.update(cvVersions).set({ esPerfilSalida: true, estado: "seleccionado_salida" }).where(this.propia(id, usuarioId)).returning(columns);
 
-      if (!row) {
-        throw new NotFoundException(`CV version ${id} not found`);
-      }
-
-      return toRecord(row);
+      return this.exigir(row, id);
     });
   }
 
   async setSnapshotVacante(id: string, usuarioId: string, vacanteId: string): Promise<CvVersionRecord> {
-    const [row] = await this.db
-      .update(cvVersions)
-      .set({ snapshotVacanteId: vacanteId })
-      .where(and(eq(cvVersions.id, id), eq(cvVersions.usuarioId, usuarioId)))
-      .returning();
+    const [row] = await this.db.update(cvVersions).set({ snapshotVacanteId: vacanteId }).where(this.propia(id, usuarioId)).returning(columns);
 
-    if (!row) {
-      throw new NotFoundException(`CV version ${id} not found`);
-    }
-
-    return toRecord(row);
+    return this.exigir(row, id);
   }
 
   async archive(id: string, usuarioId: string): Promise<CvVersionRecord> {
-    const [row] = await this.db
-      .update(cvVersions)
-      .set({ estado: "archivado", esPerfilSalida: false })
-      .where(and(eq(cvVersions.id, id), eq(cvVersions.usuarioId, usuarioId)))
-      .returning();
+    const [row] = await this.db.update(cvVersions).set({ estado: "archivado", esPerfilSalida: false }).where(this.propia(id, usuarioId)).returning(columns);
 
-    if (!row) {
-      throw new NotFoundException(`CV version ${id} not found`);
-    }
+    return this.exigir(row, id);
+  }
 
-    return toRecord(row);
+  async unarchive(id: string, usuarioId: string): Promise<CvVersionRecord> {
+    const [row] = await this.db.update(cvVersions).set({ estado: "disponible" }).where(this.propia(id, usuarioId)).returning(columns);
+
+    return this.exigir(row, id);
   }
 
   async computeRendimiento(cvVersionId: string): Promise<CvVersionRendimiento> {
@@ -136,5 +151,34 @@ export class DrizzleCvVersionRepository implements CvVersionRepository {
       .where(and(inArray(hitos.ramaId, applicationIds), eq(hitos.status, "Entrevista Técnica")));
 
     return { applications: relatedApplications.length, interviews: interviewRows.length };
+  }
+
+  /** The version of that id, when it is the Usuario's. */
+  private propia(id: string, usuarioId: string) {
+    return and(eq(cvVersions.id, id), eq(cvVersions.usuarioId, usuarioId));
+  }
+
+  private exigir(row: CvVersionRow | undefined, id: string): CvVersionRecord {
+    if (!row) {
+      throw new NotFoundException(`CV version ${id} not found`);
+    }
+
+    return this.toRecord(row);
+  }
+
+  private toRecord(row: CvVersionRow): CvVersionRecord {
+    return {
+      id: row.id,
+      name: row.name,
+      focus: row.focus,
+      tags: row.tags,
+      esPerfilSalida: row.esPerfilSalida,
+      estado: row.estado as CvVersionEstado,
+      tamanioBytes: row.tamanioBytes ?? 0,
+      createdAt: row.createdAt.toISOString().slice(0, 10),
+      snapshotVacanteId: row.snapshotVacanteId ?? null,
+      archivoNombre: row.archivoNombre,
+      cartaPresentacion: row.cartaPresentacion === null ? null : this.cipher.decryptText(row.cartaPresentacion),
+    };
   }
 }

@@ -8,6 +8,7 @@ import { io, type Socket } from "socket.io-client";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cvVersions, personaComponentes, personas, preferenciasNotificacion } from "../src/database/schema/index";
+import { RecordatoriosJob } from "../src/modules/followup/application/jobs/recordatorios.job";
 import { DespacharPendientesJob } from "../src/modules/notificaciones/application/jobs/despachar-pendientes.job";
 import type { Email } from "../src/modules/notificaciones/domain/canales";
 import { createTestApp } from "./setup/app";
@@ -91,7 +92,7 @@ describe("Notificaciones (e2e)", () => {
     const { body: vacante } = await post(recruiter, "/vacantes", VACANTE).expect(201);
     const { body: rama } = await post(postulante, `/vacantes/${vacante.id}/postulaciones`, { cvVersionId: cv?.id }).expect(201);
 
-    await post(recruiter, `/branches/${rama.id}/hitos`, { ramaId: rama.id, date: "2026-12-21", status: "RRHH" }).expect(201);
+    await post(recruiter, `/branches/${rama.id}/hitos`, { tipo: "RRHH", date: "2026-12-21" }).expect(201);
     expect((await esperar(postulante, 1))[0]).toMatchObject({ tipo: "CAMBIO_ESTADO_RAMA", tipoOrigen: "Rama", idOrigen: rama.id });
 
     await post(postulante, `/chat/${rama.id}/messages`, { contenido: "Texto privado del chat" }).expect(201);
@@ -100,6 +101,24 @@ describe("Notificaciones (e2e)", () => {
     expect(JSON.stringify(mensaje)).not.toContain("Texto privado");
 
     expect((await post(recruiter, `/notificaciones/${mensaje?.id}/abrir`).expect(200)).body).toMatchObject({ accesible: true, notificacion: { estado: "Leída" } });
+  });
+
+  it("lets the Recruiter who is reminded resolve the follow-up, and nobody else", async () => {
+    const [cv] = await db.insert(cvVersions).values({ usuarioId: postulante.user.id, name: "v1", focus: "General", estado: "disponible" }).returning();
+    const { body: vacante } = await post(recruiter, "/vacantes", VACANTE).expect(201);
+    const { body: rama } = await post(postulante, `/vacantes/${vacante.id}/postulaciones`, { cvVersionId: cv?.id }).expect(201);
+    await db.execute(sql`update applications set last_updated = '2020-01-01' where id = ${rama.id}`);
+    const seguimientos = async (quien: AuthResponse): Promise<{ ramaId: string }[]> => (await get(quien, "/followup").expect(200)).body.items;
+
+    await app.get(RecordatoriosJob).ejecutar();
+
+    expect((await esperar(recruiter, 1))[0]).toMatchObject({ tipo: "RECORDATORIO_SEGUIMIENTO", tipoOrigen: "Rama", idOrigen: rama.id });
+    expect(await seguimientos(recruiter)).toMatchObject([{ ramaId: rama.id, urgency: "critical", contacto: { rol: "postulante", email: postulante.user.email } }]);
+    expect(await seguimientos(postulante)).toEqual([]);
+    await post(postulante, `/followup/${rama.id}/done`).expect(404);
+
+    expect((await post(recruiter, `/followup/${rama.id}/done`).expect(201)).body).toMatchObject({ ramaId: rama.id, estado: "resuelto" });
+    expect(await seguimientos(recruiter)).toEqual([]);
   });
 
   it("keeps a notification from everyone but its owner", async () => {

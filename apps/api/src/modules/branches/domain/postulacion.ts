@@ -1,3 +1,4 @@
+import type { CvVersionEstado } from "@repo/models";
 import type { Vacante } from "../../publicaciones/domain/vacante";
 import { CvNoDisponibleError, PostulacionDuplicadaError, VacanteNoAdmiteRamasError } from "./errors/postulacion.errors";
 
@@ -6,7 +7,12 @@ export interface ContextoPostulacion {
   /** The Postulante's non-archived Application to the same vacancy, if any. */
   ramaVigenteId: string | null;
   /** The chosen CvVersion's estado, or null when it is not one of the Postulante's. */
-  estadoCv: string | null;
+  estadoCv: CvVersionEstado | null;
+}
+
+/** Whether a CvVersion can back a new branch: it has a file (invariant 5) and is not archived (invariant 7). */
+export function esCvUtilizable(estado: CvVersionEstado | null): boolean {
+  return estado === "disponible" || estado === "seleccionado_salida";
 }
 
 /** The rules for applying to a published vacancy. The repository calls it while it holds the vacancy's row. */
@@ -20,8 +26,7 @@ export function validarPostulacion({ vacante, ramaVigenteId, estadoCv }: Context
     throw new VacanteNoAdmiteRamasError();
   }
 
-  // Invariant 7: an archived CvVersion backs no new Application.
-  if (estadoCv === null || estadoCv === "archivado") {
+  if (!esCvUtilizable(estadoCv)) {
     throw new CvNoDisponibleError();
   }
 }

@@ -65,7 +65,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | Module | Responsibility |
 |--------|----------------|
 | `users` | The `Usuario` entity (`autenticar`, `incrementarIntentos`, `obtenerRol`) and the `ListaUsuarios` catalog port (`agregarUsuario`, `buscarPorEmail`, …); `GET /users` and `GET /users/:id`, for the Administrador only. `POST /users` no longer exists — an account is created by registering. Owns the `user.created` event and its listener |
-| `persona` | The `Persona` hierarchy (`Recruiter`, `Postulante`, `Administrador`); `CreatePersonaUseCase` creates a Persona **holding its role's root groups, in one transaction** — never without roots. Only the seed creates an Administrador |
+| `persona` | The `Persona` hierarchy (`Recruiter`, `Postulante`, `Administrador`); `CreatePersonaUseCase` creates a Persona **holding its role's root groups, in one transaction** — never without roots. Only the seed creates an Administrador. `GET /postulantes` lists, for a Recruiter, the Postulantes with an Output Profile; `GET /recruiters` lists the Recruiters for the Administrador, and `GET`/`PATCH /personas/me` let a Recruiter show a LinkedIn |
 | `auth` | Register, login, logout and `GET /auth/me`. Owns the `Sesion` entity and its repository, and `ContextosSesionStore`, the in-memory `ContextoSeguridad` of each live `Sesion`. `IniciarSesionUseCase` starts a `Sesion`, `ValidarSesionUseCase` checks it on every request, `CerrarSesionUseCase` ends it |
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
@@ -77,7 +77,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (63 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (77 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -86,25 +86,37 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `GET /auth/me` | `auth.me` | CU-14 | every role |
 | `POST /auth/logout` | `auth.logout` | CU-14 | every role |
 | `GET /security/matrix` | `security.viewMatrix` | CU-15 | every role |
-| `GET /branches` | `branch.list` | CU-06 | postulante¹, recruiter |
-| `GET /branches/:id` | `branch.view` | CU-06 | postulante¹, recruiter |
-| `POST /branches` | `branch.create` | CU-02, CU-12 | postulante¹, recruiter |
-| `POST /branches/:id/clone` | `branch.clone` | CU-07 | postulante¹, recruiter |
-| `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter |
-| `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter |
-| `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter |
-| `GET /chat/:applicationId/messages` | `chat.list` | — | postulante², recruiter |
-| `POST /chat/:applicationId/messages` | `chat.send` | — | postulante², recruiter |
-| `GET /chat/:applicationId/attachments/:fileName` | `chat.viewAttachment` | — | postulante², recruiter |
+| `GET /branches` | `branch.list` | CU-06 | postulante, recruiter |
+| `GET /branches/:id` | `branch.view` | CU-06 | postulante, recruiter |
+| `POST /branches` | `branch.create` | CU-02, CU-12 | postulante, recruiter |
+| `POST /branches/:id/clone` | `branch.clone` | CU-07 | postulante¹, recruiter¹ |
+| `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter¹ |
+| `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter¹ |
+| `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter¹ |
+| `GET /branches/:id/hitos/:hitoId/feedback` | `branch.viewFeedback` | CU-08 | postulante¹, recruiter¹ |
+| `GET /branches/:id/cv` | `branch.viewCv` | CU-16 | recruiter⁴ |
+| `GET /admin/branches` | `branch.listAll` | CU-09, CU-12 | administrador³ |
+| `POST /admin/branches/:id/reassign` | `branch.reassign` | CU-12 | administrador³ |
+| `POST /admin/branches/:id/reactivate` | `branch.reactivate` | CU-09 | administrador³ |
+| `GET /recruiters` | `recruiter.list` | CU-12 | administrador³ |
+| `GET /personas/me` | `persona.viewOwn` | CU-12 | recruiter³ |
+| `PATCH /personas/me` | `persona.updateOwn` | CU-12 | recruiter³ |
+| `GET /chat/:applicationId/messages` | `chat.list` | — | postulante, recruiter |
+| `POST /chat/:applicationId/messages` | `chat.send` | — | postulante, recruiter |
+| `GET /chat/:applicationId/attachments/:fileName` | `chat.viewAttachment` | — | postulante, recruiter |
 | `GET /cv-versions` | `cv.list` | CU-16 | postulante |
 | `POST /cv-versions` | `cv.create` | CU-16 | postulante |
 | `POST /cv-versions/:id/file` | `cv.upload` | CU-16 | postulante |
 | `POST /cv-versions/:id/output` | `cv.setOutput` | CU-16 | postulante |
 | `PATCH /cv-versions/:id/snapshot-vacante` | `cv.setSnapshotVacante` | CU-16 | postulante |
 | `POST /cv-versions/:id/archive` | `cv.archive` | CU-16 | postulante |
+| `PATCH /cv-versions/:id` | `cv.update` | CU-16 | postulante⁵ |
+| `POST /cv-versions/:id/unarchive` | `cv.unarchive` | CU-16 | postulante |
+| `GET /cv-versions/:id/file` | `cv.viewFile` | CU-16 | postulante |
 | `GET /analytics/overview` | `analytics.overview` | CU-10, CU-11 | postulante, recruiter |
-| `GET /followup` | `followup.list` | CU-13 | postulante¹, recruiter |
-| `POST /followup/:ramaId/done` | `followup.resolve` | CU-13 | postulante¹, recruiter |
+| `GET /followup` | `followup.list` | CU-13 | postulante, recruiter |
+| `POST /followup/:ramaId/done` | `followup.resolve` | CU-13 | postulante, recruiter |
+| `GET /vacantes` | `vacante.list` | CU-02 | postulante |
 | `GET /vacantes/mias` | `vacante.listOwn` | CU-26 | recruiter |
 | `GET /vacantes/alcance` | `vacante.reach` | CU-26 | recruiter |
 | `GET /vacantes/:id` | `vacante.view` | CU-26, CU-29 | postulante, recruiter |
@@ -116,6 +128,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /vacantes/:id/cerrar` | `vacante.close` | CU-26 | recruiter |
 | `DELETE /vacantes/:id` | `vacante.discard` | CU-26 | recruiter |
 | `POST /vacantes/:id/postulaciones` | `vacante.apply` | CU-02 | postulante |
+| `POST /vacantes/:id/candidatos` | `vacante.addCandidate` | CU-02 | recruiter |
+| `GET /postulantes` | `postulante.list` | CU-02 | recruiter |
 | `GET /suscripciones` | `suscripcion.list` | CU-27 | postulante |
 | `GET /suscripciones/coincidencias` | `suscripcion.preview` | CU-27 | postulante |
 | `POST /suscripciones` | `suscripcion.create` | CU-27 | postulante |
@@ -142,16 +156,26 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `DELETE /security/personas/:personaId/roots/:componenteId` | `security.removeRoot` | CU-15 | administrador |
 | `GET /users` | `usuario.list` | CU-15 | administrador |
 | `GET /users/:id` | `usuario.view` | CU-15 | administrador |
-| `GET /backup` | `backup.list` | — | administrador³ |
-| `POST /backup` | `backup.create` | — | administrador³ |
-| `GET /backup/:fileName/verify` | `backup.verify` | — | administrador³ |
-| `POST /backup/:fileName/restore` | `backup.restore` | — | administrador³ |
+| `GET /backup` | `backup.list` | — | administrador² |
+| `POST /backup` | `backup.create` | — | administrador² |
+| `GET /backup/:fileName/verify` | `backup.verify` | — | administrador² |
+| `POST /backup/:fileName/restore` | `backup.restore` | — | administrador² |
 
-¹ Interim grant: the Postulante keeps the pipeline and follow-up it had before the Recruiter side of the pipeline is split out; those two roots will then be removed from `PostulanteMatrizFactory`.
+¹ Which branch each role writes on is invariant 26, not the matrix: a published branch is its responsible Recruiter's, an external one its Postulante's.
 
-² Not interim: the chat group sits under Pipeline so that every existing Persona gets it. Give it its own root before removing the Postulante's Pipeline root.
+² An Administrador created before these codes existed does not hold the "Administración de respaldos" root. Assign it from the matrix screen; it applies from the next login.
 
-³ An Administrador created before these codes existed does not hold the "Administración de respaldos" root. Assign it from the matrix screen; it applies from the next login.
+³ Migration `0013` grants the "Administración de ramas" and "Datos de contacto" roots to the accounts that already exist.
+
+⁴ Only the branch's responsible Recruiter gets the file; anyone else gets 404.
+
+⁵ From the first Application that uses a CvVersion, its `name`, cover letter and file are frozen (invariant 27): changing one, or uploading a file, answers 409 `CV_EN_USO`.
+
+The CV file, the cover letter and a Feedback's strengths, weaknesses and verdict are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
+
+`analytics` covers the caller's own branches, or, for a Recruiter, the branches assigned to them; archived ones included.
+
+`GET /followup` covers the active branches the caller works on: the published ones assigned to them and their own external ones. It takes no parameter and writes nothing — reminders are raised by a daily job (08:00 Argentina). A branch asks for a follow-up after `FOLLOWUP_WARN_DAYS` without activity and is critical after `FOLLOWUP_CRITICAL_DAYS`; `POST /followup/:ramaId/done` silences it for one warning period, or until a Hito is added.
 
 The matrix decides **which action** a caller may perform; the use case decides **on which data** — a Postulante's own branches and CV versions are scoped by owner in the use case, never in the Composite. The Administrador changes the matrix at runtime (groups and a Persona's roots); Acciones, Formularios and Modulos are seed data, because an Accion is bound to an endpoint in code. A change applies from each Persona's next login.
 
@@ -174,7 +198,7 @@ pnpm --filter api db:migrate
 pnpm --filter api dev
 ```
 
-Environment is read from `apps/api/.env` (copied from [`.env.example`](.env.example)): `PORT` (`3001`), `CORS_ORIGIN` (`http://localhost:3000`), `DATABASE_URL` (the dev `postgres` service), `JWT_SECRET` (at least 16 characters) and `JWT_EXPIRES_IN` (`1d`; a `Sesion` expires with its token). `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `WEB_URL` configure the email copies of notifications; the defaults reach the development Mailpit (`pnpm --filter api mail:up`, inbox at http://localhost:8025). `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the optional `ADMIN_NOMBRE_COMPLETO` are read only by `db:seed`, which creates the first Administrador when both of the first two are set — there is no default password, and registration cannot create one. Three optional variables come from the process environment and are not in `apps/api/.env`: `UPLOADS_DIR` (`uploads`, the chat attachments), `BACKUP_DIR` (`backups`) and `BACKUP_RETENTION_COUNT` (`7`, the backups the daily one keeps). The permission matrix syncs itself every time the API boots. Every API restart, including a `--watch` reload, ends all sessions, so users sign in again. For the full operational detail — the seed (which is destructive to job-search data), the whole stack in Docker, troubleshooting — see [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
+Environment is read from `apps/api/.env` (copied from [`.env.example`](.env.example)): `PORT` (`3001`), `CORS_ORIGIN` (`http://localhost:3000`), `DATABASE_URL` (the dev `postgres` service), `JWT_SECRET` (at least 16 characters) and `JWT_EXPIRES_IN` (`1d`; a `Sesion` expires with its token). `ENCRYPTION_KEY` (base64 of 32 bytes, `openssl rand -base64 32`, no default: the API does not start without it) encrypts CV files, cover letters and a Feedback's strengths, weaknesses and verdict, and losing it loses them. `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `WEB_URL` configure the email copies of notifications; the defaults reach the development Mailpit (`pnpm --filter api mail:up`, inbox at http://localhost:8025). `FOLLOWUP_WARN_DAYS` (`7`) and `FOLLOWUP_CRITICAL_DAYS` (`15`) are the follow-up thresholds the daily job and every screen share; the first has to be the smaller one. `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the optional `ADMIN_NOMBRE_COMPLETO` are read only by `db:seed`, which creates the first Administrador when both of the first two are set — there is no default password, and registration cannot create one. Three optional variables come from the process environment and are not in `apps/api/.env`: `UPLOADS_DIR` (`uploads`, the chat attachments), `BACKUP_DIR` (`backups`) and `BACKUP_RETENTION_COUNT` (`7`, the backups the daily one keeps). The permission matrix syncs itself every time the API boots. Every API restart, including a `--watch` reload, ends all sessions, so users sign in again. For the full operational detail — the seed (which is destructive to job-search data), the whole stack in Docker, troubleshooting — see [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
 
 ## Database & migrations
 
@@ -198,7 +222,7 @@ The test tiers point at `postgres-test` via the **committed** [`.env.test`](.env
 | Table | Holds |
 |-------|-------|
 | `usuarios` | The `Usuario`: `email`, `nombre_completo`, `password_hash`, `auth_provider`, `intentos_fallidos`. No role column — the role is the Persona's `tipo` |
-| `personas` | One per `Usuario` (unique `usuario_id`); `tipo` is `recruiter`, `postulante` or `administrador` |
+| `personas` | One per `Usuario` (unique `usuario_id`); `tipo` is `recruiter`, `postulante` or `administrador`. A Recruiter's optional `linkedin` comes with migration `0012` |
 | `sesiones` | One row per login: `usuario_id`, `token_jwt` (the token's **SHA-256**, never the token), `fecha_emision`, `fecha_expiracion`. A row is never deleted — logout moves the expiry to now |
 | `componentes` | The Composite's nodes, one row each: `tipo` (`grupo` \| `accion`), `nombre`, `descripcion`, `codigo_accion`, `formulario_id`, and `padre_id` (a node has at most one parent) |
 | `formularios`, `modulos` | The catalog that groups Acciones for `GET /security/matrix` and the Administrador's screen; outside the tree |
@@ -290,7 +314,7 @@ Canonical entities and events (`Usuario`, `Persona`, `Sesion`, the permission-ma
 
 Each `Usuario` composes a `Persona` (`usuario_id`, unique FK), specialized by a `tipo` discriminant into `Recruiter`, `Postulante` or `Administrador`, persisted in the `personas` table (single-table-with-discriminator) and created at registration by `modules/persona/`, except the Administrador, which only `db:seed` creates. The `Usuario` stores no role: `obtenerRol()` returns its Persona's `tipo`, fixed for life. `passwordHash` never leaves `apps/api`. `cv_versions` also carries a nullable `snapshot_vacante_id` (FK → `vacantes`) — the `VersionPerfil → Vacante` snapshot reference set via `PATCH /cv-versions/:id/snapshot-vacante`, alongside (not replacing) `applications.vacante_id`.
 
-**Security flow.** Login and registration call `IniciarSesionUseCase`, which signs the JWT, loads the Persona's permission tree from the database, persists a `Sesion` holding the token's SHA-256, and has the `Sesion` initialize its `ContextoSeguridad` — once, so permissions are resolved when a session starts and a grant change applies from the next login. `JwtAuthGuard` then requires a live `Sesion` on every request (a database lookup) and puts its `ContextoSeguridad` on the request; `PermissionsGuard` checks the handler's `@RequiereAccion` against it. The design assumes a single API instance — the contexts are in process memory, so a restart ends every session. Design walk-through, in Spanish: [`docs/DOCUMENTACION.md`](../../docs/DOCUMENTACION.md).
+**Security flow.** Login and registration call `IniciarSesionUseCase`, which signs the JWT, loads the Persona's permission tree from the database, persists a `Sesion` holding the token's SHA-256, and has the `Sesion` initialize its `ContextoSeguridad` — once, so permissions are resolved when a session starts and a grant change applies from the next login. `JwtAuthGuard` then requires a live `Sesion` on every request (a database lookup) and puts its `ContextoSeguridad` on the request; `PermissionsGuard` checks the handler's `@RequiereAccion` against it. The design assumes a single API instance — the contexts are in process memory, so a restart ends every session. Design walk-through: [`docs/DOCUMENTACION.md`](../../docs/DOCUMENTACION.md).
 
 ## Related docs
 
@@ -299,6 +323,6 @@ Each `Usuario` composes a `Persona` (`usuario_id`, unique FK), specialized by a 
 - [`.agents/rules/use-case-based-architecture.md`](.agents/rules/use-case-based-architecture.md) — the full hexagonal / use-case rule.
 - [`.agents/rules/testing-strategy.md`](.agents/rules/testing-strategy.md) — the 3-tier test strategy and test-DB contract.
 - [Root `.agents/ubiquitous-language.md`](../../.agents/ubiquitous-language.md) — the domain glossary.
-- [`docs/DOCUMENTACION.md`](../../docs/DOCUMENTACION.md) — the Composite and Factory patterns of the security module, end to end (Spanish academic document).
+- [`docs/DOCUMENTACION.md`](../../docs/DOCUMENTACION.md) — the Composite and Factory patterns of the security module, end to end.
 - [apps/web](../web/README.md) — the Next.js frontend that consumes this API.
 - [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md) — operations runbook (setup, databases, Docker, troubleshooting).

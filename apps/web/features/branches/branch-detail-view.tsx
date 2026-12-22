@@ -1,48 +1,25 @@
 "use client";
 
-import {
-  Archive,
-  ArrowLeft,
-  Calendar,
-  Clock,
-  Copy,
-  DollarSign,
-  ExternalLink,
-  FileText,
-  GitBranch,
-  Linkedin,
-  Loader2,
-  Mail,
-  MapPin,
-  Tag,
-  User,
-} from "lucide-react";
+import { Archive, ArrowLeft, Calendar, Clock, Copy, DollarSign, Download, ExternalLink, FileText, GitBranch, Linkedin, Loader2, Mail, MapPin, Tag, User } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { StatusBadge } from "@/components/status-badge";
+import { ArchivedBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { STATUS_CONFIG } from "@/config/status.config";
+import { AddHitoForm } from "@/features/branches/add-hito-form";
+import { ArchiveBranchDialog } from "@/features/branches/archive-branch-dialog";
+import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
+import { FeedbackDialog } from "@/features/branches/feedback-dialog";
+import { HitoTimeline } from "@/features/branches/hito-timeline";
 import { ApplicationChat } from "@/features/chat/application-chat";
-import { useAddHito } from "@/hooks/use-add-hito";
 import { useApplication } from "@/hooks/use-application";
-import { useArchiveApplication } from "@/hooks/use-archive-application";
-import { useCloneApplication } from "@/hooks/use-clone-application";
+import { useDownloadBranchCv } from "@/hooks/use-download-branch-cv";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
-import {
-  type Application,
-  type ApplicationStatus,
-  EResult,
-  PIPELINE_STAGES,
-} from "@/models";
+import { type Application, type ApplicationStatus, EResult, type Hito, hitoEvaluativoSchema, PIPELINE_STAGES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
+import { saveAs } from "@/utilities/save-file.utility";
 import { cn } from "@/utilities/tailwind.utility";
-
-const TERMINAL_STATUSES: ApplicationStatus[] = [
-  "Oferta",
-  "Rechazado",
-  "Archivado",
-];
 
 interface BranchDetailViewProps {
   id: string;
@@ -52,27 +29,20 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
   const applicationQuery = useApplication(id);
 
   if (applicationQuery.isPending || !applicationQuery.data) {
-    return (
-      <div className="p-6 text-sm text-muted-foreground">Cargando rama...</div>
-    );
+    return <div className="p-6 text-sm text-muted-foreground">Cargando rama...</div>;
   }
 
   const result = applicationQuery.data;
 
   if (result.type === EResult.ERROR) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4 p-6">
-        <Link
-          href="/branches"
-          className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
+      <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+        <Link href="/branches" className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver a Ramas
         </Link>
 
-        <p className="text-sm text-destructive">
-          {result.value.getUserMessage()}
-        </p>
+        <p className="text-sm text-destructive">{result.value.getUserMessage()}</p>
       </div>
     );
   }
@@ -81,40 +51,47 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
 }
 
 function BranchDetail({ app }: { app: Application }) {
-  const daysSinceUpdate = differenceInDays(
-    new Date(),
-    new Date(app.lastUpdated),
-  );
+  const daysSinceUpdate = differenceInDays(new Date(), new Date(app.lastUpdated));
 
-  const cloneApplication = useCloneApplication();
-  const archiveApplication = useArchiveApplication();
   const { canDo } = usePermissions();
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [feedbackHito, setFeedbackHito] = useState<Hito | null>(null);
+  const persona = personaDe(app);
 
-  const {
-    user,
-    isPending: isSessionPending,
-    isError: isSessionError,
-  } = useSession();
+  const { user, isPending: isSessionPending, isError: isSessionError } = useSession();
+
+  // Only an interview takes a Feedback, and an archived branch takes no new one; what was saved stays readable.
+  const accionDeFeedback = (hito: Hito) => {
+    const puedeVer = hito.tieneFeedback && canDo("viewFeedback");
+    const puedeCargar = !hito.tieneFeedback && !app.archived && hitoEvaluativoSchema.safeParse(hito.tipo).success && canDo("addFeedback");
+
+    if (!puedeVer && !puedeCargar) {
+      return null;
+    }
+
+    return (
+      <Button variant="outline" size="sm" className="mt-2 h-7 text-xs" onClick={() => setFeedbackHito(hito)}>
+        {puedeVer ? "Ver feedback" : "Cargar feedback"}
+      </Button>
+    );
+  };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <div>
-        <Link
-          href="/branches"
-          className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
+        <Link href="/branches" className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver a Ramas
         </Link>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div>
-            <div className="mb-1 flex items-center gap-3">
-              <h1 className="font-bold text-2xl text-foreground">
-                {app.company}
-              </h1>
+          <div className="min-w-0">
+            <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 xl:flex-nowrap">
+              <h1 className="min-w-0 wrap-break-word font-bold text-2xl text-foreground">{app.company}</h1>
 
               <StatusBadge status={app.status} />
+              {app.archived && <ArchivedBadge />}
             </div>
 
             <p className="text-base text-muted-foreground">{app.role}</p>
@@ -153,37 +130,17 @@ function BranchDetail({ app }: { app: Application }) {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            {canDo("cloneBranch") && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                disabled={cloneApplication.isPending}
-                onClick={() => cloneApplication.mutate(app.id)}
-              >
-                {cloneApplication.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {app.puedeGestionar && canDo("cloneBranch") && (
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setCloneOpen(true)}>
+                <Copy className="h-3.5 w-3.5" />
                 Clonar
               </Button>
             )}
 
-            {canDo("archiveBranch") && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                disabled={archiveApplication.isPending || app.archived}
-                onClick={() => archiveApplication.mutate(app.id)}
-              >
-                {archiveApplication.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Archive className="h-3.5 w-3.5" />
-                )}
+            {app.puedeGestionar && canDo("archiveBranch") && (
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={app.archived} onClick={() => setArchiveOpen(true)}>
+                <Archive className="h-3.5 w-3.5" />
                 Archivar
               </Button>
             )}
@@ -192,134 +149,56 @@ function BranchDetail({ app }: { app: Application }) {
       </div>
 
       <div className="rounded-lg border border-border bg-card p-5">
-        <h2 className="mb-4 font-semibold text-foreground text-sm">
-          Estado del Proceso
-        </h2>
+        <h2 className="mb-4 font-semibold text-foreground text-sm">Estado del Proceso</h2>
 
-        <div className="flex items-center gap-0">
-          {PIPELINE_STAGES.map((stage, index) => {
-            const config = STATUS_CONFIG[stage];
+        <div className="-m-1 overflow-x-auto p-1">
+          <div className="flex min-w-80 items-center gap-0">
+            {PIPELINE_STAGES.map((stage, index) => {
+              const config = STATUS_CONFIG[stage];
 
-            const currentIndex = PIPELINE_STAGES.indexOf(
-              app.status as ApplicationStatus,
-            );
+              const currentIndex = PIPELINE_STAGES.indexOf(app.status as ApplicationStatus);
 
-            const isRejected = app.status === "Rechazado";
-            const reached = index <= currentIndex;
-            const isCurrent = stage === app.status;
+              const isRejected = app.status === "Rechazado";
+              const reached = index <= currentIndex;
+              const isCurrent = stage === app.status;
 
-            return (
-              <div
-                key={stage}
-                className="flex flex-1 items-center last:flex-none"
-              >
-                <div className="flex flex-col items-center gap-1.5">
-                  <div
-                    className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-full border-2 font-bold text-xs transition-all",
-                      isCurrent
-                        ? cn(
-                            config.dot,
-                            "border-transparent text-background",
-                            "ring-2 ring-current/30 ring-offset-2 ring-offset-card",
-                          )
-                        : reached && !isRejected
-                          ? "border-current/40 bg-secondary text-muted-foreground"
-                          : "border-border bg-transparent text-muted-foreground/40",
-                    )}
-                  >
-                    {reached && !isCurrent ? "✓" : index + 1}
+              return (
+                <div key={stage} className="flex flex-1 items-center last:flex-none">
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div
+                      className={cn(
+                        "flex h-8 w-8 items-center justify-center rounded-full border-2 font-bold text-xs transition-all",
+                        isCurrent
+                          ? cn(config.dot, "border-transparent text-background", "ring-2 ring-current/30 ring-offset-2 ring-offset-card")
+                          : reached && !isRejected
+                            ? "border-current/40 bg-secondary text-muted-foreground"
+                            : "border-border bg-transparent text-muted-foreground/40",
+                      )}
+                    >
+                      {reached && !isCurrent ? "✓" : index + 1}
+                    </div>
+
+                    <span className={cn("max-w-15 text-center text-[10px] font-medium leading-tight", isCurrent ? config.color : "text-muted-foreground/50")}>{stage}</span>
                   </div>
 
-                  <span
-                    className={cn(
-                      "max-w-15 text-center text-[10px] font-medium leading-tight",
-                      isCurrent ? config.color : "text-muted-foreground/50",
-                    )}
-                  >
-                    {stage}
-                  </span>
+                  {index < PIPELINE_STAGES.length - 1 && (
+                    <div className={cn("mx-1 h-0.5 flex-1 rounded transition-colors", index < currentIndex && !isRejected ? "bg-border" : "bg-border/40")} />
+                  )}
                 </div>
-
-                {index < PIPELINE_STAGES.length - 1 && (
-                  <div
-                    className={cn(
-                      "mx-1 h-0.5 flex-1 rounded transition-colors",
-                      index < currentIndex && !isRejected
-                        ? "bg-border"
-                        : "bg-border/40",
-                    )}
-                  />
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-        <div className="rounded-lg border border-border bg-card p-5 lg:col-span-2">
+        <div className="min-w-0 rounded-lg border border-border bg-card p-5 lg:col-span-2">
           <h2 className="mb-4 flex items-center gap-2 font-semibold text-foreground text-sm">
             <Clock className="h-4 w-4 text-muted-foreground" />
             Timeline de Hitos
           </h2>
 
-          <div className="relative">
-            <div className="absolute bottom-0 left-3 top-0 w-px bg-border" />
-
-            <div className="space-y-5">
-              {app.timeline.map((event, index) => {
-                const config = STATUS_CONFIG[event.status];
-                const isLast = index === app.timeline.length - 1;
-
-                return (
-                  <div key={event.id} className="relative flex gap-4 pl-8">
-                    <div
-                      className={cn(
-                        "absolute left-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-background",
-                        config.dot,
-                        isLast &&
-                          "ring-2 ring-current/20 ring-offset-2 ring-offset-card",
-                      )}
-                    >
-                      <span className="font-bold text-[8px] text-background">
-                        {index + 1}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-0.5 flex items-center justify-between gap-2">
-                        <span
-                          className={cn("font-semibold text-xs", config.color)}
-                        >
-                          {event.status}
-                        </span>
-
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {new Date(`${event.date}T00:00:00`).toLocaleDateString("es-AR", {
-                            day: "numeric",
-                            month: "short",
-                          })}
-
-                          {event.daysInStage !== undefined && (
-                            <span className="ml-2 text-muted-foreground/60">
-                              +{event.daysInStage}d
-                            </span>
-                          )}
-                        </span>
-                      </div>
-
-                      {event.note && (
-                        <p className="text-muted-foreground text-xs">
-                          {event.note}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <HitoTimeline timeline={app.timeline} renderActions={app.puedeGestionar ? accionDeFeedback : undefined} />
 
           <div className="mt-4 flex items-center justify-between border-border/50 border-t pt-4 text-muted-foreground text-xs">
             <span className="flex items-center gap-1.5">
@@ -333,54 +212,43 @@ function BranchDetail({ app }: { app: Application }) {
         </div>
 
         <div className="min-w-0 space-y-4">
-          <div className="rounded-lg border border-border bg-card p-4">
-            <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
-              Perfil Utilizado
-            </h3>
+          <PerfilUtilizado app={app} />
 
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 shrink-0 text-primary" />
-
-              <span className="font-medium text-foreground text-sm">
-                {app.cvVersion}
-              </span>
-            </div>
-          </div>
-
-          {app.recruiter && (
+          {app.cartaPresentacion && (
             <div className="rounded-lg border border-border bg-card p-4">
-              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
-                Reclutador
-              </h3>
+              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Carta de presentación</h3>
+
+              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap wrap-break-word text-muted-foreground text-xs leading-relaxed">{app.cartaPresentacion}</p>
+            </div>
+          )}
+
+          {persona && (
+            <div className="rounded-lg border border-border bg-card p-4">
+              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">{persona.titulo}</h3>
 
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <User className="h-3.5 w-3.5 text-muted-foreground" />
+                  <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 
-                  <span className="text-foreground text-sm">
-                    {app.recruiter.name}
-                  </span>
+                  <span className="min-w-0 wrap-break-word text-foreground text-sm">{persona.nombre}</span>
                 </div>
 
-                {app.recruiter.linkedin && (
+                {persona.linkedinHref && (
                   <a
-                    href={`https://${app.recruiter.linkedin}`}
+                    href={persona.linkedinHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-blue-400 text-xs transition-colors hover:text-blue-300"
+                    className="flex items-center gap-2 wrap-anywhere text-blue-400 text-xs transition-colors hover:text-blue-300"
                   >
-                    <Linkedin className="h-3.5 w-3.5" />
+                    <Linkedin className="h-3.5 w-3.5 shrink-0" />
                     LinkedIn
                   </a>
                 )}
 
-                {app.recruiter.email && (
-                  <a
-                    href={`mailto:${app.recruiter.email}`}
-                    className="flex items-center gap-2 text-muted-foreground text-xs transition-colors hover:text-foreground"
-                  >
-                    <Mail className="h-3.5 w-3.5" />
-                    {app.recruiter.email}
+                {persona.email && (
+                  <a href={`mailto:${persona.email}`} className="flex items-center gap-2 wrap-anywhere text-muted-foreground text-xs transition-colors hover:text-foreground">
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    {persona.email}
                   </a>
                 )}
               </div>
@@ -395,15 +263,13 @@ function BranchDetail({ app }: { app: Application }) {
               </div>
             </div>
           ) : isSessionError || !user ? (
-            <div className="rounded-lg border border-border bg-card p-4 text-muted-foreground text-sm">
-              No se pudo identificar al usuario autenticado.
-            </div>
+            <div className="rounded-lg border border-border bg-card p-4 text-muted-foreground text-sm">No se pudo identificar al usuario autenticado.</div>
           ) : !canDo("viewChat") ? null : (
             <ApplicationChat
               applicationId={app.id}
               canCompose={canDo("sendMessage")}
               currentUserId={user.id}
-              otherPartyName={app.recruiter?.name ?? app.company}
+              otherPartyName={persona?.nombre ?? app.company}
               otherPartySubtitle={`${app.role} · ${app.company}`}
               defaultMinimized={false}
             />
@@ -417,10 +283,7 @@ function BranchDetail({ app }: { app: Application }) {
 
             <div className="flex flex-wrap gap-1.5">
               {app.techStack.map((technology) => (
-                <span
-                  key={technology}
-                  className="rounded bg-secondary px-2 py-1 font-mono text-muted-foreground text-xs"
-                >
+                <span key={technology} className="rounded bg-secondary px-2 py-1 font-mono text-muted-foreground text-xs">
                   {technology}
                 </span>
               ))}
@@ -429,13 +292,9 @@ function BranchDetail({ app }: { app: Application }) {
 
           {app.notes && (
             <div className="rounded-lg border border-border bg-card p-4">
-              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
-                Post-Mortem / Notas
-              </h3>
+              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Post-Mortem / Notas</h3>
 
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                {app.notes}
-              </p>
+              <p className="wrap-break-word text-muted-foreground text-xs leading-relaxed">{app.notes}</p>
             </div>
           )}
 
@@ -448,114 +307,70 @@ function BranchDetail({ app }: { app: Application }) {
           </div>
         </div>
       </div>
+
+      {cloneOpen && <CloneBranchDialog app={app} onClose={() => setCloneOpen(false)} />}
+      {archiveOpen && <ArchiveBranchDialog app={app} onClose={() => setArchiveOpen(false)} />}
+      {feedbackHito && <FeedbackDialog app={app} hito={feedbackHito} onClose={() => setFeedbackHito(null)} />}
     </div>
   );
 }
 
-function AddHitoForm({ app }: { app: Application }) {
-  const [open, setOpen] = useState(false);
+const EXTENSION_POR_TIPO: Record<string, string> = {
+  "application/pdf": ".pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+};
 
-  const [status, setStatus] = useState<ApplicationStatus>("Enviado");
-
-  const [note, setNote] = useState("");
-
-  const addHito = useAddHito();
+/** The version the branch was sent with, whose file its responsible Recruiter may open. */
+function PerfilUtilizado({ app }: { app: Application }) {
+  const downloadCv = useDownloadBranchCv();
   const { canDo } = usePermissions();
+  const esResponsable = app.responsable !== null && app.puedeGestionar;
 
-  const isTerminal = TERMINAL_STATUSES.includes(app.status);
-
-  if (isTerminal || !canDo("addHito")) {
-    return null;
-  }
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mt-2 text-primary text-xs transition-colors hover:text-primary/80"
-      >
-        + Agregar hito
-      </button>
-    );
-  }
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-
-    addHito.mutate(
-      {
-        id: app.id,
-        input: {
-          ramaId: app.id,
-          date: new Date().toISOString().slice(0, 10),
-          status,
-          note: note.trim() || undefined,
-        },
+  const verCv = () => {
+    downloadCv.mutate(app.id, {
+      onSuccess: (result) => {
+        if (result.type === EResult.SUCCESS) {
+          saveAs(result.value, `CV ${app.postulante.nombre}${EXTENSION_POR_TIPO[result.value.type] ?? ""}`);
+        }
       },
-      {
-        onSuccess: (result) => {
-          if (result.type === EResult.SUCCESS) {
-            setOpen(false);
-            setNote("");
-          }
-        },
-      },
-    );
+    });
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="mt-3 space-y-2.5 border-border/50 border-t pt-3"
-    >
-      <div className="flex items-center gap-2">
-        <select
-          value={status}
-          onChange={(event) =>
-            setStatus(event.target.value as ApplicationStatus)
-          }
-          className="rounded-md border border-border bg-secondary px-2 py-1.5 text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring/40"
-        >
-          {PIPELINE_STAGES.map((stage) => (
-            <option key={stage} value={stage}>
-              {stage}
-            </option>
-          ))}
-        </select>
+    <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+      <h3 className="font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Perfil Utilizado</h3>
 
-        <input
-          type="text"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          placeholder="Nota (opcional)"
-          className="flex-1 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-foreground text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
-        />
+      <div className="flex items-center gap-2">
+        <FileText className="h-4 w-4 shrink-0 text-primary" />
+
+        <span className="min-w-0 wrap-break-word font-medium text-foreground text-sm">{app.cvVersion}</span>
       </div>
 
-      {addHito.data?.type === EResult.ERROR && (
-        <p className="text-destructive text-xs">
-          {addHito.data.value.getUserMessage()}
-        </p>
+      {esResponsable && canDo("viewBranchCv") && (
+        <Button variant="outline" size="sm" className="gap-1.5 text-xs" disabled={downloadCv.isPending} onClick={verCv}>
+          {downloadCv.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          Ver CV
+        </Button>
       )}
 
-      <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={addHito.isPending}>
-          {addHito.isPending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : null}
-          Guardar hito
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setOpen(false)}
-        >
-          Cancelar
-        </Button>
-      </div>
-    </form>
+      {downloadCv.data?.type === EResult.ERROR && (
+        <p role="alert" className="text-destructive text-xs">
+          {downloadCv.data.value.getUserMessage()}
+        </p>
+      )}
+    </div>
   );
+}
+
+/** Who the caller deals with: the other party of a published branch, or the typed contact of an external one. */
+function personaDe({ responsable, puedeGestionar, postulante, recruiter }: Application) {
+  if (responsable) {
+    const { nombre, email } = puedeGestionar ? postulante : responsable;
+
+    // A Recruiter's own LinkedIn is a whole https URL already; a Postulante shows none.
+    return { titulo: puedeGestionar ? "Postulante" : "Reclutador", nombre, email, linkedinHref: puedeGestionar ? undefined : responsable.linkedin };
+  }
+
+  // The typed contact is written without a protocol.
+  return recruiter && { titulo: "Reclutador", nombre: recruiter.name, email: recruiter.email, linkedinHref: recruiter.linkedin && `https://${recruiter.linkedin}` };
 }

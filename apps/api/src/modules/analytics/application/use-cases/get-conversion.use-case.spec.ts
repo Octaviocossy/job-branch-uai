@@ -10,11 +10,20 @@ function makeLogger(): AppLogger {
 describe("GetConversionUseCase", () => {
   it("folds the user's applications into a conversion funnel", async () => {
     const rows: AnalyticsApplicationRow[] = [
-      { id: "a", cvVersionId: "cv-1", status: "Oferta", techStack: [], source: null, hitoStatuses: ["Enviado", "RRHH", "Entrevista Técnica", "Oferta"] },
+      {
+        id: "a",
+        cvVersionId: "cv-1",
+        cvVersion: "v1",
+        postulante: "Ana",
+        status: "Oferta",
+        techStack: [],
+        source: null,
+        hitoStatuses: ["Enviado", "RRHH", "Entrevista Técnica", "Oferta"],
+        habilidadesFaltantes: [],
+      },
     ];
     const repo = {
       findApplicationsByUser: vi.fn().mockResolvedValue(rows),
-      findCvVersionIdsByUser: vi.fn(),
     } as unknown as AnalyticsReadRepository;
     const useCase = new GetConversionUseCase(repo, makeLogger());
 

@@ -57,7 +57,7 @@ describe("Security matrix (e2e)", () => {
     expect(permisos).not.toContain("cv.upload");
   });
 
-  it("GET /auth/me lists an Administrador's permisos: matrix administration and usuarios, no pipeline", async () => {
+  it("GET /auth/me lists an Administrador's permisos: matrix administration, usuarios and branch administration, no pipeline", async () => {
     const email = "admin@example.com";
     await crearAdministrador(app, email, DEFAULT_PASSWORD);
     const token = await login(http, email, DEFAULT_PASSWORD);
@@ -66,7 +66,7 @@ describe("Security matrix (e2e)", () => {
 
     expect(permisos).toContain("security.listGroups");
     expect(permisos).toContain("usuario.list");
-    expect(permisos.filter((codigo) => codigo.startsWith("branch."))).toEqual([]);
+    expect(permisos.filter((codigo) => codigo.startsWith("branch.")).sort()).toEqual(["branch.listAll", "branch.reactivate", "branch.reassign"]);
   });
 
   it.each(["postulante", "recruiter"] as const)("gives a %s created before chat.viewAttachment existed that Accion at their next login", async (role) => {

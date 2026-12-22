@@ -53,7 +53,7 @@ function Preferencias({ guardadas }: { guardadas: PreferenciaNotificacion[] }) {
   const handleRestablecer = async () => terminar(await restablecer.mutateAsync(), "Restableciste los valores por defecto");
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 p-6">
+    <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <div>
         <p className="text-xs text-muted-foreground">Configuración / Notificaciones</p>
         <h1 className="mt-1 text-xl font-semibold text-foreground">Preferencias de notificación</h1>
@@ -61,7 +61,7 @@ function Preferencias({ guardadas }: { guardadas: PreferenciaNotificacion[] }) {
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-border bg-card">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-md text-sm">
           <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>
               <th className="px-4 py-3 text-left font-medium">Tipo de notificación</th>
@@ -125,7 +125,7 @@ function Preferencias({ guardadas }: { guardadas: PreferenciaNotificacion[] }) {
         </p>
       )}
 
-      <div className="flex justify-between">
+      <div className="flex flex-wrap justify-between gap-3">
         {canDo("resetPreferencias") && (
           <Button variant="ghost" disabled={pending} onClick={handleRestablecer}>
             Restablecer valores por defecto

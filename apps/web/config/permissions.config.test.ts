@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { codigoParaRuta, primeraRutaPermitida } from "./permissions.config";
 
-const ADMINISTRADOR_CODES = ["auth.me", "auth.logout", "security.viewMatrix", "security.viewCatalog", "security.listGroups", "usuario.list"];
+const ADMINISTRADOR_CODES = ["auth.me", "auth.logout", "security.viewMatrix", "security.viewCatalog", "security.listGroups", "usuario.list", "branch.listAll"];
 const POSTULANTE_CODES = ["auth.me", "auth.logout", "branch.list", "branch.view", "analytics.overview", "followup.list", "cv.list"];
 
 describe("codigoParaRuta", () => {
@@ -9,6 +9,8 @@ describe("codigoParaRuta", () => {
     expect(codigoParaRuta("/")).toBe("branch.list");
     expect(codigoParaRuta("/branches")).toBe("branch.list");
     expect(codigoParaRuta("/admin/permisos")).toBe("security.listGroups");
+    expect(codigoParaRuta("/admin/ramas")).toBe("branch.listAll");
+    expect(codigoParaRuta("/configuracion/datos")).toBe("persona.viewOwn");
   });
 
   it("matches a dynamic segment against any single segment", () => {

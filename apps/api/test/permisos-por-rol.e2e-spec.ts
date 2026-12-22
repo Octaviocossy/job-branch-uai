@@ -9,11 +9,36 @@ import { makeTestDb, type TestDatabase, truncateAll } from "./setup/db";
 /** A chat of a branch that does not exist: 404 past the permission check, 403 when the check refuses. */
 const CHAT = "/chat/00000000-0000-4000-8000-000000000000/messages";
 
+/** Adding a candidate to a vacancy that does not exist, a Postulante that does not exist either. */
+const CANDIDATOS = "/vacantes/00000000-0000-4000-8000-000000000000/candidatos";
+const CANDIDATO = { postulanteId: "00000000-0000-4000-8000-000000000000" };
+
+/** Editing, unarchiving and opening a CvVersion that does not exist, and the CV of a branch that does not either. */
+const CV_VERSION = "/cv-versions/00000000-0000-4000-8000-000000000000";
+const CV_DE_RAMA = "/branches/00000000-0000-4000-8000-000000000000/cv";
+
+/** Reassigning and reactivating a branch that does not exist: 404 past the permission check. */
+const REASIGNAR = "/admin/branches/00000000-0000-4000-8000-000000000000/reassign";
+const REACTIVAR = "/admin/branches/00000000-0000-4000-8000-000000000000/reactivate";
+const RECRUITER = { recruiterId: "00000000-0000-4000-8000-000000000000" };
+
+/** The Feedback of a Hito of a branch that does not exist: 404 past the permission check. */
+const FEEDBACK = "/branches/00000000-0000-4000-8000-000000000000/hitos/00000000-0000-4000-8000-000000000000/feedback";
+
 /** What each role's default matrix serves (200) and refuses (403) on a representative read route per Modulo. */
 const POR_ROL: Record<PersonaTipo, { permitidas: string[]; rechazadas: string[] }> = {
-  postulante: { permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup"], rechazadas: ["/users", "/security/groups", "/backup"] },
-  recruiter: { permitidas: ["/branches", "/analytics/overview", "/followup"], rechazadas: ["/cv-versions", "/backup"] },
-  administrador: { permitidas: ["/users", "/security/groups", "/backup"], rechazadas: ["/branches", "/cv-versions", CHAT] },
+  postulante: {
+    permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup", "/vacantes"],
+    rechazadas: ["/users", "/security/groups", "/backup", "/postulantes", "/admin/branches", "/recruiters", "/personas/me"],
+  },
+  recruiter: {
+    permitidas: ["/branches", "/analytics/overview", "/followup", "/postulantes", "/personas/me"],
+    rechazadas: ["/cv-versions", "/backup", "/vacantes", "/admin/branches", "/recruiters"],
+  },
+  administrador: {
+    permitidas: ["/users", "/security/groups", "/backup", "/admin/branches", "/recruiters"],
+    rechazadas: ["/branches", "/cv-versions", "/vacantes", "/postulantes", "/personas/me", CHAT],
+  },
 };
 
 describe("Permissions by role (e2e)", () => {
@@ -48,6 +73,57 @@ describe("Permissions by role (e2e)", () => {
 
   const get = (rol: PersonaTipo, ruta: string) => request(http).get(ruta).set("Authorization", `Bearer ${tokens[rol]}`);
 
+  const post = (rol: PersonaTipo, ruta: string, body: object = {}) => request(http).post(ruta).set("Authorization", `Bearer ${tokens[rol]}`).send(body);
+  const editarDatos = (rol: PersonaTipo) => request(http).patch("/personas/me").set("Authorization", `Bearer ${tokens[rol]}`).send({ linkedin: null });
+
+  const editarCv = (rol: PersonaTipo) => request(http).patch(CV_VERSION).set("Authorization", `Bearer ${tokens[rol]}`).send({ focus: "Backend" });
+
+  it("postulante passes the permission check of editing, unarchiving and opening a CV version", async () => {
+    expect((await editarCv("postulante")).status).toBe(404);
+    expect((await post("postulante", `${CV_VERSION}/unarchive`)).status).toBe(404);
+    expect((await get("postulante", `${CV_VERSION}/file`)).status).toBe(404);
+  });
+
+  it.each(["recruiter", "administrador"] as const)("%s cannot edit, unarchive or open a CV version", async (rol) => {
+    expect((await editarCv(rol)).status).toBe(403);
+    expect((await post(rol, `${CV_VERSION}/unarchive`)).status).toBe(403);
+    expect((await get(rol, `${CV_VERSION}/file`)).status).toBe(403);
+  });
+
+  it("recruiter passes the permission check of opening the CV of a branch", async () => {
+    expect((await get("recruiter", CV_DE_RAMA)).status).toBe(404);
+  });
+
+  it.each(["postulante", "administrador"] as const)("%s cannot open the CV of a branch", async (rol) => {
+    expect((await get(rol, CV_DE_RAMA)).status).toBe(403);
+  });
+
+  it.each(["postulante", "recruiter"] as const)("%s cannot reassign or reactivate a branch", async (rol) => {
+    expect((await post(rol, REASIGNAR, RECRUITER)).status).toBe(403);
+    expect((await post(rol, REACTIVAR)).status).toBe(403);
+  });
+
+  it("administrador passes the permission check of reassigning and reactivating", async () => {
+    expect((await post("administrador", REASIGNAR, RECRUITER)).status).toBe(404);
+    expect((await post("administrador", REACTIVAR)).status).toBe(404);
+  });
+
+  it.each(["postulante", "recruiter"] as const)("%s passes the permission check of reading a Feedback", async (rol) => {
+    expect((await get(rol, FEEDBACK)).status).toBe(404);
+  });
+
+  it("administrador cannot read a Feedback", async () => {
+    expect((await get("administrador", FEEDBACK)).status).toBe(403);
+  });
+
+  it("recruiter edits their own contact data", async () => {
+    expect((await editarDatos("recruiter")).status).toBe(200);
+  });
+
+  it.each(["postulante", "administrador"] as const)("%s has no contact data to edit", async (rol) => {
+    expect((await editarDatos(rol)).status).toBe(403);
+  });
+
   it.each(["postulante", "recruiter"] as const)("%s passes the chat's permission check", async (rol) => {
     expect((await get(rol, CHAT)).status).toBe(404);
   });
@@ -56,6 +132,18 @@ describe("Permissions by role (e2e)", () => {
     const response = await request(http).post("/backup/missing.json/restore").set("Authorization", `Bearer ${tokens[rol]}`);
 
     expect(response.status).toBe(403);
+  });
+
+  const agregarCandidato = (rol: PersonaTipo) => request(http).post(CANDIDATOS).set("Authorization", `Bearer ${tokens[rol]}`).send(CANDIDATO);
+
+  it("recruiter passes the permission check of adding a candidate", async () => {
+    const response = await agregarCandidato("recruiter");
+
+    expect(response.body).toMatchObject({ codigo: "SIN_PERFIL_SALIDA" });
+  });
+
+  it.each(["postulante", "administrador"] as const)("%s cannot add a candidate", async (rol) => {
+    expect((await agregarCandidato(rol)).status).toBe(403);
   });
 
   for (const [rol, { permitidas, rechazadas }] of Object.entries(POR_ROL) as [PersonaTipo, (typeof POR_ROL)[PersonaTipo]][]) {

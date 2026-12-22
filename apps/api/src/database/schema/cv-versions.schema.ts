@@ -16,7 +16,11 @@ export const cvVersions = pgTable("cv_versions", {
   tags: text("tags").array().notNull().default([]),
   esPerfilSalida: boolean("es_perfil_salida").notNull().default(false),
   estado: text("estado").notNull(),
+  // `archivo_cv` and `carta_presentacion` are encrypted by the application (ADR-0102).
   archivoCv: bytea("archivo_cv"),
+  archivoNombre: text("archivo_nombre"),
+  archivoTipo: text("archivo_tipo"),
+  cartaPresentacion: text("carta_presentacion"),
   tamanioBytes: integer("tamanio_bytes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   snapshotVacanteId: uuid("snapshot_vacante_id").references(() => vacantes.id),

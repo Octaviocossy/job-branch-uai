@@ -27,12 +27,15 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-api}
       JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-secret}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-JobBranch <no-reply@jobbranch.local>}
       WEB_URL: ${WEB_URL:-http://localhost:3000}
+      FOLLOWUP_WARN_DAYS: ${FOLLOWUP_WARN_DAYS:-7}
+      FOLLOWUP_CRITICAL_DAYS: ${FOLLOWUP_CRITICAL_DAYS:-15}
     ports:
       - "${API_PORT:-3001}:${API_PORT:-3001}"
     depends_on:

@@ -66,8 +66,7 @@ abstract class MatrizPermisosFactoryBase implements MatrizPermisosFactory {
 export class PostulanteMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "postulante";
 
-  // PIPELINE and SEGUIMIENTO are interim grants: the Postulante keeps what it can do today until the
-  // Recruiter side of the pipeline is split out (.agents/specs/2026-10-12-security-module-spec-alignment.md).
+  // PIPELINE and SEGUIMIENTO are shared with the Recruiter: which branch each role works on is invariant 26, not the matrix.
   raicesPorDefecto(): readonly string[] {
     return [
       GRUPOS.CUENTA.id,
@@ -87,7 +86,16 @@ export class RecruiterMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "recruiter";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.PIPELINE.id, GRUPOS.SEGUIMIENTO.id, GRUPOS.ANALITICA.id, GRUPOS.PUBLICACIONES.id, GRUPOS.CONSULTA_VACANTES.id, GRUPOS.NOTIFICACIONES.id];
+    return [
+      GRUPOS.CUENTA.id,
+      GRUPOS.PIPELINE.id,
+      GRUPOS.SEGUIMIENTO.id,
+      GRUPOS.ANALITICA.id,
+      GRUPOS.PUBLICACIONES.id,
+      GRUPOS.CONSULTA_VACANTES.id,
+      GRUPOS.NOTIFICACIONES.id,
+      GRUPOS.CONTACTO.id,
+    ];
   }
 }
 
@@ -95,7 +103,7 @@ export class AdministradorMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "administrador";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id];
+    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id, GRUPOS.ADMIN_RAMAS.id];
   }
 }
 

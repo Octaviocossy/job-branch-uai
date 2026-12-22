@@ -1,96 +1,108 @@
-import { describe, expect, it, vi } from "vitest";
-import type { AppLogger } from "../../../../shared/logger/app.logger";
+import type { FollowupThresholds, Recordatorio } from "@repo/models";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeLogger } from "../../../../../test/setup/doubles";
 import type { FollowupBranch, FollowupRepository } from "../../domain/followup.repository";
-import type { GenerateRemindersUseCase } from "./generate-reminders.use-case";
 import { ListFollowupsUseCase } from "./list-followups.use-case";
 
 const THRESHOLDS = { warn: 7, critical: 15 };
 
-function makeLogger(): AppLogger {
-  return { setContext: vi.fn(), log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
-}
+const rama = (overrides: Partial<FollowupBranch> = {}): FollowupBranch => ({
+  ramaId: "rama-1",
+  usuarioId: "p1",
+  recruiterUsuarioId: null,
+  company: "Mercado Libre",
+  role: "Senior Frontend Engineer",
+  status: "RRHH",
+  lastUpdated: "2024-01-01",
+  contacto: null,
+  ...overrides,
+});
 
-function makeGenerateReminders(): GenerateRemindersUseCase {
-  return { execute: vi.fn().mockResolvedValue(undefined) } as unknown as GenerateRemindersUseCase;
-}
+const hecho = (ramaId: string, fechaVencimiento: string, diasInactividad: number): Recordatorio => ({
+  id: "r1",
+  ramaId,
+  fechaVencimiento,
+  diasInactividad,
+  estado: "resuelto",
+});
 
-function makeBranch(overrides: Partial<FollowupBranch> = {}): FollowupBranch {
-  return {
-    ramaId: "rama-1",
-    usuarioId: "user-1",
-    recruiterUsuarioId: null,
-    company: "Mercado Libre",
-    role: "Senior Frontend Engineer",
-    status: "RRHH",
-    lastUpdated: "2024-01-01",
-    ...overrides,
+function setup(branches: FollowupBranch[], recordatorios: Recordatorio[] = [], thresholds: FollowupThresholds = THRESHOLDS) {
+  const repo: FollowupRepository = {
+    findActiveBranches: vi.fn().mockResolvedValue(branches),
+    findAllActiveBranches: vi.fn(),
+    findBranchById: vi.fn(),
+    findRecordatorios: vi.fn().mockResolvedValue(new Map(recordatorios.map((recordatorio) => [recordatorio.ramaId, recordatorio]))),
+    upsertRecordatorio: vi.fn(),
   };
+
+  return { repo, useCase: new ListFollowupsUseCase(repo, thresholds, makeLogger()) };
 }
 
 describe("ListFollowupsUseCase", () => {
-  it("refreshes reminders before listing, and buckets active branches by urgency", async () => {
-    const now = new Date("2024-01-20T00:00:00.000Z");
-    vi.useFakeTimers().setSystemTime(now);
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2024-01-20T11:00:00Z") });
+  });
 
-    const branches = [
-      makeBranch({ ramaId: "ok", lastUpdated: "2024-01-19" }),
-      makeBranch({ ramaId: "warn", lastUpdated: "2024-01-12" }),
-      makeBranch({ ramaId: "critical", lastUpdated: "2024-01-01", recruiter: { name: "Laura García" } }),
-    ];
-    const repo = {
-      findActiveBranches: vi.fn().mockResolvedValue(branches),
-      findBranchById: vi.fn(),
-      findRecordatorioByRamaId: vi.fn().mockResolvedValue(null),
-      upsertRecordatorio: vi.fn(),
-    } as unknown as FollowupRepository;
-    const generateReminders = makeGenerateReminders();
-    const useCase = new ListFollowupsUseCase(repo, generateReminders, makeLogger());
-
-    const result = await useCase.execute("user-1", THRESHOLDS);
-
-    expect(generateReminders.execute).toHaveBeenCalledWith("user-1", THRESHOLDS);
-    expect(result.summary).toEqual({ critical: 1, warn: 1, ok: 1 });
-    expect(result.thresholds).toEqual(THRESHOLDS);
-    expect(result.items.map((item) => item.ramaId)).toEqual(["critical", "warn", "ok"]);
-    expect(result.items.find((item) => item.ramaId === "critical")?.recruiter).toEqual({ name: "Laura García" });
+  afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("excludes a branch whose reminder was resolved and nothing changed since", async () => {
-    const now = new Date("2024-01-20T00:00:00.000Z");
-    vi.useFakeTimers().setSystemTime(now);
+  it("lists the branches the caller works on, the longest wait first, each with its urgency and contact", async () => {
+    const contacto = { rol: "recruiter" as const, nombre: "Laura García" };
+    const { repo, useCase } = setup([
+      rama({ ramaId: "ok", lastUpdated: "2024-01-19" }),
+      rama({ ramaId: "warn", lastUpdated: "2024-01-12" }),
+      rama({ ramaId: "critical", lastUpdated: "2024-01-01", contacto }),
+    ]);
 
-    const repo = {
-      findActiveBranches: vi.fn().mockResolvedValue([makeBranch({ lastUpdated: "2024-01-01" })]),
-      findBranchById: vi.fn(),
-      findRecordatorioByRamaId: vi.fn().mockResolvedValue({ id: "r1", ramaId: "rama-1", fechaVencimiento: "2024-01-20", diasInactividad: 19, estado: "resuelto" }),
-      upsertRecordatorio: vi.fn(),
-    } as unknown as FollowupRepository;
-    const useCase = new ListFollowupsUseCase(repo, makeGenerateReminders(), makeLogger());
+    const result = await useCase.execute("p1");
 
-    const result = await useCase.execute("user-1", THRESHOLDS);
+    expect(repo.findActiveBranches).toHaveBeenCalledExactlyOnceWith("p1");
+    expect(repo.findRecordatorios).toHaveBeenCalledExactlyOnceWith(["ok", "warn", "critical"]);
+    expect(result.items.map(({ ramaId, daysSince, urgency }) => [ramaId, daysSince, urgency])).toEqual([
+      ["critical", 19, "critical"],
+      ["warn", 8, "warn"],
+      ["ok", 1, "ok"],
+    ]);
+    expect(result.items[0]?.contacto).toEqual(contacto);
+    expect(result.items[1]?.contacto).toBeNull();
+    expect(result.summary).toEqual({ critical: 1, warn: 1, ok: 1 });
+  });
+
+  it("writes nothing, not even for a branch that has waited past the thresholds", async () => {
+    const { repo, useCase } = setup([rama({ lastUpdated: "2023-01-01" })]);
+
+    await useCase.execute("p1");
+
+    expect(repo.upsertRecordatorio).not.toHaveBeenCalled();
+  });
+
+  it("applies the configured thresholds and answers with them", async () => {
+    const { useCase } = setup([rama({ lastUpdated: "2024-01-12" })], [], { warn: 3, critical: 8 });
+
+    const result = await useCase.execute("p1");
+
+    expect(result.items[0]?.urgency).toBe("critical");
+    expect(result.thresholds).toEqual({ warn: 3, critical: 8 });
+  });
+
+  it("leaves out a branch for one warning period after it was marked as followed up", async () => {
+    const { useCase } = setup([rama()], [hecho("rama-1", "2024-01-14", 13)]);
+
+    const result = await useCase.execute("p1");
 
     expect(result.items).toEqual([]);
     expect(result.summary).toEqual({ critical: 0, warn: 0, ok: 0 });
-    vi.useRealTimers();
   });
 
-  it("re-includes a branch once inactivity grows past a resolved reminder's snapshot", async () => {
-    const now = new Date("2024-01-25T00:00:00.000Z");
-    vi.useFakeTimers().setSystemTime(now);
+  it.each([
+    ["once that period is over", "2024-01-01", hecho("rama-1", "2024-01-13", 12)],
+    ["as soon as a Hito is recorded after it", "2024-01-15", hecho("rama-1", "2024-01-14", 13)],
+  ])("lists it again %s", async (_caso, lastUpdated, recordatorio) => {
+    const { useCase } = setup([rama({ lastUpdated })], [recordatorio]);
 
-    const repo = {
-      findActiveBranches: vi.fn().mockResolvedValue([makeBranch({ lastUpdated: "2024-01-01" })]),
-      findBranchById: vi.fn(),
-      findRecordatorioByRamaId: vi.fn().mockResolvedValue({ id: "r1", ramaId: "rama-1", fechaVencimiento: "2024-01-20", diasInactividad: 19, estado: "resuelto" }),
-      upsertRecordatorio: vi.fn(),
-    } as unknown as FollowupRepository;
-    const useCase = new ListFollowupsUseCase(repo, makeGenerateReminders(), makeLogger());
-
-    const result = await useCase.execute("user-1", THRESHOLDS);
+    const result = await useCase.execute("p1");
 
     expect(result.items).toHaveLength(1);
-    expect(result.items[0]?.urgency).toBe("critical");
-    vi.useRealTimers();
   });
 });

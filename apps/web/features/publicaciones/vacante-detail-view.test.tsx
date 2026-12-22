@@ -33,6 +33,8 @@ function cv(overrides: Partial<CvVersion>): CvVersion {
     createdAt: "2026-01-01",
     rendimiento: { applications: 0, interviews: 0 },
     snapshotVacanteId: null,
+    archivoNombre: null,
+    cartaPresentacion: null,
     ...overrides,
   };
 }
@@ -67,6 +69,19 @@ describe("VacanteDetailView", () => {
     expect(vacantes_service.postularse).toHaveBeenCalledWith(VACANTE.id, { cvVersionId: PRINCIPAL.id });
     expect(await screen.findByRole("link", { name: "Ver mi postulación" })).toHaveAttribute("href", `/branches/${RAMA_ID}`);
     expect(screen.getByRole("status")).toHaveTextContent("Te postulaste a esta vacante");
+  });
+
+  it("sends the Postulante to Perfiles CV when no version can back an application", async () => {
+    const user = userEvent.setup();
+    vi.mocked(cv_versions_service.list).mockResolvedValue(okResult([cv({ estado: "borrador" }), ARCHIVADO]));
+    renderWithClient(<VacanteDetailView id={VACANTE.id} />);
+
+    await user.click(await screen.findByRole("button", { name: "Postularme" }));
+
+    const link = await screen.findByRole("link", { name: "Perfiles CV" });
+    expect(link).toHaveAttribute("href", "/profiles");
+    expect(link.closest("p")).toHaveTextContent("Subí un CV en Perfiles CV para poder postularte");
+    expect(screen.getByRole("button", { name: "Enviar postulación" })).toBeDisabled();
   });
 
   it("shows why an application was refused", async () => {

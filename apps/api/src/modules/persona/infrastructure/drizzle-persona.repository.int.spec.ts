@@ -2,7 +2,7 @@ import type { CreatePersonaInput } from "@repo/models";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { componentes, personaComponentes, personas } from "../../../database/schema/index";
+import { componentes, cvVersions, personaComponentes, personas } from "../../../database/schema/index";
 import { DrizzleListaUsuarios } from "../../users/infrastructure/drizzle-lista-usuarios.repository";
 import { DrizzlePersonaRepository } from "./drizzle-persona.repository";
 
@@ -48,6 +48,7 @@ describe("DrizzlePersonaRepository", () => {
       perNombre: "Rita",
       perApellido: "Recruiter",
       fechaContratacion: "2026-07-13",
+      linkedin: null,
     };
 
     const persona = await repo.create(input, RAICES);
@@ -133,5 +134,89 @@ describe("DrizzlePersonaRepository", () => {
     const found = await repo.findByUsuarioId("00000000-0000-0000-0000-000000000000");
 
     expect(found).toBeNull();
+  });
+
+  async function crearRecruiter(email: string, nombreCompleto: string, linkedin: string | null) {
+    const usuario = await listaUsuarios.agregarUsuario({ email, nombreCompleto, passwordHash: null });
+
+    await repo.create(
+      { tipo: "recruiter", usuarioId: usuario.id, puestoCorporativo: null, perNombre: nombreCompleto, perApellido: "Recruiter", fechaContratacion: "2026-07-13", linkedin },
+      RAICES,
+    );
+
+    return usuario.id;
+  }
+
+  async function crearPostulante(email: string) {
+    const usuario = await listaUsuarios.agregarUsuario({ email, nombreCompleto: "Ada Postulante", passwordHash: null });
+
+    await repo.create({ tipo: "postulante", usuarioId: usuario.id, puestoCorporativo: null, habilidadesMaster: [] }, RAICES);
+
+    return usuario.id;
+  }
+
+  it("lists every Recruiter by name, with a LinkedIn only when they set one, and no other role", async () => {
+    const rita = await crearRecruiter("rita@example.com", "Rita", "https://www.linkedin.com/in/rita");
+    const ana = await crearRecruiter("ana@example.com", "Ana", null);
+    await crearPostulante("ada@example.com");
+
+    await expect(repo.listarRecruiters()).resolves.toStrictEqual([
+      { usuarioId: ana, nombre: "Ana", email: "ana@example.com" },
+      { usuarioId: rita, nombre: "Rita", email: "rita@example.com", linkedin: "https://www.linkedin.com/in/rita" },
+    ]);
+  });
+
+  it("finds a Recruiter and answers null for another role or an unknown account", async () => {
+    const ana = await crearRecruiter("ana@example.com", "Ana", null);
+    const ada = await crearPostulante("ada@example.com");
+
+    await expect(repo.buscarRecruiter(ana)).resolves.toStrictEqual({ usuarioId: ana, nombre: "Ana", email: "ana@example.com" });
+    await expect(repo.buscarRecruiter(ada)).resolves.toBeNull();
+    await expect(repo.buscarRecruiter("00000000-0000-4000-8000-000000000000")).resolves.toBeNull();
+  });
+
+  it("sets and clears a Recruiter's LinkedIn, and writes none on another role", async () => {
+    const ana = await crearRecruiter("ana@example.com", "Ana", null);
+    const ada = await crearPostulante("ada@example.com");
+    const linkedin = "https://www.linkedin.com/in/ana";
+
+    await expect(repo.actualizarLinkedin(ana, linkedin)).resolves.toMatchObject({ usuarioId: ana, linkedin });
+    await expect(repo.actualizarLinkedin(ana, null)).resolves.toStrictEqual({ usuarioId: ana, nombre: "Ana", email: "ana@example.com" });
+    await expect(repo.actualizarLinkedin(ada, linkedin)).resolves.toBeNull();
+    const [persona] = await db.select().from(personas).where(eq(personas.usuarioId, ada));
+    expect(persona?.linkedin).toBeNull();
+  });
+
+  it("lists the Postulantes that have an Output Profile, ordered by name, with that profile only", async () => {
+    async function crearPersona(tipo: "postulante" | "recruiter", email: string, nombreCompleto: string) {
+      const usuario = await listaUsuarios.agregarUsuario({ email, nombreCompleto, passwordHash: null });
+      const base = { usuarioId: usuario.id, puestoCorporativo: null };
+
+      await repo.create(
+        tipo === "postulante"
+          ? { ...base, tipo, habilidadesMaster: [] }
+          : { ...base, tipo, perNombre: nombreCompleto, perApellido: "Recruiter", fechaContratacion: "2026-07-13", linkedin: null },
+        RAICES,
+      );
+
+      return usuario.id;
+    }
+
+    const zoe = await crearPersona("postulante", "zoe@example.com", "Zoe Zárate");
+    const ana = await crearPersona("postulante", "ana@example.com", "Ana Álvarez");
+    const sinPerfil = await crearPersona("postulante", "sin@example.com", "Sin Perfil");
+    const recruiter = await crearPersona("recruiter", "rita@example.com", "Rita");
+    await db.insert(cvVersions).values([
+      { usuarioId: zoe, name: "v1 — Backend", focus: "Backend", tags: ["node"], estado: "seleccionado_salida", esPerfilSalida: true },
+      { usuarioId: ana, name: "v1 — Viejo", focus: "General", tags: [], estado: "disponible" },
+      { usuarioId: ana, name: "v2 — Frontend", focus: "Frontend", tags: ["react"], estado: "seleccionado_salida", esPerfilSalida: true },
+      { usuarioId: sinPerfil, name: "v1", focus: "General", tags: [], estado: "disponible" },
+      { usuarioId: recruiter, name: "v1", focus: "General", tags: [], estado: "seleccionado_salida", esPerfilSalida: true },
+    ]);
+
+    await expect(repo.listarPostulantesConPerfil()).resolves.toEqual([
+      { usuarioId: ana, nombre: "Ana Álvarez", perfil: { nombre: "v2 — Frontend", enfoque: "Frontend", tecnologias: ["react"] } },
+      { usuarioId: zoe, nombre: "Zoe Zárate", perfil: { nombre: "v1 — Backend", enfoque: "Backend", tecnologias: ["node"] } },
+    ]);
   });
 });

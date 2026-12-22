@@ -59,6 +59,8 @@ export const guardarVacanteSchema = z.discriminatedUnion("publicar", [
 export const renovarVacanteSchema = z.object({ fechaVencimiento: z.iso.date("Ingresá la nueva fecha de vencimiento") });
 export const cerrarVacanteSchema = z.object({ confirmar: z.boolean().default(false) });
 export const postularseSchema = z.object({ cvVersionId: z.uuid("Elegí una versión de CV") });
+/** `POST /vacantes/:id/candidatos`: the Recruiter opens a branch for a Postulante on their own vacancy. */
+export const agregarCandidatoSchema = z.object({ postulanteId: z.uuid("Elegí un candidato") });
 
 /** What a vacancy is matched by; `tecnologias` travels as a comma-separated query parameter. */
 export const criteriosQuerySchema = z.object({
@@ -89,6 +91,15 @@ export const vacanteDetalleSchema = vacanteSchema.extend({
   ramaPropiaId: z.uuid().nullable(),
 });
 
+/** One row of the Vacantes screen. `ramaPropiaId` is the caller's non-archived Application to it, if any. */
+export const vacantePublicadaSchema = vacanteSchema.extend({
+  empresa: z.string().nullable(),
+  recruiterNombre: z.string(),
+  ramaPropiaId: z.uuid().nullable(),
+});
+
+export const vacantesPublicadasSchema = z.object({ items: z.array(vacantePublicadaSchema) });
+
 export type Modalidad = z.infer<typeof modalidadSchema>;
 export type Seniority = z.infer<typeof senioritySchema>;
 export type VacanteEstado = z.infer<typeof vacanteEstadoSchema>;
@@ -99,8 +110,11 @@ export type GuardarVacanteInput = z.infer<typeof guardarVacanteSchema>;
 export type RenovarVacanteInput = z.infer<typeof renovarVacanteSchema>;
 export type CerrarVacanteInput = z.infer<typeof cerrarVacanteSchema>;
 export type PostularseInput = z.infer<typeof postularseSchema>;
+export type AgregarCandidatoInput = z.infer<typeof agregarCandidatoSchema>;
 export type CriteriosBusqueda = z.infer<typeof criteriosQuerySchema>;
 export type Cantidad = z.infer<typeof cantidadSchema>;
 export type MiPublicacion = z.infer<typeof miPublicacionSchema>;
 export type MisPublicaciones = z.infer<typeof misPublicacionesSchema>;
 export type VacanteDetalle = z.infer<typeof vacanteDetalleSchema>;
+export type VacantePublicada = z.infer<typeof vacantePublicadaSchema>;
+export type VacantesPublicadas = z.infer<typeof vacantesPublicadasSchema>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { linkedinUrlSchema, recruiterResponsableSchema } from "./application.schema";
 
 export const personaTipoSchema = z.enum(["recruiter", "postulante", "administrador"]);
 
@@ -17,6 +18,8 @@ export const personaRecruiterSchema = personaBaseSchema.extend({
   perNombre: z.string().min(1),
   perApellido: z.string().min(1),
   fechaContratacion: z.iso.date(),
+  /** Shown to the Postulante on the branches this Recruiter answers for; only its owner edits it. */
+  linkedin: linkedinUrlSchema.nullable(),
 });
 
 export const postulanteSchema = personaBaseSchema.extend({
@@ -37,6 +40,33 @@ export const createPersonaSchema = z.discriminatedUnion("tipo", [
   administradorSchema.omit({ id: true }),
 ]);
 
+/** `GET` and `PATCH /personas/me`: a Recruiter's own contact details. */
+export const misDatosSchema = recruiterResponsableSchema;
+
+/** `PATCH /personas/me`: the name and the email belong to the account, so only the LinkedIn changes; null clears it. */
+export const actualizarMisDatosSchema = z.object({ linkedin: linkedinUrlSchema.nullable() });
+
+/** `GET /recruiters`: who a branch can be assigned to. */
+export const recruitersSchema = z.object({ items: z.array(recruiterResponsableSchema) });
+
+/** What a Recruiter reads of a Postulante they can add to a vacancy: the Output Profile and no contact data. */
+export const postulanteConPerfilSchema = z.object({
+  usuarioId: z.uuid(),
+  nombre: z.string().min(1),
+  perfil: z.object({
+    nombre: z.string(),
+    enfoque: z.string(),
+    tecnologias: z.array(z.string()),
+  }),
+});
+
+export const postulantesConPerfilSchema = z.object({ items: z.array(postulanteConPerfilSchema) });
+
+export type MisDatos = z.infer<typeof misDatosSchema>;
+export type ActualizarMisDatosInput = z.infer<typeof actualizarMisDatosSchema>;
+export type Recruiters = z.infer<typeof recruitersSchema>;
+export type PostulanteConPerfil = z.infer<typeof postulanteConPerfilSchema>;
+export type PostulantesConPerfil = z.infer<typeof postulantesConPerfilSchema>;
 export type PersonaTipo = z.infer<typeof personaTipoSchema>;
 export type PersonaRecruiter = z.infer<typeof personaRecruiterSchema>;
 export type Postulante = z.infer<typeof postulanteSchema>;

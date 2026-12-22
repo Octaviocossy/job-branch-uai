@@ -120,7 +120,7 @@ export function TecnologiasInput({ id, value, onChange, invalid = false, describ
           onClick={() => setAbierto(true)}
           onBlur={() => setAbierto(false)}
           onKeyDown={handleKeyDown}
-          className="min-w-32 flex-1 bg-transparent py-0.5 text-sm placeholder:text-muted-foreground focus:outline-none"
+          className="min-w-32 flex-1 bg-transparent py-0.5 text-base placeholder:text-muted-foreground focus:outline-none sm:text-sm"
         />
       </div>
       <div

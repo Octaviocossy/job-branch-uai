@@ -1,27 +1,33 @@
 import "dotenv/config";
+import { type ApplicationStatus, type CreateFeedbackInput, TERMINAL_STATUSES } from "@repo/models";
 import bcrypt from "bcrypt";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { TERMINAL_STATUSES } from "../modules/branches/domain/terminal-statuses";
+import { envSchema } from "../config/env.validation";
+import { calculateDaysSince } from "../modules/followup/domain/followup.utils";
 import { insertarPersonaConRaices } from "../modules/persona/infrastructure/drizzle-persona.repository";
 import { crearFactories } from "../modules/security/application/factories/matriz-permisos.factory";
 import { SincronizarMatrizUseCase } from "../modules/security/application/use-cases/sincronizar-matriz.use-case";
 import { DrizzleComponentePermisoRepository } from "../modules/security/infrastructure/drizzle-componente-permiso.repository";
+import { Cipher } from "../shared/crypto/cipher";
 import { AppLogger } from "../shared/logger/app.logger";
 import { hoyArgentina } from "../shared/time/fecha-argentina";
 import * as schema from "./schema/index";
 
 const DEMO_EMAIL = "demo@jobbranch.dev";
 const DEMO_RECRUITER_EMAIL = "recruiter@jobbranch.dev";
+/** Has no vacancy: someone for the Administrador to reassign a branch to. */
+const DEMO_SECOND_RECRUITER_EMAIL = "recruiter2@jobbranch.dev";
+const DEMO_CANDIDATE_EMAIL = "demo2@jobbranch.dev";
 const DEMO_PASSWORD = "JobBranch#2024";
 
 type Db = ReturnType<typeof drizzle<typeof schema>>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Executor = Db | Tx;
 
+/** The default warning period: a branch that has waited this long has a reminder. */
 const FOLLOWUP_DUE_DAYS = 7;
-const FOLLOWUP_DAYS_INACTIVE = 7;
 
 function addDays(dateStr: string, days: number): string {
   const date = new Date(`${dateStr}T00:00:00Z`);
@@ -29,53 +35,88 @@ function addDays(dateStr: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-const FEEDBACK_BY_COMPANY: Record<
-  string,
-  {
-    hitoStatus: string;
-    fechaEntrevista: string;
-    tipoEntrevista: "tecnica" | "cultural";
-    scoreTecnico: number;
-    scoreCultura: number;
-    comentarios: string;
-    habilidadesFaltantes: string[];
-  }
-> = {
+/** A seeded hito was recorded on its own date, one minute per position so that two of one day keep their order. */
+function registradoEl(date: string, posicion: number): Date {
+  return new Date(Date.parse(`${date}T12:00:00Z`) + posicion * 60_000);
+}
+
+/** The demo Postulante's own post-mortems, one on the technical interview of each of these processes. */
+const FEEDBACK_BY_COMPANY: Record<string, CreateFeedbackInput> = {
   "Mercado Libre": {
-    hitoStatus: "Entrevista Técnica",
-    fechaEntrevista: "2024-05-04",
-    tipoEntrevista: "tecnica",
-    scoreTecnico: 8,
-    scoreCultura: 7,
-    comentarios: "Buen manejo de React y TypeScript; resolvió con solidez los problemas de whiteboard.",
+    scoreTecnico: 4,
+    scoreCultura: 4,
+    fortalezas: "Buen manejo de React y TypeScript; resolví con solidez los problemas de whiteboard.",
+    debilidades: "Poca práctica con infraestructura en la nube.",
+    veredicto: "Buena entrevista: repasar AWS antes de la próxima instancia.",
     habilidadesFaltantes: ["AWS avanzado"],
   },
   "Santander Tech": {
-    hitoStatus: "Entrevista Técnica",
-    fechaEntrevista: "2024-04-02",
-    tipoEntrevista: "tecnica",
-    scoreTecnico: 9,
-    scoreCultura: 9,
-    comentarios: "Entrevista técnica sólida; buen liderazgo demostrado en preguntas de arquitectura.",
+    scoreTecnico: 5,
+    scoreCultura: 5,
+    fortalezas: "Liderazgo demostrado en las preguntas de arquitectura.",
+    debilidades: "Respuestas largas cuando la pregunta pedía un ejemplo corto.",
+    veredicto: "Entrevista técnica sólida.",
     habilidadesFaltantes: [],
   },
   Ualá: {
-    hitoStatus: "Entrevista Técnica",
-    fechaEntrevista: "2024-05-08",
-    tipoEntrevista: "tecnica",
-    scoreTecnico: 7,
-    scoreCultura: 8,
-    comentarios: "Buen dominio de React; se sugiere reforzar microservicios y Kotlin en el backend.",
+    scoreTecnico: 3,
+    scoreCultura: 4,
+    fortalezas: "Buen dominio de React.",
+    debilidades: "Poca experiencia en el backend que usan.",
+    veredicto: "Reforzar microservicios y Kotlin.",
     habilidadesFaltantes: ["Kotlin", "Microservicios"],
   },
 };
 
-const CV_VERSIONS = [
-  { name: "v1.0 — Fullstack General", focus: "General", tags: ["fullstack", "general"], estado: "disponible", esPerfilSalida: false, tamanioBytes: 245_760 },
-  { name: "v2.0 — Frontend Focused", focus: "Frontend", tags: ["frontend"], estado: "disponible", esPerfilSalida: false, tamanioBytes: 268_120 },
-  { name: "v2.1 — React + TypeScript", focus: "Frontend", tags: ["frontend", "react", "typescript"], estado: "seleccionado_salida", esPerfilSalida: true, tamanioBytes: 271_360 },
-  { name: "v3.0 — Senior + Leadership", focus: "Senior", tags: ["senior", "leadership"], estado: "disponible", esPerfilSalida: false, tamanioBytes: 289_920 },
-] as const;
+/** What the demo Recruiter wrote about the demo Postulante's technical interview for one of their vacancies. */
+const FEEDBACK_DEL_RECRUITER: CreateFeedbackInput = {
+  scoreTecnico: 4,
+  scoreCultura: 5,
+  fortalezas: "Diseñó bien la API y explicó sus decisiones.",
+  debilidades: "Poca experiencia operando servicios en producción.",
+  veredicto: "Sigue en el proceso.",
+  habilidadesFaltantes: ["Kubernetes"],
+};
+
+/** Never a `borrador`: every seeded version has a file. */
+interface CvVersionDemo {
+  name: string;
+  focus: string;
+  tags: readonly string[];
+  estado: "disponible" | "seleccionado_salida";
+  esPerfilSalida: boolean;
+  cartaPresentacion?: string;
+}
+
+/** The second demo Postulante's only version: someone for the demo Recruiter to add to a vacancy. */
+const CV_CANDIDATA: CvVersionDemo = {
+  name: "v1.0 — Backend",
+  focus: "Backend",
+  tags: ["node", "postgresql"],
+  estado: "seleccionado_salida",
+  esPerfilSalida: true,
+};
+
+const CV_VERSIONS: readonly CvVersionDemo[] = [
+  { name: "v1.0 — Fullstack General", focus: "General", tags: ["fullstack", "general"], estado: "disponible", esPerfilSalida: false },
+  { name: "v2.0 — Frontend Focused", focus: "Frontend", tags: ["frontend"], estado: "disponible", esPerfilSalida: false },
+  {
+    name: "v2.1 — React + TypeScript",
+    focus: "Frontend",
+    tags: ["frontend", "react", "typescript"],
+    estado: "seleccionado_salida",
+    esPerfilSalida: true,
+    cartaPresentacion: "Hola: hace cinco años que construyo interfaces con React y TypeScript, y me gustaría sumarme a su equipo de producto.",
+  },
+  {
+    name: "v3.0 — Senior + Leadership",
+    focus: "Senior",
+    tags: ["senior", "leadership"],
+    estado: "disponible",
+    esPerfilSalida: false,
+    cartaPresentacion: "Hola: en mis últimos dos proyectos lideré equipos de frontend. Busco un rol donde seguir haciéndolo.",
+  },
+];
 
 const APPLICATIONS = [
   {
@@ -92,9 +133,9 @@ const APPLICATIONS = [
     location: "Buenos Aires (Híbrido)",
     source: "LinkedIn",
     timeline: [
-      { date: "2024-04-28", status: "Enviado", note: "Aplicación enviada vía LinkedIn" },
-      { date: "2024-05-02", status: "RRHH", note: "Llamada con Laura García - 30 min", daysInStage: 4 },
-      { date: "2024-05-04", status: "Entrevista Técnica", note: "Technical assessment enviado", daysInStage: 2 },
+      { date: "2024-04-28", tipo: "Postulación", status: "Enviado", observaciones: "Aplicación enviada vía LinkedIn" },
+      { date: "2024-05-02", tipo: "RRHH", status: "RRHH", observaciones: "Llamada con Laura García - 30 min", daysInStage: 4 },
+      { date: "2024-05-04", tipo: "Entrevista Técnica", status: "Entrevista Técnica", observaciones: "Technical assessment enviado", daysInStage: 2 },
     ],
   },
   {
@@ -110,8 +151,8 @@ const APPLICATIONS = [
     location: "Remoto",
     source: "Referido",
     timeline: [
-      { date: "2024-04-25", status: "Enviado", note: "Referido por ex-colega" },
-      { date: "2024-05-01", status: "RRHH", note: "Email de coordinación recibido", daysInStage: 6 },
+      { date: "2024-04-25", tipo: "Postulación", status: "Enviado", observaciones: "Referido por ex-colega" },
+      { date: "2024-05-01", tipo: "RRHH", status: "RRHH", observaciones: "Email de coordinación recibido", daysInStage: 6 },
     ],
   },
   {
@@ -127,10 +168,10 @@ const APPLICATIONS = [
     location: "Buenos Aires",
     source: "Portal Corporativo",
     timeline: [
-      { date: "2024-04-10", status: "Enviado" },
-      { date: "2024-04-14", status: "RRHH", daysInStage: 4 },
-      { date: "2024-04-18", status: "Entrevista Técnica", note: "Live coding en Java — dificultades", daysInStage: 4 },
-      { date: "2024-04-22", status: "Rechazado", note: "Feedback: experiencia Java insuficiente", daysInStage: 4 },
+      { date: "2024-04-10", tipo: "Postulación", status: "Enviado" },
+      { date: "2024-04-14", tipo: "RRHH", status: "RRHH", daysInStage: 4 },
+      { date: "2024-04-18", tipo: "Entrevista Técnica", status: "Entrevista Técnica", observaciones: "Live coding en Java — dificultades", daysInStage: 4 },
+      { date: "2024-04-22", tipo: "Candidato Rechazado", status: "Rechazado", observaciones: "Feedback: experiencia Java insuficiente", daysInStage: 4 },
     ],
   },
   {
@@ -147,11 +188,11 @@ const APPLICATIONS = [
     location: "Buenos Aires (On-site)",
     source: "LinkedIn",
     timeline: [
-      { date: "2024-03-20", status: "Enviado" },
-      { date: "2024-03-25", status: "RRHH", daysInStage: 5 },
-      { date: "2024-04-02", status: "Entrevista Técnica", daysInStage: 8 },
-      { date: "2024-04-10", status: "RRHH", note: "Segunda entrevista — cultura organizacional", daysInStage: 8 },
-      { date: "2024-05-05", status: "Oferta", note: "Oferta formal recibida por email", daysInStage: 25 },
+      { date: "2024-03-20", tipo: "Postulación", status: "Enviado" },
+      { date: "2024-03-25", tipo: "RRHH", status: "RRHH", daysInStage: 5 },
+      { date: "2024-04-02", tipo: "Entrevista Técnica", status: "Entrevista Técnica", daysInStage: 8 },
+      { date: "2024-04-10", tipo: "RRHH", status: "RRHH", observaciones: "Segunda entrevista — cultura organizacional", daysInStage: 8 },
+      { date: "2024-05-05", tipo: "Oferta", status: "Oferta", observaciones: "Oferta formal recibida por email", daysInStage: 25 },
     ],
   },
   {
@@ -165,12 +206,12 @@ const APPLICATIONS = [
     salary: "USD 5.500–7.000",
     location: "Remoto LATAM",
     source: "LinkedIn",
-    timeline: [{ date: "2024-05-06", status: "Enviado", note: "Aplicación enviada. Follow-up programado." }],
+    timeline: [{ date: "2024-05-06", tipo: "Postulación", status: "Enviado", observaciones: "Aplicación enviada. Follow-up programado." }],
   },
   {
     company: "Naranja X",
     role: "React Developer",
-    status: "Archivado",
+    status: "RRHH",
     cvVersion: "v1.0 — Fullstack General",
     appliedDate: "2024-02-15",
     lastUpdated: "2024-03-01",
@@ -180,9 +221,9 @@ const APPLICATIONS = [
     source: "Indeed",
     archived: true,
     timeline: [
-      { date: "2024-02-15", status: "Enviado" },
-      { date: "2024-02-20", status: "RRHH", daysInStage: 5 },
-      { date: "2024-03-01", status: "Archivado", note: "Proceso cancelado por freeze de hiring", daysInStage: 9 },
+      { date: "2024-02-15", tipo: "Postulación", status: "Enviado" },
+      { date: "2024-02-20", tipo: "RRHH", status: "RRHH", daysInStage: 5 },
+      { date: "2024-03-01", tipo: "Archivo", status: "RRHH", observaciones: "Proceso cancelado por freeze de hiring", daysInStage: 9 },
     ],
   },
   {
@@ -198,9 +239,9 @@ const APPLICATIONS = [
     location: "Buenos Aires (Híbrido)",
     source: "LinkedIn",
     timeline: [
-      { date: "2024-05-01", status: "Enviado" },
-      { date: "2024-05-05", status: "RRHH", daysInStage: 4 },
-      { date: "2024-05-08", status: "Entrevista Técnica", note: "System design interview - next week", daysInStage: 3 },
+      { date: "2024-05-01", tipo: "Postulación", status: "Enviado" },
+      { date: "2024-05-05", tipo: "RRHH", status: "RRHH", daysInStage: 4 },
+      { date: "2024-05-08", tipo: "Entrevista Técnica", status: "Entrevista Técnica", observaciones: "System design interview - next week", daysInStage: 3 },
     ],
   },
   {
@@ -215,9 +256,9 @@ const APPLICATIONS = [
     location: "Remoto",
     source: "AngelList",
     timeline: [
-      { date: "2024-04-01", status: "Enviado" },
-      { date: "2024-04-07", status: "Entrevista Técnica", daysInStage: 6 },
-      { date: "2024-04-15", status: "Rechazado", note: "Feedback: Web3 experience required", daysInStage: 8 },
+      { date: "2024-04-01", tipo: "Postulación", status: "Enviado" },
+      { date: "2024-04-07", tipo: "Entrevista Técnica", status: "Entrevista Técnica", daysInStage: 6 },
+      { date: "2024-04-15", tipo: "Candidato Rechazado", status: "Rechazado", observaciones: "Feedback: Web3 experience required", daysInStage: 8 },
     ],
   },
 ] as const;
@@ -245,7 +286,9 @@ async function seedDemoUser(db: Executor, email: string, nombreCompleto: string)
   return created;
 }
 
-async function seedDemoPersona(db: Executor, tipo: "postulante" | "recruiter", usuarioId: string, raices: readonly string[]) {
+type PersonaDemo = { tipo: "postulante" } | { tipo: "recruiter"; perApellido: string; linkedin: string | null };
+
+async function seedDemoPersona(db: Executor, demo: PersonaDemo, usuarioId: string, raices: readonly string[]) {
   const [existing] = await db.select().from(schema.personas).where(eq(schema.personas.usuarioId, usuarioId));
 
   if (existing) {
@@ -254,9 +297,9 @@ async function seedDemoPersona(db: Executor, tipo: "postulante" | "recruiter", u
 
   return insertarPersonaConRaices(
     db,
-    tipo === "postulante"
-      ? { tipo, usuarioId, puestoCorporativo: null, habilidadesMaster: [] }
-      : { tipo, usuarioId, puestoCorporativo: null, perNombre: "Demo", perApellido: "Recruiter", fechaContratacion: hoyArgentina() },
+    demo.tipo === "postulante"
+      ? { tipo: demo.tipo, usuarioId, puestoCorporativo: null, habilidadesMaster: [] }
+      : { ...demo, usuarioId, puestoCorporativo: null, perNombre: "Demo", fechaContratacion: hoyArgentina() },
     raices,
   );
 }
@@ -295,10 +338,40 @@ async function seedAdministrador(db: Executor, raices: readonly string[]): Promi
   console.log(`Seeded Administrador ${email}`);
 }
 
-async function seedCvVersions(db: Executor, usuarioId: string) {
+/** A one-page PDF that says which demo version it is, written by hand so that the seed needs no library. */
+function pdfDeDemo(texto: string): Buffer {
+  // WinAnsiEncoding is one byte per character, so below a string's length is its size in bytes. The em dash sits at 0x97.
+  const escapado = texto.replace(/[\\()]/g, "\\$&").replaceAll("—", "\x97");
+  const contenido = `BT /F1 18 Tf 72 720 Td (${escapado}) Tj ET`;
+  const objetos = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+
+  let pdf = "%PDF-1.4\n";
+  const offsets = objetos.map((objeto, indice) => {
+    const offset = pdf.length;
+    pdf += `${indice + 1} 0 obj\n${objeto}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  // Each entry of the table is exactly 20 bytes: a 10-digit offset, a generation and the in-use mark.
+  const entradas = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+
+  pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n${entradas}`;
+  pdf += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+  return Buffer.from(pdf, "latin1");
+}
+
+async function seedCvVersions(db: Executor, cipher: Cipher, usuarioId: string, versiones: readonly CvVersionDemo[]) {
   const cvVersionsByName = new Map<string, string>();
 
-  for (const cv of CV_VERSIONS) {
+  for (const cv of versiones) {
+    const archivo = pdfDeDemo(cv.name);
     const [row] = await db
       .insert(schema.cvVersions)
       .values({
@@ -308,7 +381,11 @@ async function seedCvVersions(db: Executor, usuarioId: string) {
         tags: [...cv.tags],
         esPerfilSalida: cv.esPerfilSalida,
         estado: cv.estado,
-        tamanioBytes: cv.tamanioBytes,
+        archivoCv: cipher.encrypt(archivo),
+        archivoNombre: `${cv.name}.pdf`,
+        archivoTipo: "application/pdf",
+        tamanioBytes: archivo.length,
+        cartaPresentacion: cv.cartaPresentacion && cipher.encryptText(cv.cartaPresentacion),
       })
       .returning();
 
@@ -322,8 +399,20 @@ async function seedCvVersions(db: Executor, usuarioId: string) {
   return cvVersionsByName;
 }
 
-async function seedApplications(db: Executor, usuarioId: string, cvVersionsByName: Map<string, string>) {
-  let recordatorioCount = 0;
+/** A seeded Feedback, stored as the repository stores one: the Hito's date and type, and the three texts encrypted. */
+async function seedFeedback(db: Executor, cipher: Cipher, hito: typeof schema.hitos.$inferSelect, feedback: CreateFeedbackInput) {
+  await db.insert(schema.feedback).values({
+    ...feedback,
+    hitoId: hito.id,
+    fechaEntrevista: hito.date,
+    tipoEntrevista: hito.tipo,
+    fortalezas: cipher.encryptText(feedback.fortalezas),
+    debilidades: cipher.encryptText(feedback.debilidades),
+    veredicto: cipher.encryptText(feedback.veredicto),
+  });
+}
+
+async function seedApplications(db: Executor, cipher: Cipher, usuarioId: string, cvVersionsByName: Map<string, string>) {
   let feedbackCount = 0;
 
   for (const application of APPLICATIONS) {
@@ -383,15 +472,19 @@ async function seedApplications(db: Executor, usuarioId: string, cvVersionsByNam
 
     const feedbackConfig = FEEDBACK_BY_COMPANY[application.company];
 
-    for (const hito of application.timeline) {
+    for (const [posicion, hito] of application.timeline.entries()) {
       const [createdHito] = await db
         .insert(schema.hitos)
         .values({
           ramaId: rama.id,
+          tipo: hito.tipo,
           date: hito.date,
           status: hito.status,
-          note: "note" in hito ? hito.note : undefined,
+          observaciones: "observaciones" in hito ? hito.observaciones : undefined,
           daysInStage: "daysInStage" in hito ? hito.daysInStage : undefined,
+          // The demo branches are all external, so their Postulante wrote every hito (invariant 26).
+          autorId: usuarioId,
+          registradoEn: registradoEl(hito.date, posicion),
         })
         .returning();
 
@@ -399,36 +492,101 @@ async function seedApplications(db: Executor, usuarioId: string, cvVersionsByNam
         throw new Error(`Failed to seed hito for ${application.company}`);
       }
 
-      if (feedbackConfig && hito.status === feedbackConfig.hitoStatus) {
-        await db.insert(schema.feedback).values({
-          hitoId: createdHito.id,
-          fechaEntrevista: feedbackConfig.fechaEntrevista,
-          tipoEntrevista: feedbackConfig.tipoEntrevista,
-          scoreTecnico: feedbackConfig.scoreTecnico,
-          scoreCultura: feedbackConfig.scoreCultura,
-          comentarios: feedbackConfig.comentarios,
-          habilidadesFaltantes: [...feedbackConfig.habilidadesFaltantes],
-        });
+      if (feedbackConfig && hito.tipo === "Entrevista Técnica") {
+        await seedFeedback(db, cipher, createdHito, feedbackConfig);
         feedbackCount += 1;
       }
     }
-
-    if (!TERMINAL_STATUSES.includes(rama.status as (typeof TERMINAL_STATUSES)[number])) {
-      await db.insert(schema.recordatorios).values({
-        ramaId: rama.id,
-        fechaVencimiento: addDays(application.lastUpdated, FOLLOWUP_DUE_DAYS),
-        diasInactividad: FOLLOWUP_DAYS_INACTIVE,
-        estado: "pendiente",
-      });
-      recordatorioCount += 1;
-    }
   }
 
-  return { recordatorioCount, feedbackCount };
+  return feedbackCount;
 }
 
-/** One vacancy per state, the demo Postulante's alert that matches them, and an Application between the two. */
-async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postulanteId: string, cvVersionId: string) {
+/** A pending reminder for each active branch past the warning period, as the daily job would have left it: one per branch. */
+async function seedRecordatorios(db: Executor): Promise<number> {
+  const ramas = await db.select().from(schema.applications);
+  const enEspera = ramas.filter(
+    (rama) => !rama.archived && !TERMINAL_STATUSES.includes(rama.status as ApplicationStatus) && calculateDaysSince(rama.lastUpdated) >= FOLLOWUP_DUE_DAYS,
+  );
+
+  await db.insert(schema.recordatorios).values(
+    enEspera.map((rama) => ({
+      ramaId: rama.id,
+      fechaVencimiento: addDays(rama.lastUpdated, FOLLOWUP_DUE_DAYS),
+      diasInactividad: FOLLOWUP_DUE_DAYS,
+      estado: "pendiente",
+    })),
+  );
+
+  return enEspera.length;
+}
+
+type PasoDelRecruiter = Pick<typeof schema.hitos.$inferInsert, "tipo" | "status" | "date" | "daysInStage" | "observaciones">;
+
+interface RamaPublicadaDemo {
+  vacante: typeof schema.vacantes.$inferSelect;
+  postulanteId: string;
+  recruiterUsuarioId: string;
+  cvVersionId: string;
+  aplicadaEl: string;
+  pasos?: readonly PasoDelRecruiter[];
+}
+
+/** An application to a published Vacante: the two hitos that applying records, then the Recruiter's. */
+async function seedRamaPublicada(db: Executor, { vacante, postulanteId, recruiterUsuarioId, cvVersionId, aplicadaEl, pasos = [] }: RamaPublicadaDemo) {
+  const hoy = hoyArgentina();
+  const ultimo = pasos.at(-1);
+  const [rama] = await db
+    .insert(schema.applications)
+    .values({
+      usuarioId: postulanteId,
+      recruiterUsuarioId,
+      vacanteId: vacante.id,
+      cvVersionId,
+      status: ultimo?.status ?? "Enviado",
+      appliedDate: aplicadaEl,
+      lastUpdated: ultimo?.date ?? aplicadaEl,
+      techStack: vacante.tecnologiasRequeridas,
+      location: "Remoto",
+      source: "JobBranch",
+    })
+    .returning();
+
+  if (!rama) {
+    throw new Error(`Failed to seed the application to ${vacante.titulo}`);
+  }
+
+  const hitos = [
+    { tipo: "Postulación", status: "Enviado", date: aplicadaEl, autorId: postulanteId },
+    // SYSTEM writes the assignment, so it has no author.
+    { tipo: "Asignación de responsable", status: "Enviado", date: aplicadaEl, autorId: null, observaciones: "Responsable: Demo Recruiter, quien publicó la vacante." },
+    ...pasos.map((paso) => ({ ...paso, autorId: recruiterUsuarioId })),
+  ];
+
+  const registrados: (typeof schema.hitos.$inferSelect)[] = [];
+
+  for (const [posicion, hito] of hitos.entries()) {
+    // Noon of today may still be ahead, so what happens today takes the database's clock.
+    const [registrado] = await db
+      .insert(schema.hitos)
+      .values({ ...hito, ramaId: rama.id, registradoEn: hito.date < hoy ? registradoEl(hito.date, posicion) : undefined })
+      .returning();
+
+    if (!registrado) {
+      throw new Error(`Failed to seed hito of the application to ${vacante.titulo}`);
+    }
+
+    registrados.push(registrado);
+  }
+
+  return registrados;
+}
+
+/**
+ * One vacancy per state, the demo Postulante's alert that matches them, and applications to the four that were published.
+ * Returns how many Feedback entries it wrote.
+ */
+async function seedPublicaciones(db: Executor, cipher: Cipher, recruiterUsuarioId: string, postulanteId: string, cvVersionId: string) {
   const hoy = hoyArgentina();
   const [empresa] = await db.insert(schema.empresas).values({ nombre: "JobBranch Demo", industria: "Tecnología" }).returning();
 
@@ -449,7 +607,7 @@ async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postu
     // Seeded as already announced: starting the API must not notify anyone about demo data.
     suscriptoresNotificadosEn: publicadaEn,
   } as const;
-  const [publicada] = await db
+  const [publicada, pausada, vencida, cerrada] = await db
     .insert(schema.vacantes)
     .values([
       { ...comunes, titulo: "Frontend Engineer", tecnologiasRequeridas: ["React", "TypeScript"], estado: "Publicada" },
@@ -468,37 +626,57 @@ async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postu
     ])
     .returning();
 
-  if (!publicada) {
+  if (!publicada || !pausada || !vencida || !cerrada) {
     throw new Error("Failed to seed the demo vacantes");
   }
 
   await db.insert(schema.suscripciones).values({ usuarioId: postulanteId, tecnologias: ["React", "TypeScript"], modalidad: "Remoto", estado: "Activa" });
 
-  const [rama] = await db
-    .insert(schema.applications)
-    .values({
-      usuarioId: postulanteId,
-      recruiterUsuarioId,
-      vacanteId: publicada.id,
-      cvVersionId,
-      status: "Enviado",
-      appliedDate: hoy,
-      lastUpdated: hoy,
-      recruiterName: "Demo Recruiter",
-      techStack: ["React", "TypeScript"],
-      location: "Remoto",
-      source: "JobBranch",
-    })
-    .returning();
+  const partes = { postulanteId, recruiterUsuarioId, cvVersionId };
+  await seedRamaPublicada(db, { ...partes, vacante: publicada, aplicadaEl: hoy });
+  // Three older processes, so that follow-up and analytics have something to show.
+  await seedRamaPublicada(db, {
+    ...partes,
+    vacante: vencida,
+    aplicadaEl: addDays(hoy, -20),
+    pasos: [{ tipo: "RRHH", status: "RRHH", date: addDays(hoy, -10), daysInStage: 10 }],
+  });
+  const conEntrevista = await seedRamaPublicada(db, {
+    ...partes,
+    vacante: pausada,
+    aplicadaEl: addDays(hoy, -30),
+    pasos: [
+      { tipo: "RRHH", status: "RRHH", date: addDays(hoy, -24), daysInStage: 6 },
+      { tipo: "Entrevista Técnica", status: "Entrevista Técnica", date: addDays(hoy, -16), daysInStage: 8 },
+    ],
+  });
+  await seedRamaPublicada(db, {
+    ...partes,
+    vacante: cerrada,
+    aplicadaEl: addDays(hoy, -35),
+    pasos: [{ tipo: "Candidato Rechazado", status: "Rechazado", date: addDays(hoy, -21), daysInStage: 14, observaciones: "Buscamos más experiencia en Java para este puesto." }],
+  });
 
-  if (!rama) {
-    throw new Error("Failed to seed the application to the demo vacante");
+  const entrevista = conEntrevista.find(({ tipo }) => tipo === "Entrevista Técnica");
+
+  if (!entrevista) {
+    throw new Error("The demo technical interview is missing");
   }
 
-  await db.insert(schema.hitos).values({ ramaId: rama.id, date: hoy, status: "Enviado", autorId: postulanteId });
+  await seedFeedback(db, cipher, entrevista, FEEDBACK_DEL_RECRUITER);
+
+  return 1;
 }
 
 async function main() {
+  // Before anything is written: without the key of the API, the demo CVs and Feedback could not be read (ADR-0102).
+  const clave = envSchema.shape.ENCRYPTION_KEY.safeParse(process.env.ENCRYPTION_KEY);
+
+  if (!clave.success) {
+    throw new Error("ENCRYPTION_KEY is missing or is not 32 bytes in base64: the seed needs it to encrypt the demo CVs and Feedback (apps/api/.env.example).");
+  }
+
+  const cipher = Cipher.fromBase64(clave.data);
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const db = drizzle(pool, { schema });
 
@@ -527,21 +705,29 @@ async function main() {
     await tx.delete(schema.empresas);
 
     const demoUser = await seedDemoUser(tx, DEMO_EMAIL, "Demo Postulante");
-    await seedDemoPersona(tx, "postulante", demoUser.id, factories.postulante.raicesPorDefecto());
+    await seedDemoPersona(tx, { tipo: "postulante" }, demoUser.id, factories.postulante.raicesPorDefecto());
     const demoRecruiter = await seedDemoUser(tx, DEMO_RECRUITER_EMAIL, "Demo Recruiter");
-    await seedDemoPersona(tx, "recruiter", demoRecruiter.id, factories.recruiter.raicesPorDefecto());
+    const perfilPublico = "https://www.linkedin.com/company/jobbranch-demo";
+    await seedDemoPersona(tx, { tipo: "recruiter", perApellido: "Recruiter", linkedin: perfilPublico }, demoRecruiter.id, factories.recruiter.raicesPorDefecto());
+    const segundoRecruiter = await seedDemoUser(tx, DEMO_SECOND_RECRUITER_EMAIL, "Demo Recruiter 2");
+    await seedDemoPersona(tx, { tipo: "recruiter", perApellido: "Recruiter 2", linkedin: null }, segundoRecruiter.id, factories.recruiter.raicesPorDefecto());
     await seedAdministrador(tx, factories.administrador.raicesPorDefecto());
-    const cvVersionsByName = await seedCvVersions(tx, demoUser.id);
+    const candidata = await seedDemoUser(tx, DEMO_CANDIDATE_EMAIL, "Demo Candidata");
+    await seedDemoPersona(tx, { tipo: "postulante" }, candidata.id, factories.postulante.raicesPorDefecto());
+    await seedCvVersions(tx, cipher, candidata.id, [CV_CANDIDATA]);
+    const cvVersionsByName = await seedCvVersions(tx, cipher, demoUser.id, CV_VERSIONS);
     const cvVersionId = cvVersionsByName.get("v2.1 — React + TypeScript");
 
     if (!cvVersionId) {
       throw new Error("The demo CV version is missing");
     }
 
-    const resumen = await seedApplications(tx, demoUser.id, cvVersionsByName);
-    await seedPublicaciones(tx, demoRecruiter.id, demoUser.id, cvVersionId);
+    const delPostulante = await seedApplications(tx, cipher, demoUser.id, cvVersionsByName);
+    const delRecruiter = await seedPublicaciones(tx, cipher, demoRecruiter.id, demoUser.id, cvVersionId);
+    // Last, once every demo branch of both kinds is in.
+    const recordatorios = await seedRecordatorios(tx);
 
-    return resumen;
+    return { recordatorioCount: recordatorios, feedbackCount: delPostulante + delRecruiter };
   });
 
   await pool.end();
@@ -549,7 +735,9 @@ async function main() {
   console.log(
     `Seeded demo user ${DEMO_EMAIL} with ${CV_VERSIONS.length} CV versions, ${APPLICATIONS.length} applications, ${recordatorioCount} recordatorios, and ${feedbackCount} feedback entries.`,
   );
-  console.log(`Seeded demo recruiter ${DEMO_RECRUITER_EMAIL} with one vacante per state and an application of the demo user.`);
+  console.log(`Seeded demo recruiter ${DEMO_RECRUITER_EMAIL} with one vacante per state and four applications of the demo user.`);
+  console.log(`Seeded demo recruiter ${DEMO_SECOND_RECRUITER_EMAIL} with no vacante, for the Administrador to reassign a branch to.`);
+  console.log(`Seeded ${DEMO_CANDIDATE_EMAIL} with an Output Profile and no application, for the recruiter to add.`);
 }
 
 main().catch((error) => {

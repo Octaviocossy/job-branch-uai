@@ -1,13 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { CriteriosBusqueda } from "@repo/models";
+import { type CriteriosBusqueda, TERMINAL_STATUSES } from "@repo/models";
 import { and, arrayOverlaps, count, desc, eq, gte, inArray, isNotNull, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { applications, empresas, usuarios, vacantes } from "../../../database/schema/index";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
-import { TERMINAL_STATUSES } from "../../branches/domain/terminal-statuses";
 import type { Vacante } from "../domain/vacante";
-import type { VacanteConRamas, VacanteConRecruiter, VacanteRepository } from "../domain/vacante.repository";
+import type { VacanteConRamas, VacanteConRecruiter, VacanteParaPostular, VacanteRepository } from "../domain/vacante.repository";
 import { vacanteDesdeFila } from "./vacante.mapper";
 
 type Cliente = Pick<Database, "select" | "insert">;
@@ -105,20 +104,27 @@ export class DrizzleVacanteRepository implements VacanteRepository {
       return 0;
     }
 
-    const [fila] = await this.db
-      .select({ total: count() })
-      .from(vacantes)
-      .where(
-        and(
-          eq(vacantes.estado, "Publicada"),
-          gte(vacantes.fechaVencimiento, hoy),
-          arrayOverlaps(vacantes.tecnologiasRequeridas, criterios.tecnologias),
-          criterios.modalidad && eq(vacantes.modalidad, criterios.modalidad),
-          criterios.seniority && eq(vacantes.seniority, criterios.seniority),
-        ),
-      );
+    const [fila] = await this.db.select({ total: count() }).from(vacantes).where(this.publicadas(criterios, hoy));
 
     return fila?.total ?? 0;
+  }
+
+  async listarPublicadas(criterios: CriteriosBusqueda, hoy: string, usuarioId: string): Promise<VacanteParaPostular[]> {
+    // A user holds at most one non-archived Application per vacancy (invariant 17), so the last join repeats no row.
+    const filas = await this.db
+      .select({ vacante: vacantes, empresa: empresas.nombre, recruiterNombre: usuarios.nombreCompleto, ramaPropiaId: applications.id })
+      .from(vacantes)
+      .leftJoin(empresas, eq(vacantes.empresaId, empresas.id))
+      .innerJoin(usuarios, eq(vacantes.recruiterUsuarioId, usuarios.id))
+      .leftJoin(applications, and(eq(applications.vacanteId, vacantes.id), eq(applications.usuarioId, usuarioId), eq(applications.archived, false)))
+      .where(this.publicadas(criterios, hoy))
+      .orderBy(desc(vacantes.fechaPublicacion), vacantes.titulo);
+
+    return filas.map((fila) => ({
+      vacante: vacanteDesdeFila(fila.vacante, fila.empresa, hoy),
+      recruiterNombre: fila.recruiterNombre,
+      ramaPropiaId: fila.ramaPropiaId,
+    }));
   }
 
   async expirar(hoy: string): Promise<number> {
@@ -142,6 +148,17 @@ export class DrizzleVacanteRepository implements VacanteRepository {
 
   async marcarNotificada(id: string): Promise<void> {
     await this.db.update(vacantes).set({ suscriptoresNotificadosEn: new Date() }).where(eq(vacantes.id, id));
+  }
+
+  /** Published, unexpired vacancies matching the criteria; no technology means any. */
+  private publicadas({ tecnologias, modalidad, seniority }: CriteriosBusqueda, hoy: string) {
+    return and(
+      eq(vacantes.estado, "Publicada"),
+      gte(vacantes.fechaVencimiento, hoy),
+      tecnologias.length > 0 ? arrayOverlaps(vacantes.tecnologiasRequeridas, tecnologias) : undefined,
+      modalidad && eq(vacantes.modalidad, modalidad),
+      seniority && eq(vacantes.seniority, seniority),
+    );
   }
 
   private sinCambios(vacante: Vacante) {

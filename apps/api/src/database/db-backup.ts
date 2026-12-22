@@ -1,11 +1,5 @@
 import { execSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import "dotenv/config";
 
@@ -29,13 +23,10 @@ export function runDatabaseBackup() {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const filePath = join(backupsDir, `backup-${timestamp}.sql`);
 
-  const dump = execSync(
-    `docker compose exec -T postgres pg_dump -U "${user}" -d "${dbName}" --clean --if-exists --no-owner`,
-    {
-      maxBuffer: 1024 * 1024 * 50,
-      cwd: join(process.cwd(), "../.."),
-    },
-  );
+  const dump = execSync(`docker compose exec -T postgres pg_dump -U "${user}" -d "${dbName}" --clean --if-exists --no-owner`, {
+    maxBuffer: 1024 * 1024 * 50,
+    cwd: join(process.cwd(), "../.."),
+  });
   writeFileSync(filePath, dump);
 
   // Rotación: borra los más viejos si superan MAX_BACKUPS

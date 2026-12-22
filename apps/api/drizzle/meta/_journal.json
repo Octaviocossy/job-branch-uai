@@ -71,6 +71,55 @@
       "when": 1797905906037,
       "tag": "0009_otorgar_publicaciones_y_notificaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797918512628,
+      "tag": "0010_hito_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797918517090,
+      "tag": "0011_hito_drop_note",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797920200933,
+      "tag": "0012_recruiter_linkedin",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797920201799,
+      "tag": "0013_otorgar_contacto_y_ramas",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797921412454,
+      "tag": "0014_cv_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797922528634,
+      "tag": "0015_feedback_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797922533920,
+      "tag": "0016_feedback_drop_comentarios",
+      "breakpoints": true
     }
   ]
 }

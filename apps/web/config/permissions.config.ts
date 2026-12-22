@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Bell, Briefcase, Clock, FileText, GitBranch, LayoutDashboard, ShieldCheck, SlidersHorizontal, Target } from "lucide-react";
+import { BarChart3, Bell, Briefcase, Clock, FileText, FolderKanban, GitBranch, LayoutDashboard, Search, ShieldCheck, SlidersHorizontal, Target, UserRound } from "lucide-react";
 
 /** Every screen and the codigoAccion its data needs (decision 14). Dynamic segments use `[param]`. */
 export const ROUTE_PERMISSIONS = [
@@ -12,11 +12,14 @@ export const ROUTE_PERMISSIONS = [
   { route: "/publicaciones", codigoAccion: "vacante.listOwn" },
   { route: "/publicaciones/nueva", codigoAccion: "vacante.create" },
   { route: "/publicaciones/[id]/editar", codigoAccion: "vacante.update" },
+  { route: "/vacantes", codigoAccion: "vacante.list" },
   { route: "/vacantes/[id]", codigoAccion: "vacante.view" },
   { route: "/alertas", codigoAccion: "suscripcion.list" },
   { route: "/notificaciones", codigoAccion: "notificacion.list" },
   { route: "/configuracion/notificaciones", codigoAccion: "preferencia.view" },
+  { route: "/configuracion/datos", codigoAccion: "persona.viewOwn" },
   { route: "/admin/permisos", codigoAccion: "security.listGroups" },
+  { route: "/admin/ramas", codigoAccion: "branch.listAll" },
 ] as const;
 
 /** Buttons and the codigoAccion each one needs. */
@@ -25,12 +28,19 @@ export const ACTION_PERMISSIONS = {
   cloneBranch: ["branch.clone"],
   archiveBranch: ["branch.archive"],
   addHito: ["branch.addHito"],
+  addFeedback: ["branch.addFeedback"],
+  viewFeedback: ["branch.viewFeedback"],
   viewChat: ["chat.list"],
   sendMessage: ["chat.send"],
   viewChatAttachment: ["chat.viewAttachment"],
   createCvVersion: ["cv.create"],
   uploadCv: ["cv.upload"],
   setOutputProfile: ["cv.setOutput"],
+  updateCvVersion: ["cv.update"],
+  archiveCvVersion: ["cv.archive"],
+  unarchiveCvVersion: ["cv.unarchive"],
+  viewCvFile: ["cv.viewFile"],
+  viewBranchCv: ["branch.viewCv"],
   resolveFollowup: ["followup.resolve"],
   createVacante: ["vacante.create"],
   updateVacante: ["vacante.update"],
@@ -40,6 +50,7 @@ export const ACTION_PERMISSIONS = {
   closeVacante: ["vacante.close"],
   discardVacante: ["vacante.discard"],
   applyToVacante: ["vacante.apply", "cv.list"], // the dialog loads the CV versions it applies with
+  addCandidate: ["vacante.addCandidate", "postulante.list"], // the dialog lists the candidates it adds
   createSuscripcion: ["suscripcion.create"],
   updateSuscripcion: ["suscripcion.update"],
   pauseSuscripcion: ["suscripcion.pause"],
@@ -51,6 +62,9 @@ export const ACTION_PERMISSIONS = {
   archiveNotificacion: ["notificacion.archive"],
   updatePreferencias: ["preferencia.update"],
   resetPreferencias: ["preferencia.reset"],
+  reassignBranch: ["branch.reassign", "recruiter.list"], // the dialog lists who it can be assigned to
+  reactivateBranch: ["branch.reactivate"],
+  editMisDatos: ["persona.updateOwn"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ActionKey = keyof typeof ACTION_PERMISSIONS;
@@ -66,6 +80,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/branches", icon: GitBranch, label: "Ramas" },
+  { href: "/vacantes", icon: Search, label: "Vacantes" },
   { href: "/publicaciones", icon: Briefcase, label: "Publicaciones" },
   { href: "/analytics", icon: BarChart3, label: "Analítica" },
   { href: "/followup", icon: Clock, label: "Follow-up" },
@@ -73,7 +88,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/alertas", icon: Target, label: "Alertas" },
   { href: "/notificaciones", icon: Bell, label: "Notificaciones" },
   { href: "/admin/permisos", icon: ShieldCheck, label: "Administración" },
+  // After "Administración", which is where an Administrador lands.
+  { href: "/admin/ramas", icon: FolderKanban, label: "Ramas (admin)" },
   { href: "/configuracion/notificaciones", icon: SlidersHorizontal, label: "Configuración", footer: true },
+  { href: "/configuracion/datos", icon: UserRound, label: "Mis datos", footer: true },
 ];
 
 const DYNAMIC_SEGMENT = /^\[.+\]$/;

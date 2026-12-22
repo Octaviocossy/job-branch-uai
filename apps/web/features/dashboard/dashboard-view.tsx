@@ -6,12 +6,17 @@ import { useMemo, useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { STATUS_CONFIG } from "@/config/status.config";
 import { useApplications } from "@/hooks/use-applications";
-import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
+import { useInactiveBranches } from "@/hooks/use-inactive-branches";
+import { usePermissions } from "@/hooks/use-permissions";
+import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES, TERMINAL_STATUSES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 
-function isGhosting(app: Application): boolean {
-  const days = differenceInDays(new Date(), new Date(app.lastUpdated));
-  return days >= 7 && app.status !== "Oferta" && app.status !== "Rechazado";
+/** When the branch last moved: the server's time of its last Hito. */
+const lastMovement = (app: Application): string => app.timeline.at(-1)?.registradoEn ?? app.lastUpdated;
+
+/** The longest wait first (CU-06). A process that is over waits for nothing, so it goes after the rest. */
+function byLongestWait(a: Application, b: Application): number {
+  return Number(TERMINAL_STATUSES.includes(a.status)) - Number(TERMINAL_STATUSES.includes(b.status)) || lastMovement(a).localeCompare(lastMovement(b));
 }
 
 export function DashboardView() {
@@ -32,23 +37,25 @@ export function DashboardView() {
 
 function Dashboard({ applications }: { applications: Application[] }) {
   const [activeStage, setActiveStage] = useState<ApplicationStatus | null>(null);
+  const inactive = useInactiveBranches();
+  const { canDo, isLoaded } = usePermissions();
 
-  const activeApps = useMemo(() => applications.filter((a) => !a.archived && a.status !== "Archivado"), [applications]);
+  const activeApps = useMemo(() => applications.filter((a) => !a.archived).sort(byLongestWait), [applications]);
 
   const kpis = useMemo(() => {
     const totalActive = activeApps.length;
     const offers = activeApps.filter((a) => a.status === "Oferta").length;
     const interviews = activeApps.filter((a) => a.status === "Entrevista Técnica" || a.status === "RRHH").length;
-    const ghostingApps = activeApps.filter(isGhosting);
+    const ghostingApps = activeApps.filter((a) => inactive.has(a.id));
     const conversionRate = totalActive > 0 ? Math.round((offers / totalActive) * 100) : 0;
 
     return { totalActive, offers, interviews, ghostingRisk: ghostingApps.length, ghostingApps, conversionRate };
-  }, [activeApps]);
+  }, [activeApps, inactive]);
 
   const filteredApps = activeStage ? activeApps.filter((a) => a.status === activeStage) : activeApps;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="font-semibold text-foreground text-xl">Dashboard</h1>
         <p className="mt-0.5 text-muted-foreground text-sm">Pipeline activo — {new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })}</p>
@@ -57,12 +64,12 @@ function Dashboard({ applications }: { applications: Application[] }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Procesos Activos" value={kpis.totalActive} icon={<GitBranch className="h-4 w-4" />} sub="aplicaciones en curso" color="text-blue-400" />
         <StatCard label="En Entrevistas" value={kpis.interviews} icon={<Clock className="h-4 w-4" />} sub="técnica + RRHH" color="text-amber-400" />
-        <StatCard label="Ofertas Recibidas" value={kpis.offers} icon={<TrendingUp className="h-4 w-4" />} sub={`${kpis.conversionRate}% conversión`} color="text-emerald-400" />
+        <StatCard label="Ofertas" value={kpis.offers} icon={<TrendingUp className="h-4 w-4" />} sub={`${kpis.conversionRate}% conversión`} color="text-emerald-400" />
         <StatCard
           label="Riesgo Ghosting"
           value={kpis.ghostingRisk}
           icon={<AlertTriangle className="h-4 w-4" />}
-          sub="sin actividad +7 días"
+          sub="requieren seguimiento"
           color="text-red-400"
           alert={kpis.ghostingRisk > 0}
         />
@@ -75,7 +82,7 @@ function Dashboard({ applications }: { applications: Application[] }) {
             {activeStage ? "Limpiar filtro" : `${kpis.totalActive} procesos activos`}
           </button>
         </div>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {PIPELINE_STAGES.map((stage) => {
             const stageApps = activeApps.filter((a) => a.status === stage);
             const config = STATUS_CONFIG[stage];
@@ -118,20 +125,35 @@ function Dashboard({ applications }: { applications: Application[] }) {
           </Link>
         </div>
         <div className="space-y-2">
+          {/* Not before the session says which of the two is reading. */}
+          {isLoaded && activeApps.length === 0 && (
+            <p className="rounded-lg border border-border bg-card p-3.5 text-muted-foreground text-sm">
+              {canDo("createVacante") ? (
+                "No tenés procesos activos a tu cargo."
+              ) : (
+                <>
+                  Todavía no tenés procesos activos.{" "}
+                  <Link href="/vacantes" className="text-primary hover:text-primary/80">
+                    Buscá una vacante y postulate.
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
           {filteredApps.slice(0, 6).map((app) => {
             const daysSince = differenceInDays(new Date(), new Date(app.lastUpdated));
-            const ghosting = isGhosting(app);
+            const ghosting = inactive.has(app.id);
             return (
               <Link
                 key={app.id}
                 href={`/branches/${app.id}`}
-                className="group flex items-center gap-4 rounded-lg border border-border bg-card p-3.5 transition-all hover:border-primary/30 hover:bg-card/80"
+                className="group flex items-center gap-3 rounded-lg border border-border bg-card p-3.5 transition-all hover:border-primary/30 hover:bg-card/80 sm:gap-4"
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-secondary">
                   <Building2 className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <p className="truncate font-medium text-foreground text-sm">{app.company}</p>
                     {ghosting && <span className="rounded bg-red-400/10 px-1.5 py-0.5 font-medium text-[10px] text-red-400">ghosting</span>}
                   </div>
@@ -144,7 +166,7 @@ function Dashboard({ applications }: { applications: Application[] }) {
                 <div className="hidden shrink-0 text-right text-[11px] text-muted-foreground md:block">
                   <p>{daysSince === 0 ? "hoy" : `hace ${daysSince}d`}</p>
                 </div>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100" />
               </Link>
             );
           })}
@@ -161,10 +183,10 @@ function Dashboard({ applications }: { applications: Application[] }) {
             {kpis.ghostingApps.map((app) => {
               const days = differenceInDays(new Date(), new Date(app.lastUpdated));
               return (
-                <div key={app.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-foreground text-sm">{app.company}</span>
-                    <span className="text-muted-foreground text-xs">— {app.role}</span>
+                <div key={app.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium text-foreground text-sm">{app.company}</span>
+                    <span className="truncate text-muted-foreground text-xs">— {app.role}</span>
                   </div>
                   <span className="font-mono text-red-400 text-xs">{days} días sin respuesta</span>
                 </div>

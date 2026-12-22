@@ -9,6 +9,12 @@ const CODIGOS = ACCIONES.map((accion) => accion.codigoAccion);
 
 const conPrefijo = (...prefijos: string[]) => CODIGOS.filter((codigo) => prefijos.some((prefijo) => codigo.startsWith(prefijo)));
 
+/** The `branch.*` codes of the Administrador, who is party to no branch: neither party of one holds them. */
+const RAMAS_DEL_ADMINISTRADOR = ["branch.listAll", "branch.reassign", "branch.reactivate"];
+
+/** The `branch.*` codes only a Recruiter holds: a Postulante opens their CV from their own versions. */
+const RAMAS_DEL_RECRUITER = ["branch.viewCv"];
+
 /** The ContextoSeguridad of a Persona holding the factory's default roots, wrapped like `ResolverPermisosUseCase` does. */
 function contextoDe(factory: MatrizPermisosFactory): ContextoSeguridad {
   const raices = new GrupoPermisos("persona:test", "Raíces de la Persona");
@@ -48,23 +54,26 @@ describe("PostulanteMatrizFactory", () => {
     }
   });
 
-  it("holds every branch.*, chat.*, cv.*, followup.*, suscripcion.*, notificacion.* and preferencia.* code, plus analytics, the account, and viewing and applying to a vacancy", () => {
-    expect(accionesDe(factory)).toEqual(
-      conPrefijo(
-        "auth.",
-        "security.viewMatrix",
-        "branch.",
-        "chat.",
-        "cv.",
-        "followup.",
-        "analytics.",
-        "vacante.view",
-        "vacante.apply",
-        "suscripcion.",
-        "notificacion.",
-        "preferencia.",
-      ).sort(),
+  it("holds every branch.* code but the Administrador's and the Recruiter's, every chat.*, cv.*, followup.*, suscripcion.*, notificacion.* and preferencia.* one, plus analytics, the account, and listing, viewing and applying to a vacancy", () => {
+    const esperadas = conPrefijo(
+      "auth.",
+      "security.viewMatrix",
+      "branch.",
+      "chat.",
+      "cv.",
+      "followup.",
+      "analytics.",
+      "vacante.view",
+      "vacante.apply",
+      "suscripcion.",
+      "notificacion.",
+      "preferencia.",
     );
+
+    // The exact code: as a prefix it would also take the Recruiter's `vacante.listOwn`.
+    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RAMAS_DEL_RECRUITER];
+
+    expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !ajenas.includes(codigo)), "vacante.list"].sort());
   });
 
   it("holds no matrix-administration or usuario.* code", () => {
@@ -101,10 +110,23 @@ describe("PostulanteMatrizFactory", () => {
 describe("RecruiterMatrizFactory", () => {
   const factory = new RecruiterMatrizFactory(makeComponenteRepository());
 
-  it("holds every branch.*, chat.*, followup.*, notificacion.*, preferencia.* and vacante.* code but applying, plus analytics and the account", () => {
-    const esperadas = conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "followup.", "analytics.", "vacante.", "notificacion.", "preferencia.");
+  it("holds every branch.* code but the Administrador's, every chat.*, followup.*, notificacion.*, preferencia.*, persona.*, postulante.* and vacante.* one but listing and applying, plus analytics and the account", () => {
+    const esperadas = conPrefijo(
+      "auth.",
+      "security.viewMatrix",
+      "branch.",
+      "chat.",
+      "followup.",
+      "analytics.",
+      "vacante.",
+      "persona.",
+      "postulante.",
+      "notificacion.",
+      "preferencia.",
+    );
+    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, "vacante.list", "vacante.apply"];
 
-    expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => codigo !== "vacante.apply").sort());
+    expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => !ajenas.includes(codigo)).sort());
   });
 
   it("holds no suscripcion.* code: alerts belong to the Postulante", () => {
@@ -126,12 +148,16 @@ describe("RecruiterMatrizFactory", () => {
 describe("AdministradorMatrizFactory", () => {
   const factory = new AdministradorMatrizFactory(makeComponenteRepository());
 
-  it("holds auth.*, security.*, usuario.* and backup.* only", () => {
-    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.", "usuario.", "backup.").sort());
+  it("holds auth.*, security.*, usuario.* and backup.*, plus listing, reassigning and reactivating branches and listing Recruiters", () => {
+    const esperadas = [...conPrefijo("auth.", "security.", "usuario.", "backup."), ...RAMAS_DEL_ADMINISTRADOR, "recruiter.list"];
+
+    expect(accionesDe(factory)).toEqual(esperadas.sort());
   });
 
-  it("holds no branch.*, chat.*, cv.*, followup.* or analytics.* code", () => {
-    expect(accionesDe(factory).filter((codigo) => /^(branch|chat|cv|followup|analytics)\./.test(codigo))).toEqual([]);
+  it("holds no other branch.* code, and no chat.*, cv.*, followup.* or analytics.* one", () => {
+    const ajenas = accionesDe(factory).filter((codigo) => /^(branch|chat|cv|followup|analytics)\./.test(codigo) && !RAMAS_DEL_ADMINISTRADOR.includes(codigo));
+
+    expect(ajenas).toEqual([]);
   });
 });
 

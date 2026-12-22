@@ -30,30 +30,27 @@ export function foldConversion(rows: AnalyticsApplicationRow[]): Conversion[] {
   });
 }
 
-export function foldProfileRoi(rows: AnalyticsApplicationRow[], cvVersionIds: string[]): ProfileRoi[] {
-  const byCvVersion = new Map<string, AnalyticsApplicationRow[]>();
-
-  for (const cvVersionId of cvVersionIds) {
-    byCvVersion.set(cvVersionId, []);
-  }
+/** Only the versions that were sent somewhere: an unused one has no success rate to speak of (RF_Core_11 rule 1). */
+export function foldProfileRoi(rows: AnalyticsApplicationRow[]): ProfileRoi[] {
+  const byCvVersion = new Map<string, [AnalyticsApplicationRow, ...AnalyticsApplicationRow[]]>();
 
   for (const row of rows) {
-    const group = byCvVersion.get(row.cvVersionId) ?? [];
-    group.push(row);
-    byCvVersion.set(row.cvVersionId, group);
+    const group = byCvVersion.get(row.cvVersionId);
+
+    if (group) {
+      group.push(row);
+    } else {
+      byCvVersion.set(row.cvVersionId, [row]);
+    }
   }
 
-  return Array.from(byCvVersion.entries())
-    .map(([cvVersionId, group]) => {
+  return Array.from(byCvVersion.values())
+    .map((group) => {
+      const [{ cvVersionId, cvVersion, postulante }] = group;
       const applications = group.length;
       const interviews = group.filter((row) => reachedStages(row).has("Entrevista Técnica")).length;
 
-      return {
-        cvVersionId,
-        applications,
-        interviews,
-        roi: applications === 0 ? 0 : interviews / applications,
-      };
+      return { cvVersionId, cvVersion, postulante, applications, interviews, roi: interviews / applications };
     })
     .sort((a, b) => b.roi - a.roi);
 }
@@ -85,16 +82,52 @@ export function heatmapScore(entry: TechCounts): number {
 }
 
 export function foldTechHeatmap(rows: AnalyticsApplicationRow[], topN = TOP_N_TECHNOLOGIES): TechHeatmap[] {
-  return computeTechCounts(rows)
-    .sort((a, b) => b.rejections - a.rejections)
-    .slice(0, topN)
-    .map(({ technology, applications, rejections, advances }) => ({ technology, applications, rejections, advances }));
+  return (
+    computeTechCounts(rows)
+      // A technology that nothing has happened to yet says nothing either way.
+      .filter((entry) => entry.advances > 0 || entry.rejections > 0)
+      .sort((a, b) => b.rejections - a.rejections)
+      .slice(0, topN)
+      .map(({ technology, applications, rejections, advances }) => ({ technology, applications, rejections, advances }))
+  );
 }
 
+/** Case and outer spaces do not make two skills different. */
+function claveDe(skill: string): string {
+  return skill.trim().toLowerCase();
+}
+
+/**
+ * A branch lacks a skill when its Feedback names it, or when it was rejected while asking for a technology that is
+ * rejected more often than it advances. It counts once per skill, however many ways it got there; the first spelling
+ * met is the one shown.
+ */
 export function foldSkillGaps(rows: AnalyticsApplicationRow[]): SkillGap[] {
-  return computeTechCounts(rows)
-    .filter((entry) => entry.rejections > entry.advances)
-    .map((entry) => ({ skill: entry.technology, missingCount: entry.rejections }));
+  const porClave = rows.map((row) => ({ ...row, techStack: [...new Set(row.techStack.map(claveDe))] }));
+  const rechazadas = new Set(
+    computeTechCounts(porClave)
+      .filter((entry) => entry.rejections > entry.advances)
+      .map((entry) => entry.technology),
+  );
+  const gaps = new Map<string, { skill: string; ramas: Set<string> }>();
+
+  for (const row of rows) {
+    const inferidas = row.status === "Rechazado" ? row.techStack.filter((technology) => rechazadas.has(claveDe(technology))) : [];
+
+    for (const skill of [...row.habilidadesFaltantes, ...inferidas]) {
+      const clave = claveDe(skill);
+
+      if (clave) {
+        const gap = gaps.get(clave) ?? { skill: skill.trim(), ramas: new Set<string>() };
+        gap.ramas.add(row.id);
+        gaps.set(clave, gap);
+      }
+    }
+  }
+
+  return Array.from(gaps.values())
+    .map(({ skill, ramas }) => ({ skill, missingCount: ramas.size }))
+    .sort((a, b) => b.missingCount - a.missingCount || a.skill.localeCompare(b.skill));
 }
 
 export function foldSourceDistribution(rows: AnalyticsApplicationRow[]): SourceDistribution[] {

@@ -1,16 +1,19 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCreateApplication } from "@/hooks/use-create-application";
 import { useCvVersions } from "@/hooks/use-cv-versions";
-import { applicationStatusSchema, type CreateApplicationInput, createApplicationSchema, EResult } from "@/models";
+import { type CreateApplicationInput, createApplicationSchema, EResult, estadoInicialSchema } from "@/models";
+import { esUtilizable, perfilInicial } from "@/utilities/cv-version.utility";
 
 interface CreateBranchDialogProps {
   open: boolean;
@@ -19,18 +22,24 @@ interface CreateBranchDialogProps {
 
 export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogProps) {
   const createApplication = useCreateApplication();
-  const cvVersionsQuery = useCvVersions();
+  const { data: cvVersions } = useCvVersions();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
     reset,
     control,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<CreateApplicationInput>({
     resolver: zodResolver(createApplicationSchema),
-    defaultValues: { status: "Enviado", cvVersion: "", archived: false },
+    defaultValues: { status: "Enviado", cvVersionId: "" },
   });
+
+  const versiones = cvVersions?.type === EResult.SUCCESS ? cvVersions.value.filter(esUtilizable) : [];
+  const sinVersiones = cvVersions?.type === EResult.SUCCESS && versiones.length === 0;
+  const inicialId = perfilInicial(versiones)?.id;
 
   useEffect(() => {
     if (!open) {
@@ -38,6 +47,13 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
       setFormError(null);
     }
   }, [open, reset]);
+
+  // The versions may arrive after the dialog opens; a choice already made is left alone.
+  useEffect(() => {
+    if (open && inicialId && !getValues("cvVersionId")) {
+      setValue("cvVersionId", inicialId);
+    }
+  }, [open, inicialId, getValues, setValue]);
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
@@ -50,8 +66,6 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
 
     setFormError(result.value.getUserMessage());
   });
-
-  const cvVersions = cvVersionsQuery.data?.type === EResult.SUCCESS ? cvVersionsQuery.data.value : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -71,7 +85,7 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
             <Input id="branch-role" type="text" placeholder="Frontend Engineer" {...register("role")} />
             {errors.role && <p className="text-destructive text-xs">{errors.role.message}</p>}
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="branch-status">Estado</Label>
               <Controller
@@ -83,7 +97,7 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {applicationStatusSchema.options.map((status) => (
+                      {estadoInicialSchema.options.map((status) => (
                         <SelectItem key={status} value={status}>
                           {status}
                         </SelectItem>
@@ -102,25 +116,33 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
           </div>
           <div className="space-y-2">
             <Label htmlFor="branch-cv-version">Versión de CV</Label>
-            <Controller
-              control={control}
-              name="cvVersion"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="branch-cv-version">
-                    <SelectValue placeholder="Selecciona una versión" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {cvVersions.map((version) => (
-                      <SelectItem key={version.id} value={version.name}>
-                        {version.name}
-                      </SelectItem>
+            {!cvVersions && <p className="text-muted-foreground text-sm">Cargando versiones de CV…</p>}
+            {cvVersions?.type === EResult.ERROR && <p className="text-destructive text-sm">{cvVersions.value.getUserMessage()}</p>}
+            {sinVersiones && (
+              <p className="text-muted-foreground text-sm">
+                Subí un CV en{" "}
+                <Link href="/profiles" className="text-primary hover:underline">
+                  Perfiles CV
+                </Link>{" "}
+                para poder postularte
+              </p>
+            )}
+            {versiones.length > 0 && (
+              <Controller
+                control={control}
+                name="cvVersionId"
+                render={({ field }) => (
+                  <NativeSelect id="branch-cv-version" {...field}>
+                    {versiones.map(({ id, name, focus }) => (
+                      <option key={id} value={id}>
+                        {name} — {focus}
+                      </option>
                     ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {errors.cvVersion && <p className="text-destructive text-xs">{errors.cvVersion.message}</p>}
+                  </NativeSelect>
+                )}
+              />
+            )}
+            {errors.cvVersionId && <p className="text-destructive text-xs">{errors.cvVersionId.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="branch-tech-stack">Stack (separado por coma)</Label>
@@ -149,7 +171,7 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={createApplication.isPending}>
+            <Button type="submit" disabled={versiones.length === 0 || createApplication.isPending}>
               {createApplication.isPending ? "Creando…" : "Crear rama"}
             </Button>
           </DialogFooter>

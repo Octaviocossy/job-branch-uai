@@ -40,7 +40,8 @@ the main checkout and every worktree share. Capturing uses that database as it f
 
   (cd apps/api && exec env PORT="$API_PORT" CORS_ORIGIN="http://localhost:$WEB_PORT" \
     DATABASE_URL="postgresql://postgres:postgres@localhost:5432/api" \
-    JWT_SECRET="evidence-only-local-secret" node dist/main.js) & API_PID=$!
+    JWT_SECRET="change-me-to-a-long-random-secret" \
+    ENCRYPTION_KEY="Y2hhbmdlLW1lLTMyLWJ5dGUta2V5LWZvci1kZXYtMDE=" node dist/main.js) & API_PID=$!
   (cd apps/web && exec node_modules/.bin/next start --port "$WEB_PORT") & WEB_PID=$!
 
   for url in "http://localhost:$API_PORT/health" "http://localhost:$WEB_PORT/signin"; do
@@ -52,8 +53,10 @@ the main checkout and every worktree share. Capturing uses that database as it f
   does not work with `output: standalone`; it serves every page all the same. When the capture is
   done, sign out (below) and run `kill "$API_PID" "$WEB_PID"`.
 - **Base URL:** `http://localhost:$WEB_PORT`. Screens: `/`, `/branches`, `/branches/<id>`,
-  `/analytics`, `/followup`, `/profiles`, `/admin/permisos`, and the public `/signin` and
-  `/signup`. The UI is in Spanish.
+  `/vacantes`, `/vacantes/<id>`, `/publicaciones`, `/publicaciones/nueva`,
+  `/publicaciones/<id>/editar`, `/analytics`, `/followup`, `/profiles`, `/alertas`,
+  `/notificaciones`, `/configuracion/notificaciones`, `/configuracion/datos`, `/admin/permisos`,
+  `/admin/ramas`, and the public `/signin` and `/signup`. The UI is in Spanish.
 - **Sign in:** as the seeded demo Postulante. The web app keeps the token in `localStorage`, so
   sign in through the API and hand the token to the capture script.
 
@@ -66,8 +69,10 @@ the main checkout and every worktree share. Capturing uses that database as it f
   ```
 
   An empty `TOKEN` means the database was never seeded: record
-  `Not captured — demo user not seeded`. The demo user cannot open `/admin/permisos`, which
-  needs the Administrador. Its credentials are `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the
+  `Not captured — demo user not seeded`. The demo user is a Postulante. For the Recruiter's
+  screens (`/publicaciones`, `/configuracion/datos`) sign in with `$(seed DEMO_RECRUITER_EMAIL)`
+  instead, with the same password. Neither can open `/admin/permisos` or `/admin/ramas`, which
+  need the Administrador. Its credentials are `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the
   developer's own `apps/api/.env`, absent from a worktree; without them, record
   `Not captured — needs the Administrador account`. Sign out at the end:
   `curl -sS -X POST -H "Authorization: Bearer $TOKEN" "http://localhost:$API_PORT/auth/logout"`.

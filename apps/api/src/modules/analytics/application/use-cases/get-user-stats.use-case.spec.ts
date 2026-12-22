@@ -10,13 +10,22 @@ function makeLogger(): AppLogger {
 describe("GetUserStatsUseCase", () => {
   it("aggregates the global ROI and skill gaps for the user", async () => {
     const rows: AnalyticsApplicationRow[] = [
-      { id: "a", cvVersionId: "cv-1", status: "Entrevista Técnica", techStack: [], source: null, hitoStatuses: ["Entrevista Técnica"] },
-      { id: "b", cvVersionId: "cv-1", status: "Rechazado", techStack: ["Java"], source: null, hitoStatuses: [] },
-      { id: "c", cvVersionId: "cv-1", status: "Rechazado", techStack: ["Java"], source: null, hitoStatuses: [] },
+      {
+        id: "a",
+        cvVersionId: "cv-1",
+        cvVersion: "v1",
+        postulante: "Ana",
+        status: "Entrevista Técnica",
+        techStack: [],
+        source: null,
+        hitoStatuses: ["Entrevista Técnica"],
+        habilidadesFaltantes: [],
+      },
+      { id: "b", cvVersionId: "cv-1", cvVersion: "v1", postulante: "Ana", status: "Rechazado", techStack: ["Java"], source: null, hitoStatuses: [], habilidadesFaltantes: [] },
+      { id: "c", cvVersionId: "cv-1", cvVersion: "v1", postulante: "Ana", status: "Rechazado", techStack: ["Java"], source: null, hitoStatuses: [], habilidadesFaltantes: [] },
     ];
     const repo = {
       findApplicationsByUser: vi.fn().mockResolvedValue(rows),
-      findCvVersionIdsByUser: vi.fn(),
     } as unknown as AnalyticsReadRepository;
     const useCase = new GetUserStatsUseCase(repo, makeLogger());
 

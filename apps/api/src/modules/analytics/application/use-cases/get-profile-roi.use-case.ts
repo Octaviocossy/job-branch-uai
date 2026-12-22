@@ -15,8 +15,8 @@ export class GetProfileRoiUseCase {
 
   async execute(userId: string): Promise<ProfileRoi[]> {
     this.logger.debug(`Computing profile ROI for user=${userId}`);
-    const [rows, cvVersionIds] = await Promise.all([this.analyticsReadRepository.findApplicationsByUser(userId), this.analyticsReadRepository.findCvVersionIdsByUser(userId)]);
+    const rows = await this.analyticsReadRepository.findApplicationsByUser(userId);
 
-    return foldProfileRoi(rows, cvVersionIds);
+    return foldProfileRoi(rows);
   }
 }

@@ -22,6 +22,7 @@ manages selection processes end to end and a Postulante finds Vacantes, applies 
 | 7 | #51 | `51-follow-up-per-role-and-dashboard` | feat: scope the follow-up to who works on each branch and order the dashboard | pending |
 | 8 | #52 | `52-mobile-layout` | feat: make every screen usable on a phone | pending |
 | 9 | #53 | `53-documentation` | docs: update the documentation after iteration 1 | pending |
+| 10 | #56 | `56-fit-phone-dialogs-and-correct` | fix: fit phone dialogs and correct docs before merging iteration 1 | pending |
 
 ## Dependency Edges
 
@@ -34,4 +35,5 @@ manages selection processes end to end and a Postulante finds Vacantes, applies 
 51 -> 50
 52 -> 51
 53 -> 52
+56 -> 53
 ```

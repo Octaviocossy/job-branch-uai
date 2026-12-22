@@ -12,10 +12,11 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { EResult, type MiPublicacion, type VacanteEstado } from "@/models";
 import { formatearDia } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
+import { AgregarCandidatoDialog } from "./agregar-candidato-dialog";
 import { CerrarVacanteDialog, DescartarVacanteDialog, RenovarVacanteDialog } from "./publicacion-dialogs";
 import { VacanteEstadoBadge } from "./vacante-estado-badge";
 
-type Dialogo = "cerrar" | "descartar" | "renovar";
+type Dialogo = "candidato" | "cerrar" | "descartar" | "renovar";
 
 interface Aviso {
   tipo: "ok" | "error";
@@ -69,8 +70,8 @@ export function PublicacionesView() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex items-start justify-between">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Mis Publicaciones</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Creá y gestioná el ciclo de vida de tus vacantes</p>
@@ -116,7 +117,7 @@ export function PublicacionesView() {
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-3xl text-left text-sm">
             <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vacante</th>
@@ -164,6 +165,7 @@ export function PublicacionesView() {
         </div>
       )}
 
+      {dialogo?.tipo === "candidato" && <AgregarCandidatoDialog vacante={dialogo.vacante} onClose={cerrarDialogo} />}
       {dialogo?.tipo === "cerrar" && <CerrarVacanteDialog vacante={dialogo.vacante} onClose={cerrarDialogo} onDone={terminarDialogo} />}
       {dialogo?.tipo === "descartar" && <DescartarVacanteDialog vacante={dialogo.vacante} onClose={cerrarDialogo} onDone={terminarDialogo} />}
       {dialogo?.tipo === "renovar" && <RenovarVacanteDialog vacante={dialogo.vacante} onClose={cerrarDialogo} onDone={terminarDialogo} />}
@@ -238,6 +240,7 @@ function AccionesVacante({ vacante, pending, onCambio, onDialogo }: AccionesVaca
 
   return (
     <>
+      {estado === "Publicada" && canDo("addCandidate") && <BotonAccion label="Agregar candidato" titulo={titulo} onClick={() => onDialogo("candidato", vacante)} />}
       {estado === "Publicada" && canDo("pauseVacante") && <BotonAccion label="Pausar" titulo={titulo} disabled={pending} onClick={() => onCambio("pausar", vacante)} />}
       {estado === "Pausada" && canDo("resumeVacante") && <BotonAccion label="Reanudar" titulo={titulo} disabled={pending} onClick={() => onCambio("reanudar", vacante)} />}
       {estado === "Vencida" && canDo("renewVacante") && <BotonAccion label="Renovar" titulo={titulo} onClick={() => onDialogo("renovar", vacante)} />}

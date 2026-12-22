@@ -14,6 +14,11 @@ export interface VacanteConRecruiter {
   recruiterNombre: string;
 }
 
+export interface VacanteParaPostular extends VacanteConRecruiter {
+  /** Id of the user's non-archived Application to the vacancy. */
+  ramaPropiaId: string | null;
+}
+
 /** Only ever reads and writes vacancies published in JobBranch; external ones belong to `branches`. */
 export interface VacanteRepository {
   listarPorRecruiter(recruiterUsuarioId: string): Promise<VacanteConRamas[]>;
@@ -29,6 +34,8 @@ export interface VacanteRepository {
   buscarRamaVigente(id: string, usuarioId: string): Promise<string | null>;
   /** How many vacancies an alert with these criteria would match today. */
   contarPublicadas(criterios: CriteriosBusqueda, hoy: string): Promise<number>;
+  /** Published, unexpired vacancies matching the criteria, the most recent first. No technology means any. */
+  listarPublicadas(criterios: CriteriosBusqueda, hoy: string, usuarioId: string): Promise<VacanteParaPostular[]>;
   /** Records as Vencida every vacancy past its date; returns how many. */
   expirar(hoy: string): Promise<number>;
   /** Published vacancies whose subscribers were not all notified. */

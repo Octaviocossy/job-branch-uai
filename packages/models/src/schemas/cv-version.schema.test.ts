@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCvVersionRequestSchema, createCvVersionSchema, cvVersionEstadoSchema, cvVersionSchema } from "./cv-version.schema";
+import { cartaPresentacionSchema, createCvVersionRequestSchema, createCvVersionSchema, cvVersionEstadoSchema, cvVersionSchema, updateCvVersionSchema } from "./cv-version.schema";
 
 const validCvVersion = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -12,6 +12,8 @@ const validCvVersion = {
   createdAt: "2024-01-10",
   rendimiento: { applications: 12, interviews: 3 },
   snapshotVacanteId: null,
+  archivoNombre: "cv.pdf",
+  cartaPresentacion: null,
 };
 
 describe("cvVersionEstadoSchema", () => {
@@ -72,6 +74,11 @@ describe("cvVersionSchema", () => {
 
     expect(result.success).toBe(false);
   });
+
+  it.each(["archivoNombre", "cartaPresentacion"])("accepts a null %s and rejects an empty one", (campo) => {
+    expect(cvVersionSchema.safeParse({ ...validCvVersion, [campo]: null }).success).toBe(true);
+    expect(cvVersionSchema.safeParse({ ...validCvVersion, [campo]: "" }).success).toBe(false);
+  });
 });
 
 describe("createCvVersionSchema", () => {
@@ -108,5 +115,51 @@ describe("createCvVersionRequestSchema", () => {
     const result = createCvVersionRequestSchema.safeParse({ name: "", focus: "Backend" });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("cartaPresentacionSchema", () => {
+  it("trims the letter", () => {
+    expect(cartaPresentacionSchema.parse("  Hola  ")).toBe("Hola");
+  });
+
+  it("rejects a blank letter", () => {
+    expect(cartaPresentacionSchema.safeParse("   ").success).toBe(false);
+  });
+
+  it("admits 5000 characters and no more, saying so", () => {
+    expect(cartaPresentacionSchema.safeParse("a".repeat(5000)).success).toBe(true);
+
+    const result = cartaPresentacionSchema.safeParse("a".repeat(5001));
+
+    expect(result.error?.issues[0]?.message).toBe("La carta admite hasta 5000 caracteres");
+  });
+
+  it("is optional when creating a version", () => {
+    expect(createCvVersionRequestSchema.parse({ name: "v4", focus: "Backend", cartaPresentacion: " Hola " }).cartaPresentacion).toBe("Hola");
+    expect(createCvVersionRequestSchema.safeParse({ name: "v4", focus: "Backend", cartaPresentacion: "" }).success).toBe(false);
+  });
+});
+
+describe("updateCvVersionSchema", () => {
+  it.each([{ name: "v5" }, { focus: "Frontend" }, { tags: [] }, { cartaPresentacion: "Hola" }])("accepts a change of one field: %o", (cambio) => {
+    expect(updateCvVersionSchema.parse(cambio)).toEqual(cambio);
+  });
+
+  it("keeps a null letter, which removes it, apart from an absent one", () => {
+    expect(updateCvVersionSchema.parse({ cartaPresentacion: null })).toEqual({ cartaPresentacion: null });
+    expect(updateCvVersionSchema.parse({ focus: "Frontend" })).not.toHaveProperty("cartaPresentacion");
+  });
+
+  it("requires at least one field", () => {
+    expect(updateCvVersionSchema.safeParse({}).success).toBe(false);
+  });
+
+  it.each(["name", "focus", "cartaPresentacion"])("rejects a blank %s", (campo) => {
+    expect(updateCvVersionSchema.safeParse({ [campo]: "  " }).success).toBe(false);
+  });
+
+  it("drops what it does not let a client change", () => {
+    expect(updateCvVersionSchema.parse({ focus: "Frontend", estado: "disponible", esPerfilSalida: true })).toEqual({ focus: "Frontend" });
   });
 });

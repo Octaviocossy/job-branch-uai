@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useCvVersions } from "@/hooks/use-cv-versions";
 import { usePostularse } from "@/hooks/use-postularse";
 import { EResult, type VacanteDetalle } from "@/models";
+import { esUtilizable, perfilInicial } from "@/utilities/cv-version.utility";
 
 interface PostularseDialogProps {
   vacante: VacanteDetalle;
@@ -22,8 +23,8 @@ export function PostularseDialog({ vacante, onClose, onDone }: PostularseDialogP
   const [elegida, setElegida] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const versiones = result?.type === EResult.SUCCESS ? result.value.filter(({ estado }) => estado !== "archivado") : [];
-  const cvVersionId = elegida ?? (versiones.find(({ esPerfilSalida }) => esPerfilSalida) ?? versiones[0])?.id;
+  const versiones = result?.type === EResult.SUCCESS ? result.value.filter(esUtilizable) : [];
+  const cvVersionId = elegida ?? perfilInicial(versiones)?.id;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -52,10 +53,11 @@ export function PostularseDialog({ vacante, onClose, onDone }: PostularseDialogP
           {result?.type === EResult.ERROR && <p className="text-destructive text-sm">{result.value.getUserMessage()}</p>}
           {result?.type === EResult.SUCCESS && versiones.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              Necesitás una versión de CV para postularte.{" "}
+              Subí un CV en{" "}
               <Link href="/profiles" className="text-primary hover:underline">
-                Crear una
-              </Link>
+                Perfiles CV
+              </Link>{" "}
+              para poder postularte
             </p>
           )}
           {versiones.length > 0 && (

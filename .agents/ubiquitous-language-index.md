@@ -58,6 +58,8 @@
 | Vacante | Job search |
 | VacanteEstado | Job search |
 | branch.archived | Domain events |
+| branch.reactivated | Domain events |
+| branch.reassigned | Domain events |
 | hito.created | Domain events |
 | mensaje.enviado | Domain events |
 | persona.created | Domain events |

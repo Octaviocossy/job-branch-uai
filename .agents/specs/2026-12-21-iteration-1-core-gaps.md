@@ -63,7 +63,7 @@ the database were not. The last column says what PR #43 left open.
 | 11 | Who can use backups, which the document never mentions? | Only the Administrador by default, one Accion per operation; the restore order is fixed. Extended at the plan review of its issue: the restore also revives dates and binary columns, a backup is one snapshot with binary columns in base64, inserts go in batches, uploads are restored before the commit, and errors carry no row values | ADR-0103. Without these a backup may not be restorable, or may expose data |
 | 12 | How are users notified? | Through the notification center. The menu gets no other counter | PR #43 built it; a second channel would say the same thing twice |
 | 13 | Where is the inactivity period configured? | Two global values in the API's environment, 7 and 15 days by default, read by the daily job and by every screen; the selector on the follow-up screen goes | A server job cannot depend on a per-screen choice; needs no new table |
-| 14 | What happens to existing development data? | It is reset with a rewritten seed: Recruiters, Vacantes and branches ready to demonstrate. Nothing is deleted until each developer runs the command | It is example data; converting it costs more than it is worth |
+| 14 | What happens to existing development data? | It is reset with a rewritten seed: Recruiters, Vacantes and branches ready to demonstrate. Nothing is deleted until each developer runs the command. Amended on 2026-12-22: `0010_hito_audit.sql` also backfills existing Hitos and `Archivado` branches, so a database migrated before its reset breaks no invariant; the reset is still expected. | It is example data; converting it costs more than it is worth |
 | 15 | How is the work delivered? | G14 first, as its own issue; then one epic per iteration, each with its PR | What is left of G14 (issue #39) is open on `main` now; iteration 2 depends on decision 4 |
 | 16 | Derived: what does the Postulante lose? | Every edit of a published branch, and its follow-up. On external branches they keep both | Decision 4. The matrix keeps granting both roles the pipeline Acciones; the use case decides on which branch (invariant 15) |
 | 17 | Derived: who reassigns and reactivates? | The Administrador, on a branches screen of their own. Only a published branch is reassigned, because an external one has no responsible Recruiter; either kind is reactivated. The Vacante keeps its publisher | RF_Core_12 rule 4 and RF_Core_09 flow A; confirmed on 2026-12-22 |
@@ -131,7 +131,7 @@ the database were not. The last column says what PR #43 left open.
 - Configurable status transitions.
 - RF17–RF20, present only in the other v8.0 document. The chat and the publications that `main`
   already has stay as they are.
-- Converting existing development data.
+- Converting existing development data, beyond the backfill in `0010_hito_audit.sql` (decision 14, as amended).
 
 ## Glossary Changes
 

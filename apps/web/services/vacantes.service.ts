@@ -1,4 +1,5 @@
 import type {
+  AgregarCandidatoInput,
   Application,
   Cantidad,
   CerrarVacanteInput,
@@ -10,11 +11,15 @@ import type {
   TResult,
   Vacante,
   VacanteDetalle,
+  VacantesPublicadas,
 } from "@/models";
 import { api } from "@/utilities/api.utility";
 import { criteriosToParams } from "@/utilities/criterios.utility";
 
 export const vacantes_service = {
+  list: (criterios: CriteriosBusqueda, signal?: AbortSignal): Promise<TResult<VacantesPublicadas>> =>
+    api.get<VacantesPublicadas>("/vacantes", criteriosToParams(criterios), signal),
+
   listMias: (signal?: AbortSignal): Promise<TResult<MisPublicaciones>> => api.get<MisPublicaciones>("/vacantes/mias", undefined, signal),
 
   alcance: (criterios: CriteriosBusqueda, signal?: AbortSignal): Promise<TResult<Cantidad>> => api.get<Cantidad>("/vacantes/alcance", criteriosToParams(criterios), signal),
@@ -36,4 +41,6 @@ export const vacantes_service = {
   descartar: (id: string): Promise<TResult<void>> => api.delete<void>(`/vacantes/${id}`),
 
   postularse: (id: string, input: PostularseInput): Promise<TResult<Application>> => api.post<PostularseInput, Application>(`/vacantes/${id}/postulaciones`, input),
+
+  agregarCandidato: (id: string, input: AgregarCandidatoInput): Promise<TResult<Application>> => api.post<AgregarCandidatoInput, Application>(`/vacantes/${id}/candidatos`, input),
 };

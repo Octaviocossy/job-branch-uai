@@ -35,10 +35,11 @@
 - **6. A CV file is at most 10 MB** (`archivoCv`, BR-6).
 - **7. An `archivado` CvVersion backs no new Application,** but keeps its ROI history (BR-10).
 - **8. Every Application status change is recorded as a Hito** in that Application's `timeline`.
-- **9. A terminal Application takes no new Hito, and a Hito never archives.** `AddHitoUseCase`
-  rejects a Hito on an Application in a `TERMINAL_STATUSES` status, and a Hito whose `status` is
-  `Archivado` — archiving goes through `POST /branches/:id/archive`. Both raise
-  `InvalidStatusTransitionError`, mapped to HTTP 400.
+- **9. Nobody records a Hito by hand on a terminal or archived Application.** `AddHitoUseCase`
+  refuses it with `POSTULACION_FINALIZADA` or `POSTULACION_ARCHIVADA` (HTTP 409). The Hitos that
+  an action appends by itself (`Archivo`, `Asignación de responsable`, `Reactivación`) are exempt.
+  Archiving is a flag, not a status: it keeps the last status and records its reason in the
+  `Archivo` Hito.
 - **10. Permissions are checked per request** (BR-4). Every endpoint except registration, login
   and health carries its own Accion through `@RequiereAccion('<codigo>')` and `PermissionsGuard`,
   and is served only when the permission tree of the caller's Persona grants that code.
@@ -57,8 +58,9 @@
 - **15. The matrix decides which action; the use case decides on which data.** Ownership — a
   Postulante's own Applications and CvVersions, the evaluations assigned to a Postulante — is
   enforced by the use case, never encoded in the Composite.
-- **16. The responsible Recruiter of an Application is the one who published its Vacante** (RF12), a
-  Usuario whose Persona is a `recruiter`. An Application to a Vacante externa has none.
+- **16. The responsible Recruiter of an Application is the one who published its Vacante** (RF12)
+  until an Administrador reassigns it, the only way it changes. Each assignment is a Hito. An
+  Application to a Vacante externa has none and cannot be assigned one.
 - **17. Only a `Publicada`, unexpired Vacante admits a new Application,** whether applied to or
   cloned into, and one Postulante holds at most one non-archived Application to it. A Vacante
   externa is exempt.
@@ -78,4 +80,11 @@
 - **24. One event gives one recipient at most one Notificacion,** guaranteed by the unique
   `(usuario_id, tipo, clave_evento)`.
 - **25. A Recruiter never receives an Application's private data:** the Postulante's `notes` and
-  `salary`, and the `note` and `observaciones` of a Hito the Postulante wrote.
+  `salary`, and the `observaciones` of a Hito the Postulante wrote. The mirror holds: the
+  Postulante never receives the `observaciones` of a Hito a Recruiter or an Administrador wrote.
+  Both parties read those that SYSTEM writes and those of an `Asignación de responsable`.
+- **26. Each kind of Application is worked on by one party.** Only the responsible Recruiter records
+  Hitos and Feedback on, clones or archives an Application to a published Vacante; its Postulante reads
+  it and chats. On an Application to a Vacante externa the Postulante does all of it.
+- **27. A CvVersion's name, cover letter and file are frozen from its first Application** (RF07).
+  Changing them takes a new CvVersion.

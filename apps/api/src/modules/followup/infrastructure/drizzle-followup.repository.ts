@@ -1,99 +1,96 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ApplicationStatus, CreateRecordatorioInput, Recordatorio, RecordatorioEstado, Recruiter } from "@repo/models";
-import { and, eq, notInArray, type SQL } from "drizzle-orm";
+import { type ApplicationStatus, type CreateRecordatorioInput, type FollowupContacto, type Recordatorio, type RecordatorioEstado, TERMINAL_STATUSES } from "@repo/models";
+import { and, asc, eq, inArray, isNull, notInArray, or, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import { applications, empresas, recordatorios, vacantes } from "../../../database/schema/index";
+import { applications, empresas, recordatorios, usuarios, vacantes } from "../../../database/schema/index";
 import type { FollowupBranch, FollowupRepository } from "../domain/followup.repository";
 
-const INACTIVE_BRANCH_STATUSES: string[] = ["Archivado", "Oferta", "Rechazado"];
+const branchColumns = {
+  ramaId: applications.id,
+  usuarioId: applications.usuarioId,
+  recruiterUsuarioId: applications.recruiterUsuarioId,
+  company: empresas.nombre,
+  role: vacantes.titulo,
+  status: applications.status,
+  lastUpdated: applications.lastUpdated,
+  postulanteNombre: usuarios.nombreCompleto,
+  postulanteEmail: usuarios.email,
+  recruiterName: applications.recruiterName,
+  recruiterLinkedin: applications.recruiterLinkedin,
+  recruiterEmail: applications.recruiterEmail,
+};
 
 @Injectable()
 export class DrizzleFollowupRepository implements FollowupRepository {
   constructor(@Inject(DRIZZLE) private readonly db: Database) {}
 
   findActiveBranches(usuarioId: string): Promise<FollowupBranch[]> {
-    return this.selectActiveBranches(eq(applications.usuarioId, usuarioId));
+    return this.selectActiveBranches(or(eq(applications.recruiterUsuarioId, usuarioId), and(isNull(applications.recruiterUsuarioId), eq(applications.usuarioId, usuarioId))));
   }
 
   findAllActiveBranches(): Promise<FollowupBranch[]> {
     return this.selectActiveBranches();
   }
 
-  private async selectActiveBranches(filtro?: SQL): Promise<FollowupBranch[]> {
-    const rows = await this.db
-      .select({
-        ramaId: applications.id,
-        usuarioId: applications.usuarioId,
-        recruiterUsuarioId: applications.recruiterUsuarioId,
-        company: empresas.nombre,
-        role: vacantes.titulo,
-        status: applications.status,
-        lastUpdated: applications.lastUpdated,
-        recruiterName: applications.recruiterName,
-        recruiterLinkedin: applications.recruiterLinkedin,
-        recruiterEmail: applications.recruiterEmail,
-      })
-      .from(applications)
-      .innerJoin(vacantes, eq(applications.vacanteId, vacantes.id))
-      .innerJoin(empresas, eq(vacantes.empresaId, empresas.id))
-      .where(and(filtro, eq(applications.archived, false), notInArray(applications.status, INACTIVE_BRANCH_STATUSES)));
-
-    return rows.map(toFollowupBranch);
-  }
-
   async findBranchById(ramaId: string): Promise<FollowupBranch | null> {
-    const [row] = await this.db
-      .select({
-        ramaId: applications.id,
-        usuarioId: applications.usuarioId,
-        recruiterUsuarioId: applications.recruiterUsuarioId,
-        company: empresas.nombre,
-        role: vacantes.titulo,
-        status: applications.status,
-        lastUpdated: applications.lastUpdated,
-        recruiterName: applications.recruiterName,
-        recruiterLinkedin: applications.recruiterLinkedin,
-        recruiterEmail: applications.recruiterEmail,
-      })
-      .from(applications)
-      .innerJoin(vacantes, eq(applications.vacanteId, vacantes.id))
-      .innerJoin(empresas, eq(vacantes.empresaId, empresas.id))
-      .where(eq(applications.id, ramaId));
+    const [row] = await this.branchQuery().where(eq(applications.id, ramaId));
 
     return row ? toFollowupBranch(row) : null;
   }
 
-  async findRecordatorioByRamaId(ramaId: string): Promise<Recordatorio | null> {
-    const [row] = await this.db.select().from(recordatorios).where(eq(recordatorios.ramaId, ramaId));
-
-    return row ? toRecordatorio(row) : null;
+  findRecordatorios(ramaIds: string[]): Promise<Map<string, Recordatorio>> {
+    return this.selectRecordatorios(this.db, ramaIds);
   }
 
   async upsertRecordatorio(input: CreateRecordatorioInput): Promise<Recordatorio> {
-    const existing = await this.findRecordatorioByRamaId(input.ramaId);
+    return this.db.transaction(async (tx) => {
+      // The lock makes the daily job and a click take turns, so that they cannot both insert. An Application may
+      // have many Recordatorios (invariant 1), so no unique constraint can do it.
+      await tx.select({ id: applications.id }).from(applications).where(eq(applications.id, input.ramaId)).for("update");
 
-    if (existing) {
-      const [updated] = await this.db
-        .update(recordatorios)
-        .set({ fechaVencimiento: input.fechaVencimiento, diasInactividad: input.diasInactividad, estado: input.estado })
-        .where(eq(recordatorios.id, existing.id))
-        .returning();
+      const existing = (await this.selectRecordatorios(tx, [input.ramaId])).get(input.ramaId);
 
-      if (!updated) {
-        throw new Error(`Failed to update recordatorio for rama ${input.ramaId}`);
+      const [written] = existing
+        ? await tx
+            .update(recordatorios)
+            .set({ fechaVencimiento: input.fechaVencimiento, diasInactividad: input.diasInactividad, estado: input.estado })
+            .where(eq(recordatorios.id, existing.id))
+            .returning()
+        : await tx.insert(recordatorios).values(input).returning();
+
+      if (!written) {
+        throw new Error(`Failed to write the recordatorio of rama ${input.ramaId}`);
       }
 
-      return toRecordatorio(updated);
+      return toRecordatorio(written);
+    });
+  }
+
+  private branchQuery() {
+    return this.db
+      .select(branchColumns)
+      .from(applications)
+      .innerJoin(vacantes, eq(applications.vacanteId, vacantes.id))
+      .innerJoin(empresas, eq(vacantes.empresaId, empresas.id))
+      .innerJoin(usuarios, eq(applications.usuarioId, usuarios.id));
+  }
+
+  private async selectActiveBranches(filtro?: SQL): Promise<FollowupBranch[]> {
+    const rows = await this.branchQuery().where(and(filtro, eq(applications.archived, false), notInArray(applications.status, [...TERMINAL_STATUSES])));
+
+    return rows.map(toFollowupBranch);
+  }
+
+  private async selectRecordatorios(db: Pick<Database, "select">, ramaIds: string[]): Promise<Map<string, Recordatorio>> {
+    if (ramaIds.length === 0) {
+      return new Map();
     }
 
-    const [created] = await this.db.insert(recordatorios).values(input).returning();
+    const rows = await db.select().from(recordatorios).where(inArray(recordatorios.ramaId, ramaIds)).orderBy(asc(recordatorios.fechaVencimiento), asc(recordatorios.id));
 
-    if (!created) {
-      throw new Error(`Failed to create recordatorio for rama ${input.ramaId}`);
-    }
-
-    return toRecordatorio(created);
+    // In ascending order, the latest of each branch is the one that stays.
+    return new Map(rows.map((row) => [row.ramaId, toRecordatorio(row)]));
   }
 }
 
@@ -105,14 +102,14 @@ interface FollowupBranchRow {
   role: string;
   status: string;
   lastUpdated: string;
+  postulanteNombre: string;
+  postulanteEmail: string;
   recruiterName: string | null;
   recruiterLinkedin: string | null;
   recruiterEmail: string | null;
 }
 
 function toFollowupBranch(row: FollowupBranchRow): FollowupBranch {
-  const recruiter = toRecruiter(row.recruiterName, row.recruiterLinkedin, row.recruiterEmail);
-
   return {
     ramaId: row.ramaId,
     usuarioId: row.usuarioId,
@@ -121,19 +118,25 @@ function toFollowupBranch(row: FollowupBranchRow): FollowupBranch {
     role: row.role,
     status: row.status as ApplicationStatus,
     lastUpdated: row.lastUpdated,
-    recruiter,
+    contacto: toContacto(row),
   };
 }
 
-function toRecruiter(name: string | null, linkedin: string | null, email: string | null): Recruiter | undefined {
-  if (!name) {
-    return undefined;
+/** A published branch is worked on by its Recruiter, who writes to the Postulante; an external one, the other way. */
+function toContacto(row: FollowupBranchRow): FollowupContacto | null {
+  if (row.recruiterUsuarioId) {
+    return { rol: "postulante", nombre: row.postulanteNombre, email: row.postulanteEmail };
+  }
+
+  if (!row.recruiterName) {
+    return null;
   }
 
   return {
-    name,
-    ...(linkedin ? { linkedin } : {}),
-    ...(email ? { email } : {}),
+    rol: "recruiter",
+    nombre: row.recruiterName,
+    ...(row.recruiterEmail ? { email: row.recruiterEmail } : {}),
+    ...(row.recruiterLinkedin ? { linkedin: row.recruiterLinkedin } : {}),
   };
 }
 

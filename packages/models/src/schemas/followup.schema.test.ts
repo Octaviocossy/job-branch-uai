@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  followupItemSchema,
-  followupListResponseSchema,
-  followupSummarySchema,
-  followupThresholdsSchema,
-  followupUrgencySchema,
-  listFollowupsQuerySchema,
-} from "./followup.schema";
+import { followupContactoSchema, followupItemSchema, followupListResponseSchema, followupSummarySchema, followupThresholdsSchema, followupUrgencySchema } from "./followup.schema";
 
 const validItem = {
   ramaId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -16,6 +9,7 @@ const validItem = {
   lastUpdated: "2024-05-04",
   daysSince: 12,
   urgency: "warn",
+  contacto: null,
 };
 
 describe("followupUrgencySchema", () => {
@@ -45,10 +39,16 @@ describe("followupItemSchema", () => {
     expect(followupItemSchema.parse(validItem)).toEqual(validItem);
   });
 
-  it("parses an item with a recruiter", () => {
-    const withRecruiter = { ...validItem, recruiter: { name: "Laura García", email: "l.garcia@meli.com" } };
+  it("parses an item with whom to write to", () => {
+    const withContact = { ...validItem, contacto: { rol: "recruiter", nombre: "Laura García", email: "l.garcia@meli.com", linkedin: "linkedin.com/in/lauragarcia" } };
 
-    expect(followupItemSchema.parse(withRecruiter)).toEqual(withRecruiter);
+    expect(followupItemSchema.parse(withContact)).toEqual(withContact);
+  });
+
+  it("requires the contact to be told apart from none", () => {
+    const { contacto: _contacto, ...sinContacto } = validItem;
+
+    expect(followupItemSchema.safeParse(sinContacto).success).toBe(false);
   });
 
   it("rejects a negative daysSince", () => {
@@ -62,6 +62,17 @@ describe("followupItemSchema", () => {
 
   it("rejects an invalid status", () => {
     expect(followupItemSchema.safeParse({ ...validItem, status: "En Pausa" }).success).toBe(false);
+  });
+});
+
+describe("followupContactoSchema", () => {
+  it.each(["postulante", "recruiter"])("accepts a %s", (rol) => {
+    expect(followupContactoSchema.safeParse({ rol, nombre: "Ada Lovelace" }).success).toBe(true);
+  });
+
+  it("rejects an unknown role and an empty name", () => {
+    expect(followupContactoSchema.safeParse({ rol: "administrador", nombre: "Ada" }).success).toBe(false);
+    expect(followupContactoSchema.safeParse({ rol: "recruiter", nombre: "" }).success).toBe(false);
   });
 });
 
@@ -84,19 +95,5 @@ describe("followupListResponseSchema", () => {
     };
 
     expect(followupListResponseSchema.parse(response)).toEqual(response);
-  });
-});
-
-describe("listFollowupsQuerySchema", () => {
-  it("coerces a string threshold into a number", () => {
-    expect(listFollowupsQuerySchema.parse({ threshold: "10" })).toEqual({ threshold: 10 });
-  });
-
-  it("allows an absent threshold", () => {
-    expect(listFollowupsQuerySchema.parse({})).toEqual({});
-  });
-
-  it("rejects a non-positive threshold", () => {
-    expect(listFollowupsQuerySchema.safeParse({ threshold: "0" }).success).toBe(false);
   });
 });

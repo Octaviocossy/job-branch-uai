@@ -26,7 +26,7 @@ import { useNotificacionesSocket } from "@/hooks/use-notificaciones-socket";
 import { auth_service } from "@/services/auth.service";
 import { notificaciones_service } from "@/services/notificaciones.service";
 
-const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Analítica", "Follow-up", "Perfiles CV", "Alertas", "Configuración"];
+const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Vacantes", "Analítica", "Follow-up", "Perfiles CV", "Alertas", "Configuración"];
 
 describe("Sidebar", () => {
   isolateLocalStorage();
@@ -55,6 +55,7 @@ describe("Sidebar", () => {
     }
     expect(screen.queryByRole("link", { name: "Administración" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Publicaciones" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Mis datos" })).not.toBeInTheDocument();
   });
 
   it("shows a Recruiter Publicaciones and no Alertas", async () => {
@@ -63,7 +64,10 @@ describe("Sidebar", () => {
     renderWithClient(<Sidebar />);
 
     expect(await screen.findByRole("link", { name: "Publicaciones" })).toHaveAttribute("href", "/publicaciones");
+    expect(screen.getByRole("link", { name: "Mis datos" })).toHaveAttribute("href", "/configuracion/datos");
+    expect(screen.queryByRole("link", { name: "Ramas (admin)" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Alertas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Vacantes" })).not.toBeInTheDocument();
   });
 
   it("shows how many notifications are unread", async () => {
@@ -76,13 +80,14 @@ describe("Sidebar", () => {
     expect(useNotificacionesSocket).toHaveBeenLastCalledWith(true);
   });
 
-  it("shows only Administración to an Administrador", async () => {
+  it("shows only Administración and Ramas (admin) to an Administrador", async () => {
     vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(ADMINISTRADOR_CODES), status: 200 });
 
     renderWithClient(<Sidebar />);
 
     expect(await screen.findByRole("link", { name: "Administración" })).toHaveAttribute("href", "/admin/permisos");
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Ramas (admin)" })).toHaveAttribute("href", "/admin/ramas");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
     expect(useNotificacionesSocket).toHaveBeenLastCalledWith(false);
     expect(notificaciones_service.noLeidas).not.toHaveBeenCalled();
   });

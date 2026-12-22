@@ -37,6 +37,17 @@ describe("CambioEstadoRamaListener", () => {
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ tipo: "CAMBIO_ESTADO_RAMA", claveEvento: "h1", idOrigen: "rama-1" }));
   });
 
+  it.each([
+    ["a change of stage", "Enviado", { titulo: "Cambio de estado: Backend", mensaje: "La postulación a Acme pasó de Enviado a RRHH." }],
+    ["a process that has just started", null, { titulo: "Nueva postulación: Backend", mensaje: "Un reclutador inició un proceso tuyo en Acme." }],
+  ] as const)("words %s", async (_caso, estadoAnterior, texto) => {
+    const { execute, emitir, origenes } = setup();
+
+    await new CambioEstadoRamaListener(origenes, emitir, makeLogger()).handleHitoCreated({ ...evento, autorId: "r1", estadoAnterior });
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ usuarioId: "p1", ...texto }));
+  });
+
   it("notifies nobody when the Hito keeps the stage, or when the branch has no Recruiter", async () => {
     const { execute, emitir, origenes } = setup();
     const listener = new CambioEstadoRamaListener(origenes, emitir, makeLogger());

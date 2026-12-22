@@ -1,16 +1,19 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Application } from "@/models";
 import { EResult } from "@/models";
+import { application, RECLUTADORA } from "@/test/application-fixture";
 import { isolateLocalStorage } from "@/test/isolated-storage";
-import { ALL_POSTULANTE_CODES, sessionWith } from "@/test/session-fixture";
+import { ALL_POSTULANTE_CODES, RECRUITER_CODES, sessionWith } from "@/test/session-fixture";
 import { renderWithClient } from "@/test/test-utils";
 import { clearAuthToken, setAuthToken } from "@/utilities/auth-token.utility";
 
 vi.mock("@/services/applications.service", () => ({
   applications_service: { list: vi.fn(), getById: vi.fn(), create: vi.fn(), clone: vi.fn(), archive: vi.fn(), addHito: vi.fn() },
 }));
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 vi.mock("@/services/cv-versions.service", () => ({
   cv_versions_service: { list: vi.fn(), create: vi.fn(), uploadFile: vi.fn(), setOutputProfile: vi.fn(), archive: vi.fn() },
@@ -25,19 +28,8 @@ import { applications_service } from "@/services/applications.service";
 import { auth_service } from "@/services/auth.service";
 import { cv_versions_service } from "@/services/cv-versions.service";
 
-const MELI: Application = {
-  id: "app-1",
-  company: "Mercado Libre",
-  role: "Senior Frontend Engineer",
-  status: "RRHH",
-  cvVersion: "v2.1 — React + TypeScript",
-  appliedDate: "2024-01-01",
-  lastUpdated: "2024-01-02",
-  techStack: ["React", "TypeScript"],
-  timeline: [],
-};
-
-const GLOBANT: Application = {
+const MELI = application({ id: "app-1" });
+const GLOBANT = application({
   id: "app-2",
   company: "Globant",
   role: "React Developer",
@@ -46,10 +38,8 @@ const GLOBANT: Application = {
   appliedDate: "2024-01-05",
   lastUpdated: "2024-01-10",
   techStack: ["Vue"],
-  timeline: [],
-};
-
-const ARCHIVED: Application = {
+});
+const ARCHIVED = application({
   id: "app-3",
   company: "OldCo",
   role: "Backend Developer",
@@ -59,8 +49,7 @@ const ARCHIVED: Application = {
   lastUpdated: "2023-12-15",
   techStack: ["Go"],
   archived: true,
-  timeline: [],
-};
+});
 
 describe("BranchesView", () => {
   isolateLocalStorage();
@@ -105,7 +94,7 @@ describe("BranchesView", () => {
     expect(await screen.findByText("OldCo")).toBeInTheDocument();
   }, 15000);
 
-  it("clones a branch and invalidates the applications list", async () => {
+  it("asks for the target, clones, and goes to the new branch", async () => {
     vi.mocked(applications_service.list).mockResolvedValue({
       type: EResult.SUCCESS,
       value: [MELI],
@@ -113,7 +102,7 @@ describe("BranchesView", () => {
     });
     vi.mocked(applications_service.clone).mockResolvedValue({
       type: EResult.SUCCESS,
-      value: { ...MELI, id: "app-1-clone" },
+      value: application({ id: "app-1-clone" }),
       status: 201,
     });
 
@@ -121,14 +110,19 @@ describe("BranchesView", () => {
     renderWithClient(<BranchesView />);
 
     await screen.findByText("Mercado Libre");
-    await user.click(await screen.findByTitle("Clonar rama"));
+    await user.click(await screen.findByRole("button", { name: "Clonar rama de Mercado Libre" }));
+    const dialog = screen.getByRole("dialog", { name: "Clonar rama" });
+    await user.type(within(dialog).getByLabelText("Empresa"), "Ualá");
+    await user.type(within(dialog).getByLabelText("Rol"), "Frontend Lead");
+    await user.click(within(dialog).getByRole("button", { name: "Crear copia" }));
 
     await waitFor(() => {
-      expect(applications_service.clone).toHaveBeenCalledWith("app-1");
+      expect(applications_service.clone).toHaveBeenCalledWith("app-1", { destino: "externa", company: "Ualá", role: "Frontend Lead" });
     });
     await waitFor(() => {
       expect(applications_service.list).toHaveBeenCalledTimes(2);
     });
+    expect(push).toHaveBeenCalledWith("/branches/app-1-clone");
   }, 15000);
 
   it("opens the Nueva Rama dialog without crashing", async () => {
@@ -173,5 +167,35 @@ describe("BranchesView", () => {
     expect(await screen.findByTitle("Clonar rama")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Nueva Rama/i })).not.toBeInTheDocument();
     expect(cv_versions_service.list).not.toHaveBeenCalled();
+  }, 15000);
+
+  it("offers no icon to the Postulante of a published branch", async () => {
+    vi.mocked(applications_service.list).mockResolvedValue({
+      type: EResult.SUCCESS,
+      value: [MELI, application({ id: "app-4", company: "Deel", responsable: RECLUTADORA, puedeGestionar: false })],
+      status: 200,
+    });
+
+    renderWithClient(<BranchesView />);
+
+    // The external card's icons prove the permissions are loaded.
+    expect(await screen.findByRole("button", { name: "Archivar rama de Mercado Libre" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archivar rama de Deel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clonar rama de Deel" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Ada Lovelace")).not.toBeInTheDocument();
+  }, 15000);
+
+  it("names the candidate on the responsible Recruiter's cards", async () => {
+    vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(RECRUITER_CODES), status: 200 });
+    vi.mocked(applications_service.list).mockResolvedValue({
+      type: EResult.SUCCESS,
+      value: [application({ id: "app-4", company: "Deel", responsable: RECLUTADORA, puedeGestionar: true })],
+      status: 200,
+    });
+
+    renderWithClient(<BranchesView />);
+
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Clonar rama de Deel" })).toBeInTheDocument();
   }, 15000);
 });

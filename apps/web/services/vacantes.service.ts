@@ -1,4 +1,5 @@
 import type {
+  AgregarCandidatoInput,
   Application,
   Cantidad,
   CerrarVacanteInput,
@@ -40,4 +41,6 @@ export const vacantes_service = {
   descartar: (id: string): Promise<TResult<void>> => api.delete<void>(`/vacantes/${id}`),
 
   postularse: (id: string, input: PostularseInput): Promise<TResult<Application>> => api.post<PostularseInput, Application>(`/vacantes/${id}/postulaciones`, input),
+
+  agregarCandidato: (id: string, input: AgregarCandidatoInput): Promise<TResult<Application>> => api.post<AgregarCandidatoInput, Application>(`/vacantes/${id}/candidatos`, input),
 };

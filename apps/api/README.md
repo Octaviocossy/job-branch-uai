@@ -65,7 +65,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | Module | Responsibility |
 |--------|----------------|
 | `users` | The `Usuario` entity (`autenticar`, `incrementarIntentos`, `obtenerRol`) and the `ListaUsuarios` catalog port (`agregarUsuario`, `buscarPorEmail`, …); `GET /users` and `GET /users/:id`, for the Administrador only. `POST /users` no longer exists — an account is created by registering. Owns the `user.created` event and its listener |
-| `persona` | The `Persona` hierarchy (`Recruiter`, `Postulante`, `Administrador`); `CreatePersonaUseCase` creates a Persona **holding its role's root groups, in one transaction** — never without roots. Only the seed creates an Administrador |
+| `persona` | The `Persona` hierarchy (`Recruiter`, `Postulante`, `Administrador`); `CreatePersonaUseCase` creates a Persona **holding its role's root groups, in one transaction** — never without roots. Only the seed creates an Administrador. `GET /postulantes` lists, for a Recruiter, the Postulantes with an Output Profile |
 | `auth` | Register, login, logout and `GET /auth/me`. Owns the `Sesion` entity and its repository, and `ContextosSesionStore`, the in-memory `ContextoSeguridad` of each live `Sesion`. `IniciarSesionUseCase` starts a `Sesion`, `ValidarSesionUseCase` checks it on every request, `CerrarSesionUseCase` ends it |
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
@@ -77,7 +77,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (64 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (66 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -86,16 +86,16 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `GET /auth/me` | `auth.me` | CU-14 | every role |
 | `POST /auth/logout` | `auth.logout` | CU-14 | every role |
 | `GET /security/matrix` | `security.viewMatrix` | CU-15 | every role |
-| `GET /branches` | `branch.list` | CU-06 | postulante¹, recruiter |
-| `GET /branches/:id` | `branch.view` | CU-06 | postulante¹, recruiter |
-| `POST /branches` | `branch.create` | CU-02, CU-12 | postulante¹, recruiter |
-| `POST /branches/:id/clone` | `branch.clone` | CU-07 | postulante¹, recruiter |
-| `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter |
-| `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter |
-| `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter |
-| `GET /chat/:applicationId/messages` | `chat.list` | — | postulante², recruiter |
-| `POST /chat/:applicationId/messages` | `chat.send` | — | postulante², recruiter |
-| `GET /chat/:applicationId/attachments/:fileName` | `chat.viewAttachment` | — | postulante², recruiter |
+| `GET /branches` | `branch.list` | CU-06 | postulante, recruiter |
+| `GET /branches/:id` | `branch.view` | CU-06 | postulante, recruiter |
+| `POST /branches` | `branch.create` | CU-02, CU-12 | postulante, recruiter |
+| `POST /branches/:id/clone` | `branch.clone` | CU-07 | postulante¹, recruiter¹ |
+| `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter¹ |
+| `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter¹ |
+| `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter¹ |
+| `GET /chat/:applicationId/messages` | `chat.list` | — | postulante, recruiter |
+| `POST /chat/:applicationId/messages` | `chat.send` | — | postulante, recruiter |
+| `GET /chat/:applicationId/attachments/:fileName` | `chat.viewAttachment` | — | postulante, recruiter |
 | `GET /cv-versions` | `cv.list` | CU-16 | postulante |
 | `POST /cv-versions` | `cv.create` | CU-16 | postulante |
 | `POST /cv-versions/:id/file` | `cv.upload` | CU-16 | postulante |
@@ -103,8 +103,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `PATCH /cv-versions/:id/snapshot-vacante` | `cv.setSnapshotVacante` | CU-16 | postulante |
 | `POST /cv-versions/:id/archive` | `cv.archive` | CU-16 | postulante |
 | `GET /analytics/overview` | `analytics.overview` | CU-10, CU-11 | postulante, recruiter |
-| `GET /followup` | `followup.list` | CU-13 | postulante¹, recruiter |
-| `POST /followup/:ramaId/done` | `followup.resolve` | CU-13 | postulante¹, recruiter |
+| `GET /followup` | `followup.list` | CU-13 | postulante, recruiter |
+| `POST /followup/:ramaId/done` | `followup.resolve` | CU-13 | postulante, recruiter |
 | `GET /vacantes` | `vacante.list` | CU-02 | postulante |
 | `GET /vacantes/mias` | `vacante.listOwn` | CU-26 | recruiter |
 | `GET /vacantes/alcance` | `vacante.reach` | CU-26 | recruiter |
@@ -117,6 +117,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /vacantes/:id/cerrar` | `vacante.close` | CU-26 | recruiter |
 | `DELETE /vacantes/:id` | `vacante.discard` | CU-26 | recruiter |
 | `POST /vacantes/:id/postulaciones` | `vacante.apply` | CU-02 | postulante |
+| `POST /vacantes/:id/candidatos` | `vacante.addCandidate` | CU-02 | recruiter |
+| `GET /postulantes` | `postulante.list` | CU-02 | recruiter |
 | `GET /suscripciones` | `suscripcion.list` | CU-27 | postulante |
 | `GET /suscripciones/coincidencias` | `suscripcion.preview` | CU-27 | postulante |
 | `POST /suscripciones` | `suscripcion.create` | CU-27 | postulante |
@@ -143,16 +145,14 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `DELETE /security/personas/:personaId/roots/:componenteId` | `security.removeRoot` | CU-15 | administrador |
 | `GET /users` | `usuario.list` | CU-15 | administrador |
 | `GET /users/:id` | `usuario.view` | CU-15 | administrador |
-| `GET /backup` | `backup.list` | — | administrador³ |
-| `POST /backup` | `backup.create` | — | administrador³ |
-| `GET /backup/:fileName/verify` | `backup.verify` | — | administrador³ |
-| `POST /backup/:fileName/restore` | `backup.restore` | — | administrador³ |
+| `GET /backup` | `backup.list` | — | administrador² |
+| `POST /backup` | `backup.create` | — | administrador² |
+| `GET /backup/:fileName/verify` | `backup.verify` | — | administrador² |
+| `POST /backup/:fileName/restore` | `backup.restore` | — | administrador² |
 
-¹ Interim grant: the Postulante keeps the pipeline and follow-up it had before the Recruiter side of the pipeline is split out; those two roots will then be removed from `PostulanteMatrizFactory`.
+¹ Which branch each role writes on is invariant 26, not the matrix: a published branch is its responsible Recruiter's, an external one its Postulante's.
 
-² Not interim: the chat group sits under Pipeline so that every existing Persona gets it. Give it its own root before removing the Postulante's Pipeline root.
-
-³ An Administrador created before these codes existed does not hold the "Administración de respaldos" root. Assign it from the matrix screen; it applies from the next login.
+² An Administrador created before these codes existed does not hold the "Administración de respaldos" root. Assign it from the matrix screen; it applies from the next login.
 
 The matrix decides **which action** a caller may perform; the use case decides **on which data** — a Postulante's own branches and CV versions are scoped by owner in the use case, never in the Composite. The Administrador changes the matrix at runtime (groups and a Persona's roots); Acciones, Formularios and Modulos are seed data, because an Accion is bound to an endpoint in code. A change applies from each Persona's next login.
 

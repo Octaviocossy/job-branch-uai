@@ -1,4 +1,4 @@
-/** Applying to a published vacancy was refused; `codigo` lets a client tell the cases apart. */
+/** Opening a branch was refused; `codigo` lets a client tell the cases apart. */
 export abstract class PostulacionError extends Error {
   abstract readonly codigo: string;
   readonly detalle: Record<string, unknown> = {};
@@ -30,7 +30,7 @@ export class PostulacionDuplicadaError extends PostulacionError {
   override readonly detalle: { ramaId: string };
 
   constructor(ramaId: string) {
-    super("Ya tenés una postulación activa a esta vacante");
+    super("Ya hay una postulación activa de esa persona a esta vacante.");
     this.detalle = { ramaId };
   }
 }
@@ -39,6 +39,22 @@ export class CvNoDisponibleError extends PostulacionError {
   readonly codigo = "CV_NO_DISPONIBLE";
 
   constructor() {
-    super("Esa versión de CV no está disponible para postularte");
+    super("Esa versión de CV no se puede usar: tiene que tener un archivo y no estar archivada.");
+  }
+}
+
+export class SinPerfilSalidaError extends PostulacionError {
+  readonly codigo = "SIN_PERFIL_SALIDA";
+
+  constructor() {
+    super("Ese candidato no tiene un perfil de salida.");
+  }
+}
+
+export class DestinoDeClonInvalidoError extends PostulacionError {
+  readonly codigo = "DESTINO_DE_CLON_INVALIDO";
+
+  constructor() {
+    super("Esa rama no se puede clonar a ese tipo de vacante.");
   }
 }

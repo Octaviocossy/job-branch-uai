@@ -102,8 +102,8 @@ describe("PostulanteMatrizFactory", () => {
 describe("RecruiterMatrizFactory", () => {
   const factory = new RecruiterMatrizFactory(makeComponenteRepository());
 
-  it("holds every branch.*, chat.*, followup.*, notificacion.*, preferencia.* and vacante.* code but listing and applying, plus analytics and the account", () => {
-    const esperadas = conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "followup.", "analytics.", "vacante.", "notificacion.", "preferencia.");
+  it("holds every branch.*, chat.*, followup.*, notificacion.*, preferencia.*, postulante.* and vacante.* code but listing and applying, plus analytics and the account", () => {
+    const esperadas = conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "followup.", "analytics.", "vacante.", "postulante.", "notificacion.", "preferencia.");
 
     expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => codigo !== "vacante.list" && codigo !== "vacante.apply").sort());
   });

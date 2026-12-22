@@ -14,6 +14,7 @@ import * as schema from "./schema/index";
 
 const DEMO_EMAIL = "demo@jobbranch.dev";
 const DEMO_RECRUITER_EMAIL = "recruiter@jobbranch.dev";
+const DEMO_CANDIDATE_EMAIL = "demo2@jobbranch.dev";
 const DEMO_PASSWORD = "JobBranch#2024";
 
 type Db = ReturnType<typeof drizzle<typeof schema>>;
@@ -68,6 +69,25 @@ const FEEDBACK_BY_COMPANY: Record<
     comentarios: "Buen dominio de React; se sugiere reforzar microservicios y Kotlin en el backend.",
     habilidadesFaltantes: ["Kotlin", "Microservicios"],
   },
+};
+
+interface CvVersionDemo {
+  name: string;
+  focus: string;
+  tags: readonly string[];
+  estado: string;
+  esPerfilSalida: boolean;
+  tamanioBytes: number;
+}
+
+/** The second demo Postulante's only version: someone for the demo Recruiter to add to a vacancy. */
+const CV_CANDIDATA: CvVersionDemo = {
+  name: "v1.0 — Backend",
+  focus: "Backend",
+  tags: ["node", "postgresql"],
+  estado: "seleccionado_salida",
+  esPerfilSalida: true,
+  tamanioBytes: 251_904,
 };
 
 const CV_VERSIONS = [
@@ -295,10 +315,10 @@ async function seedAdministrador(db: Executor, raices: readonly string[]): Promi
   console.log(`Seeded Administrador ${email}`);
 }
 
-async function seedCvVersions(db: Executor, usuarioId: string) {
+async function seedCvVersions(db: Executor, usuarioId: string, versiones: readonly CvVersionDemo[]) {
   const cvVersionsByName = new Map<string, string>();
 
-  for (const cv of CV_VERSIONS) {
+  for (const cv of versiones) {
     const [row] = await db
       .insert(schema.cvVersions)
       .values({
@@ -531,7 +551,10 @@ async function main() {
     const demoRecruiter = await seedDemoUser(tx, DEMO_RECRUITER_EMAIL, "Demo Recruiter");
     await seedDemoPersona(tx, "recruiter", demoRecruiter.id, factories.recruiter.raicesPorDefecto());
     await seedAdministrador(tx, factories.administrador.raicesPorDefecto());
-    const cvVersionsByName = await seedCvVersions(tx, demoUser.id);
+    const candidata = await seedDemoUser(tx, DEMO_CANDIDATE_EMAIL, "Demo Candidata");
+    await seedDemoPersona(tx, "postulante", candidata.id, factories.postulante.raicesPorDefecto());
+    await seedCvVersions(tx, candidata.id, [CV_CANDIDATA]);
+    const cvVersionsByName = await seedCvVersions(tx, demoUser.id, CV_VERSIONS);
     const cvVersionId = cvVersionsByName.get("v2.1 — React + TypeScript");
 
     if (!cvVersionId) {
@@ -550,6 +573,7 @@ async function main() {
     `Seeded demo user ${DEMO_EMAIL} with ${CV_VERSIONS.length} CV versions, ${APPLICATIONS.length} applications, ${recordatorioCount} recordatorios, and ${feedbackCount} feedback entries.`,
   );
   console.log(`Seeded demo recruiter ${DEMO_RECRUITER_EMAIL} with one vacante per state and an application of the demo user.`);
+  console.log(`Seeded ${DEMO_CANDIDATE_EMAIL} with an Output Profile and no application, for the recruiter to add.`);
 }
 
 main().catch((error) => {

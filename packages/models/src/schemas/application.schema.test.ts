@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { applicationSchema, createApplicationSchema, recruiterSchema } from "./application.schema";
+import { applicationSchema, cloneApplicationSchema, createApplicationSchema, estadoInicialSchema, parteSchema, recruiterSchema } from "./application.schema";
 
 const validApplication = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+  vacanteId: "3f2504e0-4f89-41d3-9a0c-0305e82c3306",
   company: "Mercado Libre",
   role: "Senior Frontend Engineer",
   status: "Entrevista Técnica",
   cvVersion: "v2.1 — React + TypeScript",
   appliedDate: "2024-04-28",
   lastUpdated: "2024-05-04",
+  postulante: { usuarioId: "3f2504e0-4f89-41d3-9a0c-0305e82c3303", nombre: "Ana Pérez", email: "ana@example.com" },
+  responsable: null,
+  puedeGestionar: true,
   techStack: ["React", "TypeScript"],
   timeline: [
     {
@@ -83,16 +87,73 @@ describe("applicationSchema", () => {
   });
 });
 
-describe("createApplicationSchema", () => {
-  it("omits id, timeline, and lastUpdated from the base schema", () => {
-    const { id: _id, timeline: _timeline, lastUpdated: _lastUpdated, ...rest } = validApplication;
-    const result = createApplicationSchema.safeParse(rest);
+describe("parteSchema", () => {
+  it("drops everything but the id, the name and the email", () => {
+    const parsed = parteSchema.parse({ ...validApplication.postulante, passwordHash: "secret" });
 
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data).not.toHaveProperty("id");
-      expect(result.data).not.toHaveProperty("timeline");
-      expect(result.data).not.toHaveProperty("lastUpdated");
-    }
+    expect(parsed).toEqual(validApplication.postulante);
+  });
+});
+
+const validCreate = {
+  company: "Mercado Libre",
+  role: "Senior Frontend Engineer",
+  status: "Enviado",
+  cvVersionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3304",
+  appliedDate: "2024-04-28",
+  techStack: ["React"],
+};
+
+describe("createApplicationSchema", () => {
+  it("accepts a hand-typed application that names its CvVersion by id", () => {
+    expect(createApplicationSchema.parse(validCreate)).toEqual(validCreate);
+  });
+
+  it("drops what the server derives", () => {
+    const result = createApplicationSchema.parse({
+      ...validCreate,
+      id: validApplication.id,
+      lastUpdated: validApplication.lastUpdated,
+      timeline: validApplication.timeline,
+      postulante: validApplication.postulante,
+      responsable: null,
+      puedeGestionar: true,
+    });
+
+    expect(result).toEqual(validCreate);
+  });
+
+  it("asks for a CvVersion id, not its name", () => {
+    const result = createApplicationSchema.safeParse({ ...validCreate, cvVersionId: "v2.1 — React + TypeScript" });
+
+    expect(result.success).toBe(false);
+  });
+
+  it.each(["Rechazado", "Archivado"])("refuses %s as the initial stage", (status) => {
+    expect(createApplicationSchema.safeParse({ ...validCreate, status }).success).toBe(false);
+  });
+
+  it("offers every other stage as the initial one", () => {
+    expect(estadoInicialSchema.options).toEqual(["Enviado", "Entrevista Técnica", "RRHH", "Oferta"]);
+  });
+});
+
+describe("cloneApplicationSchema", () => {
+  it("accepts another published vacancy", () => {
+    const destino = { destino: "publicada", vacanteId: "3f2504e0-4f89-41d3-9a0c-0305e82c3305" };
+
+    expect(cloneApplicationSchema.parse(destino)).toEqual(destino);
+  });
+
+  it("accepts another posting, trimming what was typed", () => {
+    expect(cloneApplicationSchema.parse({ destino: "externa", company: " Globant ", role: " Backend " })).toEqual({
+      destino: "externa",
+      company: "Globant",
+      role: "Backend",
+    });
+  });
+
+  it.each([{}, { destino: "externa", company: "Globant", role: "   " }, { destino: "publicada" }])("refuses %o", (body) => {
+    expect(cloneApplicationSchema.safeParse(body).success).toBe(false);
   });
 });

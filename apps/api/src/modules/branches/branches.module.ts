@@ -3,6 +3,7 @@ import { BranchArchivedListener } from "./application/listeners/branch-archived.
 import { HitoCreatedListener } from "./application/listeners/hito-created.listener";
 import { AddFeedbackUseCase } from "./application/use-cases/add-feedback.use-case";
 import { AddHitoUseCase } from "./application/use-cases/add-hito.use-case";
+import { AgregarCandidatoUseCase } from "./application/use-cases/agregar-candidato.use-case";
 import { ArchiveBranchUseCase } from "./application/use-cases/archive-branch.use-case";
 import { CloneBranchUseCase } from "./application/use-cases/clone-branch.use-case";
 import { CreateBranchUseCase } from "./application/use-cases/create-branch.use-case";
@@ -25,6 +26,7 @@ import { PostulacionesController } from "./presentation/postulaciones.controller
     AddHitoUseCase,
     AddFeedbackUseCase,
     PostularseUseCase,
+    AgregarCandidatoUseCase,
     HitoCreatedListener,
     BranchArchivedListener,
     { provide: BRANCH_REPOSITORY, useClass: DrizzleBranchRepository },

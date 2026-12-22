@@ -1,4 +1,4 @@
-import type { Application, CreateApplicationInput, CreateHitoInput, TResult } from "@/models";
+import type { Application, CloneApplicationInput, CreateApplicationInput, CreateHitoInput, TResult } from "@/models";
 import { api } from "@/utilities/api.utility";
 
 export const applications_service = {
@@ -8,7 +8,7 @@ export const applications_service = {
 
   create: (input: CreateApplicationInput): Promise<TResult<Application>> => api.post<CreateApplicationInput, Application>("/branches", input),
 
-  clone: (id: string): Promise<TResult<Application>> => api.post<undefined, Application>(`/branches/${id}/clone`, undefined),
+  clone: (id: string, input: CloneApplicationInput): Promise<TResult<Application>> => api.post<CloneApplicationInput, Application>(`/branches/${id}/clone`, input),
 
   archive: (id: string): Promise<TResult<Application>> => api.post<undefined, Application>(`/branches/${id}/archive`, undefined),
 

@@ -66,8 +66,7 @@ abstract class MatrizPermisosFactoryBase implements MatrizPermisosFactory {
 export class PostulanteMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "postulante";
 
-  // PIPELINE and SEGUIMIENTO are interim grants: the Postulante keeps what it can do today until the
-  // Recruiter side of the pipeline is split out (.agents/specs/2026-10-12-security-module-spec-alignment.md).
+  // PIPELINE and SEGUIMIENTO are shared with the Recruiter: which branch each role works on is invariant 26, not the matrix.
   raicesPorDefecto(): readonly string[] {
     return [
       GRUPOS.CUENTA.id,

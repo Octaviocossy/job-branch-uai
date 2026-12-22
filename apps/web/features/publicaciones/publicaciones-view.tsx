@@ -12,10 +12,11 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { EResult, type MiPublicacion, type VacanteEstado } from "@/models";
 import { formatearDia } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
+import { AgregarCandidatoDialog } from "./agregar-candidato-dialog";
 import { CerrarVacanteDialog, DescartarVacanteDialog, RenovarVacanteDialog } from "./publicacion-dialogs";
 import { VacanteEstadoBadge } from "./vacante-estado-badge";
 
-type Dialogo = "cerrar" | "descartar" | "renovar";
+type Dialogo = "candidato" | "cerrar" | "descartar" | "renovar";
 
 interface Aviso {
   tipo: "ok" | "error";
@@ -164,6 +165,7 @@ export function PublicacionesView() {
         </div>
       )}
 
+      {dialogo?.tipo === "candidato" && <AgregarCandidatoDialog vacante={dialogo.vacante} onClose={cerrarDialogo} />}
       {dialogo?.tipo === "cerrar" && <CerrarVacanteDialog vacante={dialogo.vacante} onClose={cerrarDialogo} onDone={terminarDialogo} />}
       {dialogo?.tipo === "descartar" && <DescartarVacanteDialog vacante={dialogo.vacante} onClose={cerrarDialogo} onDone={terminarDialogo} />}
       {dialogo?.tipo === "renovar" && <RenovarVacanteDialog vacante={dialogo.vacante} onClose={cerrarDialogo} onDone={terminarDialogo} />}
@@ -238,6 +240,7 @@ function AccionesVacante({ vacante, pending, onCambio, onDialogo }: AccionesVaca
 
   return (
     <>
+      {estado === "Publicada" && canDo("addCandidate") && <BotonAccion label="Agregar candidato" titulo={titulo} onClick={() => onDialogo("candidato", vacante)} />}
       {estado === "Publicada" && canDo("pauseVacante") && <BotonAccion label="Pausar" titulo={titulo} disabled={pending} onClick={() => onCambio("pausar", vacante)} />}
       {estado === "Pausada" && canDo("resumeVacante") && <BotonAccion label="Reanudar" titulo={titulo} disabled={pending} onClick={() => onCambio("reanudar", vacante)} />}
       {estado === "Vencida" && canDo("renewVacante") && <BotonAccion label="Renovar" titulo={titulo} onClick={() => onDialogo("renovar", vacante)} />}

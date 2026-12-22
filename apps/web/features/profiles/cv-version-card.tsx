@@ -95,7 +95,7 @@ export function CvVersionCard({ version, isBest, onEdit, onArchive }: CvVersionC
 
         {isUsed ? (
           <>
-            <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="mb-1.5 grid grid-cols-3 gap-2 sm:gap-3">
               <div className="rounded-md bg-secondary p-2 text-center sm:p-2.5">
                 <p className="font-bold text-base text-foreground sm:text-lg">{rendimiento.applications}</p>
                 <p className="text-[10px] text-muted-foreground">Aplicaciones</p>
@@ -109,6 +109,7 @@ export function CvVersionCard({ version, isBest, onEdit, onArchive }: CvVersionC
                 <p className="text-[10px] text-muted-foreground">ROI</p>
               </div>
             </div>
+            <p className="mb-4 text-[10px] text-muted-foreground">Un test aprobado cuenta como entrevista.</p>
 
             <div className="mb-4">
               <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">

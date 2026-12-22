@@ -198,7 +198,14 @@ describe("resultadoTecnologiaSchema", () => {
 });
 
 describe("resultadoEvaluacionSchema", () => {
+  const impacto = { perfil: "v2.1 — React", antes: 0.25, despues: 0.5 };
+
   it("takes the evaluation with its result per technology, which may be none", () => {
-    expect(resultadoEvaluacionSchema.parse({ evaluacion, tecnologias: [] })).toEqual({ evaluacion, tecnologias: [] });
+    expect(resultadoEvaluacionSchema.parse({ evaluacion, tecnologias: [], impacto })).toEqual({ evaluacion, tecnologias: [], impacto });
+  });
+
+  it("takes no impact, which is how the Recruiter reads it", () => {
+    expect(resultadoEvaluacionSchema.parse({ evaluacion, tecnologias: [], impacto: null }).impacto).toBeNull();
+    expect(resultadoEvaluacionSchema.safeParse({ evaluacion, tecnologias: [] }).success).toBe(false);
   });
 });

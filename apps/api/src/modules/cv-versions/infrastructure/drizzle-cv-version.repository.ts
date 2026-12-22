@@ -1,10 +1,11 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { CvVersionEstado, CvVersionRendimiento, UpdateCvVersionInput } from "@repo/models";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import type { DbClient } from "../../../database/db-client";
-import { applications, cvVersions, hitos } from "../../../database/schema/index";
+import { entrevistaObtenida } from "../../../database/entrevista-obtenida";
+import { applications, cvVersions } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
 import { tocaCamposCongelados } from "../domain/campos-congelados";
 import type { CreateCvVersionParams, CvFile, CvVersionRecord, CvVersionRepository, UpdateCvFileParams } from "../domain/cv-version.repository";
@@ -165,19 +166,11 @@ export class DrizzleCvVersionRepository implements CvVersionRepository {
   }
 
   async computeRendimiento(cvVersionId: string): Promise<CvVersionRendimiento> {
-    const relatedApplications = await this.db.select({ id: applications.id }).from(applications).where(eq(applications.cvVersionId, cvVersionId));
+    const delPerfil = eq(applications.cvVersionId, cvVersionId);
+    const [todas] = await this.db.select({ total: count() }).from(applications).where(delPerfil);
+    const [conEntrevista] = await this.db.select({ total: count() }).from(applications).where(and(delPerfil, entrevistaObtenida()));
 
-    if (relatedApplications.length === 0) {
-      return { applications: 0, interviews: 0 };
-    }
-
-    const applicationIds = relatedApplications.map((application) => application.id);
-    const interviewRows = await this.db
-      .selectDistinct({ ramaId: hitos.ramaId })
-      .from(hitos)
-      .where(and(inArray(hitos.ramaId, applicationIds), eq(hitos.status, "Entrevista Técnica")));
-
-    return { applications: relatedApplications.length, interviews: interviewRows.length };
+    return { applications: todas?.total ?? 0, interviews: conEntrevista?.total ?? 0 };
   }
 
   /** The version of that id, when it is the Usuario's. */

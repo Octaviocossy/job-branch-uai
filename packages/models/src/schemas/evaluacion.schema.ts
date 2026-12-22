@@ -92,8 +92,16 @@ export const resultadoTecnologiaSchema = z.object({
   aprobada: z.boolean(),
 });
 
-/** `GET /evaluaciones/:id/resultado`: only once there is a verdict. It carries no key (invariant 31). */
-export const resultadoEvaluacionSchema = z.object({ evaluacion: evaluacionSchema, tecnologias: z.array(resultadoTecnologiaSchema) });
+/**
+ * `GET /evaluaciones/:id/resultado`: only once there is a verdict. It carries no key (invariant 31).
+ * `impacto` is the ROI of the branch's CvVersion today, without and with this evaluation, as a proportion.
+ * Null for the Recruiter, whose it is not to read.
+ */
+export const resultadoEvaluacionSchema = z.object({
+  evaluacion: evaluacionSchema,
+  tecnologias: z.array(resultadoTecnologiaSchema),
+  impacto: z.object({ perfil: z.string(), antes: z.number(), despues: z.number() }).nullable(),
+});
 
 export type EvaluacionEstado = z.infer<typeof evaluacionEstadoSchema>;
 export type Evaluacion = z.infer<typeof evaluacionSchema>;

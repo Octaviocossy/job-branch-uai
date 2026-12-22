@@ -31,7 +31,7 @@ export function ResultadoView({ id }: { id: string }) {
   return <Informe resultado={result.value} />;
 }
 
-function Informe({ resultado: { evaluacion, tecnologias } }: { resultado: ResultadoEvaluacion }) {
+function Informe({ resultado: { evaluacion, tecnologias, impacto } }: { resultado: ResultadoEvaluacion }) {
   const { id, ramaId, plantilla, puesto, empresa, fechaVeredicto, puntajeObtenido, puntajeMaximo, aprobada } = evaluacion;
   const { canOpen } = usePermissions();
   const rama = `/branches/${ramaId}`;
@@ -59,7 +59,7 @@ function Informe({ resultado: { evaluacion, tecnologias } }: { resultado: Result
         )}
       </div>
 
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <dl className={cn("grid grid-cols-1 gap-3", impacto ? "sm:grid-cols-2 md:grid-cols-4" : "sm:grid-cols-3")}>
         <Tarjeta titulo="Puntaje final" detalle={`corte de aprobación: ${plantilla.puntajeAprobacion}`}>
           {puntajeObtenido} / {puntajeMaximo}
         </Tarjeta>
@@ -67,6 +67,11 @@ function Informe({ resultado: { evaluacion, tecnologias } }: { resultado: Result
           <span className={aprobada ? "text-primary" : "text-destructive"}>{aprobada ? "Aprobada" : "Desaprobada"}</span>
         </Tarjeta>
         <Tarjeta titulo="Tecnologías con brecha">{brechas}</Tarjeta>
+        {impacto && (
+          <Tarjeta titulo="Impacto en ROI" detalle={`perfil ${impacto.perfil}`}>
+            {variacionDeRoi(impacto)}
+          </Tarjeta>
+        )}
       </dl>
 
       <section className="space-y-3 rounded-lg border border-border bg-card p-4 sm:p-5">
@@ -82,9 +87,36 @@ function Informe({ resultado: { evaluacion, tecnologias } }: { resultado: Result
         )}
       </section>
 
+      {/* Only the Postulante gets an impact, and there is nothing to say of a test with no technology. */}
+      {impacto && tecnologias.length > 0 && (
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4 sm:p-5">
+          <h2 className="font-semibold text-foreground text-sm">Impacto en el análisis</h2>
+          <ul className="space-y-1">
+            {tecnologias.map(({ tecnologia, aprobada: alcanzada }) => (
+              <li key={tecnologia} className="wrap-break-word text-foreground text-sm">
+                {tecnologia}: {alcanzada ? "medida y aprobada" : "medida por debajo del corte"}
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground text-xs">En tu analítica cuenta la medición más reciente de cada tecnología, por encima de los rechazos y del feedback.</p>
+          {canOpen("/analytics") && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/analytics">Ver heatmap completo</Link>
+            </Button>
+          )}
+        </section>
+      )}
+
       <p className="text-muted-foreground text-xs">El veredicto es inmutable. Una revisión requiere asignar una nueva evaluación.</p>
     </div>
   );
+}
+
+/** How much this evaluation moves the profile's ROI, in percentage points. */
+function variacionDeRoi({ antes, despues }: NonNullable<ResultadoEvaluacion["impacto"]>): string {
+  const puntos = (despues - antes) * 100;
+
+  return puntos > 0 ? `+${puntos.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : "Sin cambios";
 }
 
 /** One technology: its bar, percentage and points, and in words whether it reached the cut. */

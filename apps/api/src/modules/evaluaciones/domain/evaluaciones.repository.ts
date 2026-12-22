@@ -19,6 +19,17 @@ export interface RamaDeEvaluacion {
   postulante: string;
 }
 
+/** The ROI, today, of the CvVersion an evaluation's branch applied with. */
+export interface RendimientoDelPerfil {
+  /** The version's name. */
+  perfil: string;
+  postulaciones: number;
+  /** How many of those applications count as an interview. */
+  entrevistas: number;
+  /** Whether the evaluation's branch would not count without this evaluation: no interview, no other approved one. */
+  soloPorEsta: boolean;
+}
+
 export interface EvaluacionConRama {
   evaluacion: EvaluacionTecnica;
   rama: RamaDeEvaluacion;
@@ -52,4 +63,6 @@ export interface RepositorioEvaluaciones {
   reclamarRecordatorios(ahora: Date): Promise<EvaluacionConRama[]>;
   /** The technologies that the branch's Vacante asks for; null unless the Recruiter is its responsible. */
   tecnologiasDeRama(ramaId: string, recruiterId: string): Promise<Tecnologia[] | null>;
+  /** Of the CvVersion of the branch of an evaluation that exists. */
+  rendimientoDelPerfil(evaluacionId: string): Promise<RendimientoDelPerfil>;
 }

@@ -201,6 +201,8 @@ describe("Evaluaciones técnicas (e2e)", () => {
       expect(resultado.evaluacion).toMatchObject({ puntajeObtenido: 0, puntajeMaximo: 10, aprobada: false });
       expect(resultado.tecnologias).toEqual([{ tecnologia: "Node.js", puntajeObtenido: 0, puntajeMaximo: 10, aprobada: false }]);
       expect(JSON.stringify(resultado)).not.toContain("esCorrecta");
+      // Only the Postulante reads the impact on their profile's ROI; a failed test moves none.
+      expect(resultado.impacto).toEqual(quien === postulante ? { perfil: expect.any(String), antes: resultado.impacto?.despues, despues: expect.any(Number) } : null);
     }
 
     await get(colega, `${ruta}/resultado`).expect(404);

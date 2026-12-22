@@ -10,17 +10,33 @@ function makeLogger(): AppLogger {
 describe("GetProfileRoiUseCase", () => {
   it("returns per-CV ROI sorted with the best-performing CV first", async () => {
     const rows: AnalyticsApplicationRow[] = [
-      { id: "a", cvVersionId: "cv-low", cvVersion: "v1", postulante: "Ana", status: "Enviado", techStack: [], source: null, hitoStatuses: [], habilidadesFaltantes: [] },
+      {
+        id: "a",
+        cvVersionId: "cv-low",
+        cvVersion: "v1",
+        postulanteId: "ana",
+        postulante: "Ana",
+        status: "Enviado",
+        techStack: [],
+        source: null,
+        hitoStatuses: [],
+        habilidadesFaltantes: [],
+        entrevistaObtenida: false,
+        resultados: [],
+      },
       {
         id: "b",
         cvVersionId: "cv-high",
         cvVersion: "v1",
+        postulanteId: "ana",
         postulante: "Ana",
         status: "Oferta",
         techStack: [],
         source: null,
         hitoStatuses: ["Entrevista Técnica"],
         habilidadesFaltantes: [],
+        entrevistaObtenida: true,
+        resultados: [],
       },
     ];
     const repo = {

@@ -1,10 +1,12 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { NotFoundException } from "@nestjs/common";
+import type { EvaluacionEstado } from "@repo/models";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { applications, cvVersions, empresas, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, evaluacionesTecnicas, hitos, plantillasTest, usuarios, vacantes } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
+import { DrizzleAnalyticsReadRepository } from "../../analytics/infrastructure/drizzle-analytics-read.repository";
 import { DrizzleCvVersionRepository } from "./drizzle-cv-version.repository";
 
 describe("DrizzleCvVersionRepository", () => {
@@ -186,5 +188,81 @@ describe("DrizzleCvVersionRepository", () => {
 
   it("throws NotFoundException when the cv version does not belong to the user", async () => {
     await expect(repo.setSnapshotVacante(cvVersionId, await otroUsuario(), vacanteId)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  describe("computeRendimiento and the analytics", () => {
+    const analitica = new DrizzleAnalyticsReadRepository(db);
+
+    /** A branch applied with the version, with or without the Hito of an interview and with the given evaluations. */
+    async function seedRama({ hito = false, evaluaciones = [] }: { hito?: boolean; evaluaciones?: Array<{ estado: EvaluacionEstado; aprobada: boolean | null }> } = {}) {
+      const [rama] = await db
+        .insert(applications)
+        .values({ usuarioId: userId, vacanteId, cvVersionId, status: "Enviado", appliedDate: "2026-12-01", lastUpdated: "2026-12-01" })
+        .returning();
+
+      if (!rama) {
+        throw new Error("Failed to seed the branch");
+      }
+
+      if (hito) {
+        await db.insert(hitos).values({ ramaId: rama.id, tipo: "Entrevista Técnica", date: "2026-12-02", status: "Entrevista Técnica" });
+      }
+
+      for (const { estado, aprobada } of evaluaciones) {
+        const [plantilla] = await db
+          .insert(plantillasTest)
+          .values({ titulo: "Backend", tecnologias: ["Node.js"], duracionMinutos: 45, puntajeAprobacion: 60, version: "1.0", familiaId: randomUUID() })
+          .returning();
+
+        if (!plantilla) {
+          throw new Error("Failed to seed the template");
+        }
+
+        await db.insert(evaluacionesTecnicas).values({
+          ramaId: rama.id,
+          plantillaId: plantilla.id,
+          recruiterUsuarioId: userId,
+          fechaAsignacion: new Date(),
+          fechaLimite: new Date(),
+          fechaVeredicto: aprobada === null ? null : new Date(),
+          estado,
+          puntajeMaximo: 100,
+          aprobada,
+        });
+      }
+
+      return rama.id;
+    }
+
+    const aprobada = { estado: "Corregida" as const, aprobada: true };
+
+    it("count the same interviews: with a Hito, an approved evaluation, both or neither, once per branch", async () => {
+      const esperadas = [await seedRama({ hito: true }), await seedRama({ evaluaciones: [aprobada, aprobada] }), await seedRama({ hito: true, evaluaciones: [aprobada] })];
+      await seedRama();
+      await seedRama({ evaluaciones: [{ estado: "Corregida", aprobada: false }] });
+      // Cancelled or expired without a verdict: neither changes anything (invariant 20).
+      await seedRama({
+        evaluaciones: [
+          { estado: "Archivada", aprobada: null },
+          { estado: "Vencida", aprobada: null },
+        ],
+      });
+
+      const leidas = await analitica.findApplicationsByUser(userId);
+
+      expect(await repo.computeRendimiento(cvVersionId)).toEqual({ applications: 6, interviews: 3 });
+      expect(
+        leidas
+          .filter((fila) => fila.entrevistaObtenida)
+          .map((fila) => fila.id)
+          .sort(),
+      ).toEqual(esperadas.sort());
+    });
+
+    it("keep the verdict of an evaluation archived after it", async () => {
+      await seedRama({ evaluaciones: [{ estado: "Archivada", aprobada: true }] });
+
+      expect(await repo.computeRendimiento(cvVersionId)).toEqual({ applications: 1, interviews: 1 });
+    });
   });
 });

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { errorResult, okResult } from "@/test/api-error-fixture";
 import { evaluacion, resultado } from "@/test/evaluacion-fixture";
 import { isolateLocalStorage } from "@/test/isolated-storage";
-import { ALL_POSTULANTE_CODES, sessionWith } from "@/test/session-fixture";
+import { ALL_POSTULANTE_CODES, RECRUITER_CODES, sessionWith } from "@/test/session-fixture";
 import { renderWithClient } from "@/test/test-utils";
 import { setAuthToken } from "@/utilities/auth-token.utility";
 
@@ -58,9 +58,47 @@ describe("ResultadoView", () => {
     expect(screen.queryByText(SIN_TECNOLOGIA)).not.toBeInTheDocument();
   });
 
+  it("tells the Postulante what the result moves on their profile and in their analytics", async () => {
+    renderWithClient(<ResultadoView id={id} />);
+
+    expect(await screen.findByText("Impacto en ROI")).toBeInTheDocument();
+    expect(tarjeta("Impacto en ROI")).toHaveTextContent("+12,5%");
+    expect(tarjeta("Impacto en ROI")).toHaveTextContent("perfil v2.1 — React");
+    expect(screen.getByRole("heading", { name: "Impacto en el análisis" })).toBeInTheDocument();
+    expect(screen.getByText("React: medida y aprobada")).toHaveRole("listitem");
+    expect(screen.getByText("TypeScript: medida por debajo del corte")).toBeInTheDocument();
+    expect(screen.getByText("En tu analítica cuenta la medición más reciente de cada tecnología, por encima de los rechazos y del feedback.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Ver heatmap completo" })).toHaveAttribute("href", "/analytics");
+  });
+
+  it("says there is no change when the ROI stays as it was", async () => {
+    vi.mocked(evaluaciones_service.resultado).mockResolvedValue(okResult(resultado({ impacto: { perfil: "v2.1 — React", antes: 0.5, despues: 0.5 } })));
+    renderWithClient(<ResultadoView id={id} />);
+
+    expect(await screen.findByText("Impacto en ROI")).toBeInTheDocument();
+    expect(tarjeta("Impacto en ROI")).toHaveTextContent("Sin cambios");
+  });
+
+  it("shows the Recruiter no impact", async () => {
+    vi.mocked(auth_service.me).mockResolvedValue(okResult(sessionWith(RECRUITER_CODES)));
+    vi.mocked(evaluaciones_service.resultado).mockResolvedValue(okResult(resultado({ impacto: null })));
+    renderWithClient(<ResultadoView id={id} />);
+
+    expect(await screen.findByRole("heading", { name: "Resultado de la evaluación" })).toBeInTheDocument();
+    expect(screen.queryByText("Impacto en ROI")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Impacto en el análisis" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ver heatmap completo" })).not.toBeInTheDocument();
+  });
+
   it("warns that there is only an overall score when no question declares a technology", async () => {
     vi.mocked(evaluaciones_service.resultado).mockResolvedValue(
-      okResult(resultado({ evaluacion: evaluacion({ estado: "Corregida", fechaVeredicto: "2026-12-23T15:00:00.000Z", puntajeObtenido: 4, aprobada: false }), tecnologias: [] })),
+      okResult(
+        resultado({
+          evaluacion: evaluacion({ estado: "Corregida", fechaVeredicto: "2026-12-23T15:00:00.000Z", puntajeObtenido: 4, aprobada: false }),
+          tecnologias: [],
+          impacto: null,
+        }),
+      ),
     );
     renderWithClient(<ResultadoView id={id} />);
 

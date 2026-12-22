@@ -39,7 +39,7 @@ describe("conversionSchema", () => {
 });
 
 describe("techHeatmapSchema", () => {
-  const valid = { technology: "Java", applications: 8, rejections: 5, advances: 3 };
+  const valid = { technology: "Java", applications: 8, rejections: 5, advances: 3, testsPassed: 1, testsFailed: 2 };
 
   it("parses a valid heatmap entry", () => {
     expect(techHeatmapSchema.parse(valid)).toEqual(valid);
@@ -48,10 +48,15 @@ describe("techHeatmapSchema", () => {
   it("rejects an empty technology", () => {
     expect(techHeatmapSchema.safeParse({ ...valid, technology: "" }).success).toBe(false);
   });
+
+  it.each(["testsPassed", "testsFailed"])("requires a %s count that is not negative", (field) => {
+    expect(techHeatmapSchema.safeParse({ ...valid, [field]: -1 }).success).toBe(false);
+    expect(techHeatmapSchema.safeParse({ ...valid, [field]: undefined }).success).toBe(false);
+  });
 });
 
 describe("skillGapSchema", () => {
-  const valid = { skill: "Java", missingCount: 4 };
+  const valid = { skill: "Java", missingCount: 4, measured: false };
 
   it("parses a valid skill gap entry", () => {
     expect(skillGapSchema.parse(valid)).toEqual(valid);
@@ -59,6 +64,10 @@ describe("skillGapSchema", () => {
 
   it("rejects a negative missingCount", () => {
     expect(skillGapSchema.safeParse({ ...valid, missingCount: -1 }).success).toBe(false);
+  });
+
+  it("says whether the gap was measured", () => {
+    expect(skillGapSchema.safeParse({ ...valid, measured: undefined }).success).toBe(false);
   });
 });
 
@@ -94,8 +103,8 @@ describe("analyticsOverviewSchema", () => {
   const valid = {
     conversion: [{ stage: "Enviado", count: 10, conversionRate: 1 }],
     roi: [{ cvVersionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301", cvVersion: "v1", postulante: "Ana", applications: 10, interviews: 3, roi: 0.3 }],
-    heatmap: [{ technology: "Java", applications: 8, rejections: 5, advances: 3 }],
-    gaps: [{ skill: "Java", missingCount: 4 }],
+    heatmap: [{ technology: "Java", applications: 8, rejections: 5, advances: 3, testsPassed: 0, testsFailed: 1 }],
+    gaps: [{ skill: "Java", missingCount: 4, measured: true }],
     sources: [{ source: "LinkedIn", count: 7 }],
     stats: { roiGlobal: 0.35, gapHabilidades: ["Java"] },
   };

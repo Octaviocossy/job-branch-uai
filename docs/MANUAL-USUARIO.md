@@ -333,15 +333,15 @@ archivado, no.
 
 Acciones de cada tarjeta:
 
-| Acción | Qué hace |
-|---|---|
-| **"Subir archivo"** / **"Reemplazar archivo"** | Adjunta el CV (`.pdf` o `.docx`, hasta 10 MB) |
-| **"Ver archivo"** | Descarga el CV |
-| **"Editar"** | Abre **"Editar versión de CV"**; se guarda con **"Guardar cambios"** |
-| **"Establecer como salida"** | La marca como Perfil de Salida (solo puede haber una) |
-| **"Ver ramas"** | Abre **Ramas** filtrada por esta versión |
-| **"Archivar"** | Deja de poder usarse en postulaciones nuevas; su historial se conserva |
-| **"Desarchivar"** | La devuelve a *disponible* (no vuelve a ser de salida) |
+| Acción | Qué hace | Cuándo aparece |
+|---|---|---|
+| **"Subir archivo"** / **"Reemplazar archivo"** | Adjunta el CV (`.pdf` o `.docx`, hasta 10 MB) | Versión no archivada y todavía sin postulaciones |
+| **"Ver archivo"** | Descarga el CV | Si la versión tiene un archivo |
+| **"Editar"** | Abre **"Editar versión de CV"**; se guarda con **"Guardar cambios"** | Versión no archivada |
+| **"Establecer como salida"** | La marca como Perfil de Salida (solo puede haber una) | Versión no archivada que no es la de salida; deshabilitada en un borrador |
+| **"Ver ramas"** | Abre **Ramas** filtrada por esta versión | Versión no archivada |
+| **"Archivar"** | Deja de poder usarse en postulaciones nuevas; su historial se conserva | Versión disponible o de salida; un borrador no se puede archivar |
+| **"Desarchivar"** | La devuelve a *disponible* (no vuelve a ser de salida) | Versión archivada |
 
 **¿Por qué no puedo cambiar el nombre, la carta o el archivo de una versión?** Porque ya se usó en
 una postulación: desde ese momento quedan congelados, para que sepas exactamente qué recibió cada
@@ -669,7 +669,8 @@ día.
 
 **¿Puedo borrar una rama o un CV?**
 No se borran: las ramas y las versiones de CV se **archivan**, y los hitos son inmutables: son tu
-historial. Solo se puede descartar una vacante en borrador y eliminar una alerta.
+historial. Una versión de CV en **borrador** no se puede borrar ni archivar. Solo se puede descartar
+una vacante en borrador y eliminar una alerta.
 
 **No recuerdo qué versión de CV mandé a cada empresa**
 Está en el detalle de cada rama, en la tarjeta **"Perfil Utilizado"**, y en el chip de la tarjeta

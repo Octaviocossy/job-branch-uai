@@ -1,5 +1,10 @@
 # Guía de Arquitectura de JobBranch — Manual de estudio
 
+> **Outdated (notice added on 2026-12-22).** This study guide describes the code as it was before
+> publications, notifications and iteration 1. What it says about which modules are built, the
+> Application states, the follow-up and soft delete no longer holds. For the current system see
+> [DOCUMENTACION.md](./DOCUMENTACION.md) and [MANUAL-USUARIO.md](./MANUAL-USUARIO.md).
+
 > Documento de estudio para la materia **Ingeniería de Software** (Iteración 1) y **Trabajo de
 > Diploma** (Iteración 2), alumno: **Ailén Rodríguez**. Explica cómo funciona el sistema real
 > (código del repositorio), dónde vive cada cosa que menciona el documento de iteración, cómo se

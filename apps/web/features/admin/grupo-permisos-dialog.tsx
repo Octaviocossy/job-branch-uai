@@ -58,7 +58,7 @@ function findMovedComponents(catalog: CatalogoMatriz, groups: GrupoPermisos[], s
 export function GrupoPermisosDialog({ open, onOpenChange, group }: GrupoPermisosDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{group ? "Editar grupo de permisos" : "Nuevo grupo de permisos"}</DialogTitle>
           <DialogDescription>Un grupo reúne Acciones existentes. Una Acción pertenece a un solo grupo, así que agregarla acá la mueve.</DialogDescription>

@@ -21,5 +21,7 @@ filter on `recruiter_usuario_id` or `estado`. A hand-typed Application always cr
 external row and never attaches to a published vacancy that happens to look the same.
 
 Who works on an Application depends on which kind it is (invariant 26): the responsible Recruiter
-on a published one, the Postulante on an external one. The analytics and the follow-up therefore
-filter by `recruiter_usuario_id`.
+on a published one, the Postulante on an external one. The follow-up, and the missing skills the
+analytics read from Feedback, therefore split by `recruiter_usuario_id`: a Recruiter's assigned
+branches, a Postulante's external ones. The rest of the analytics counts every Application the
+Usuario is on, so a Postulante's published ones count too.

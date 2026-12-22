@@ -1,7 +1,7 @@
 import type { ProblemaPlantilla } from "@repo/models";
 import { describe, expect, it } from "vitest";
 import { makeCodigo, makeDatosPlantilla, makeOpcionMultiple, makePlantilla, PUBLICADA } from "../../../../test/setup/evaluaciones-doubles";
-import { PlantillaIncompletaError, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
+import { PlantillaEnUsoError, PlantillaIncompletaError, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
 import { PlantillaTest } from "./plantilla-test";
 import { OpcionRespuesta } from "./pregunta";
 
@@ -143,6 +143,34 @@ describe("editar", () => {
       { campo: "puntajeAprobacion", mensaje: "El puntaje de aprobación no puede superar los 40 puntos de la plantilla" },
     ]);
     expect(plantilla.toModel()).toEqual(antes);
+  });
+});
+
+describe("a template already assigned", () => {
+  const asignada = () => makePlantilla({ activa: true, fechaPublicacion: PUBLICADA, evaluaciones: 2 });
+
+  it("refuses to be edited, and changes nothing (PLANTILLA_EN_USO)", () => {
+    const plantilla = asignada();
+    const antes = plantilla.toModel();
+
+    expect(() => plantilla.editar(makeDatosPlantilla({ titulo: "Otro" }))).toThrow(PlantillaEnUsoError);
+    expect(plantilla.toModel()).toEqual(antes);
+  });
+
+  it("derives a new version that nothing was assigned from, and can be edited", () => {
+    const nueva = asignada().clonarVersion(["1.0"]);
+
+    nueva.editar(makeDatosPlantilla({ titulo: "Otro" }));
+
+    expect(nueva.toResumen()).toMatchObject({ titulo: "Otro", evaluaciones: 0 });
+  });
+
+  it("can still be archived", () => {
+    const plantilla = asignada();
+
+    plantilla.archivar();
+
+    expect(plantilla.toResumen()).toMatchObject({ estado: "Archivada", evaluaciones: 2 });
   });
 });
 

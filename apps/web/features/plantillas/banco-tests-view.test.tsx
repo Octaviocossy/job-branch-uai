@@ -24,7 +24,7 @@ const BORRADOR = plantillaResumen({
   cantidadPreguntas: 1,
 });
 const SQL = plantillaResumen({ id: "44444444-4444-4444-8444-444444444444", titulo: "SQL y modelado", tecnologias: ["PostgreSQL"] });
-const REACT = plantillaResumen({ version: "1.2" });
+const REACT = plantillaResumen({ version: "1.2", evaluaciones: 3 });
 
 const titulos = () =>
   within(screen.getByRole("list", { name: "Plantillas" }))
@@ -50,6 +50,7 @@ describe("BancoTestsView", () => {
     expect(contador("En borrador")).toBe("1");
     // React, TypeScript and PostgreSQL: only the active ones cover a technology.
     expect(contador("Tecnologías cubiertas")).toBe("3");
+    expect(contador("Evaluaciones generadas")).toBe("3");
     expect(titulos()).toEqual(["React avanzado", "SQL y modelado", "Go concurrente", "Angular básico"]);
 
     const [react] = within(screen.getByRole("list", { name: "Plantillas" })).getAllByRole("listitem");

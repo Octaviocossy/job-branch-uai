@@ -12,6 +12,7 @@ export function plantillaResumen(overrides: Partial<PlantillaResumen> = {}): Pla
     puntajeAprobacion: 12,
     puntajeTotal: 20,
     cantidadPreguntas: 2,
+    evaluaciones: 0,
     ...overrides,
   };
 }

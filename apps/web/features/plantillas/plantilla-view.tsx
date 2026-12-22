@@ -25,7 +25,8 @@ export function PlantillaView({ id }: { id: string }) {
 
   const plantilla = result.value;
 
-  if (plantilla.estado === "Archivada") {
+  // Once assigned it is not edited either: a new version is derived from it.
+  if (plantilla.estado === "Archivada" || plantilla.evaluaciones > 0) {
     return <PlantillaSoloLectura plantilla={plantilla} acciones={<Acciones plantilla={plantilla} />} />;
   }
 
@@ -133,13 +134,17 @@ function Acciones({ plantilla: { id, titulo, estado }, onArchivada }: AccionesPr
 
 function PlantillaSoloLectura({ plantilla, acciones }: { plantilla: PlantillaTest; acciones: React.ReactNode }) {
   const { titulo, version, estado, descripcion, tecnologias, duracionMinutos, puntajeAprobacion, puntajeTotal, preguntas } = plantilla;
+  const motivo =
+    estado === "Archivada"
+      ? "Una plantilla archivada no se puede editar ni volver a activar."
+      : "La plantilla ya tiene evaluaciones asignadas y no se puede editar. Para cambiarla, derivá una nueva versión.";
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
       <PlantillaEncabezado titulo={titulo} version={version} estado={estado} acciones={acciones} />
 
       <div className="space-y-3 rounded-lg border border-border bg-card p-4 sm:p-5">
-        <p className="text-sm text-muted-foreground">Una plantilla archivada no se puede editar ni volver a activar.</p>
+        <p className="text-sm text-muted-foreground">{motivo}</p>
         {descripcion && <p className="wrap-break-word whitespace-pre-wrap text-sm text-foreground">{descripcion}</p>}
         <div className="flex flex-wrap gap-1">
           {tecnologias.map((tecnologia) => (

@@ -92,6 +92,8 @@ export const plantillaResumenSchema = z.object({
   puntajeAprobacion: z.number().int(),
   puntajeTotal: z.number().int(),
   cantidadPreguntas: z.number().int().nonnegative(),
+  /** How many evaluations were assigned from it. With any, it is no longer edited, only derived. */
+  evaluaciones: z.number().int().nonnegative(),
 });
 
 export const plantillaTestSchema = plantillaResumenSchema.extend({

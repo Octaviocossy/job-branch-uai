@@ -5,8 +5,8 @@ import type { ContextoSeguridad } from "../../../security/domain/contexto-seguri
 import { NOTIFICACION_REPOSITORY, type NotificacionRepository } from "../../domain/notificacion.repository";
 import { ORIGEN_NOTIFICACION_REPOSITORY, type OrigenNotificacionRepository } from "../../domain/origen-notificacion.repository";
 
-/** The Accion the origin's own screen needs. Evaluations have no screen yet. */
-const ACCION_POR_ORIGEN: Record<TipoOrigen, string | null> = { Vacante: "vacante.view", Rama: "branch.view", Chat: "chat.list", Evaluacion: null };
+/** The Accion the origin's own screen needs. */
+const ACCION_POR_ORIGEN: Record<TipoOrigen, string> = { Vacante: "vacante.view", Rama: "branch.view", Chat: "chat.list", Evaluacion: "evaluacion.view" };
 
 /** Marks the notification as read and says whether its origin can still be opened (RF_Core_29). */
 @Injectable()
@@ -31,8 +31,7 @@ export class AbrirNotificacionUseCase {
     await this.notificaciones.guardar(notificacion);
 
     const { tipoOrigen, idOrigen } = notificacion.datos;
-    const accion = ACCION_POR_ORIGEN[tipoOrigen];
-    const accesible = accion !== null && contexto.tienePermiso(accion) && (await this.origenes.esAccesiblePor(usuarioId, tipoOrigen, idOrigen));
+    const accesible = contexto.tienePermiso(ACCION_POR_ORIGEN[tipoOrigen]) && (await this.origenes.esAccesiblePor(usuarioId, tipoOrigen, idOrigen));
 
     return { notificacion: notificacion.toModel(), accesible };
   }

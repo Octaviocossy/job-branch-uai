@@ -5,7 +5,9 @@ import type { EmitirNotificacionUseCase } from "./use-cases/emitir-notificacion.
 interface AvisoRama {
   ramaId: string;
   tipo: NotificacionTipo;
-  tipoOrigen: Extract<TipoOrigen, "Rama" | "Chat">;
+  tipoOrigen: Extract<TipoOrigen, "Rama" | "Chat" | "Evaluacion">;
+  /** What opening the notice leads to; the branch itself unless given. */
+  idOrigen?: string;
   claveEvento: string;
   destinatarios: (string | null)[];
   redactar: (rama: DescripcionRama) => { titulo: string; mensaje: string };
@@ -15,7 +17,7 @@ interface AvisoRama {
 export async function notificarRama(
   origenes: OrigenNotificacionRepository,
   emitir: EmitirNotificacionUseCase,
-  { ramaId, destinatarios, redactar, ...aviso }: AvisoRama,
+  { ramaId, destinatarios, redactar, idOrigen = ramaId, ...aviso }: AvisoRama,
 ): Promise<void> {
   const rama = await origenes.describirRama(ramaId);
 
@@ -25,7 +27,7 @@ export async function notificarRama(
 
   for (const usuarioId of destinatarios) {
     if (usuarioId) {
-      await emitir.execute({ ...aviso, ...redactar(rama), usuarioId, idOrigen: ramaId });
+      await emitir.execute({ ...aviso, ...redactar(rama), usuarioId, idOrigen });
     }
   }
 }

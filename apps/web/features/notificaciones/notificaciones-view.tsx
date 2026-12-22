@@ -25,7 +25,7 @@ const VISTAS: ReadonlyArray<{ vista: NotificacionVista; label: string; vacia: st
 
 const PREFERENCIAS_HREF = "/configuracion/notificaciones";
 
-function rutaDe({ tipoOrigen, idOrigen }: Notificacion): string | null {
+function rutaDe({ tipoOrigen, idOrigen }: Notificacion): string {
   switch (tipoOrigen) {
     case "Vacante":
       return `/vacantes/${idOrigen}`;
@@ -33,7 +33,7 @@ function rutaDe({ tipoOrigen, idOrigen }: Notificacion): string | null {
     case "Chat":
       return `/branches/${idOrigen}`;
     case "Evaluacion":
-      return null; // no screen shows an evaluation yet
+      return `/evaluaciones/${idOrigen}`;
   }
 }
 
@@ -76,10 +76,8 @@ export function NotificacionesView() {
       return;
     }
 
-    const ruta = rutaDe(notificacion);
-
-    if (result.value.accesible && ruta) {
-      router.push(ruta);
+    if (result.value.accesible) {
+      router.push(rutaDe(notificacion));
     } else {
       setAviso("El contenido de esta notificación ya no está disponible.");
     }

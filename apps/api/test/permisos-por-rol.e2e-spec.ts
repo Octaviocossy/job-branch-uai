@@ -25,19 +25,23 @@ const RECRUITER = { recruiterId: "00000000-0000-4000-8000-000000000000" };
 /** The Feedback of a Hito of a branch that does not exist: 404 past the permission check. */
 const FEEDBACK = "/branches/00000000-0000-4000-8000-000000000000/hitos/00000000-0000-4000-8000-000000000000/feedback";
 
+/** Choosing a template for, and assigning one to, a branch that does not exist: 404 past the permission check. */
+const PLANTILLAS_DE_RAMA = "/evaluaciones/plantillas?ramaId=00000000-0000-4000-8000-000000000000";
+const ASIGNACION = { ramaId: "00000000-0000-4000-8000-000000000000", plantillaId: "00000000-0000-4000-8000-000000000000", fechaLimite: "2099-01-01T00:00:00Z" };
+
 /** What each role's default matrix serves (200) and refuses (403) on a representative read route per Modulo. */
 const POR_ROL: Record<PersonaTipo, { permitidas: string[]; rechazadas: string[] }> = {
   postulante: {
-    permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup", "/vacantes"],
+    permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup", "/vacantes", "/evaluaciones"],
     rechazadas: ["/users", "/security/groups", "/backup", "/postulantes", "/admin/branches", "/recruiters", "/personas/me", "/plantillas"],
   },
   recruiter: {
-    permitidas: ["/branches", "/analytics/overview", "/followup", "/postulantes", "/personas/me", "/plantillas"],
+    permitidas: ["/branches", "/analytics/overview", "/followup", "/postulantes", "/personas/me", "/plantillas", "/evaluaciones"],
     rechazadas: ["/cv-versions", "/backup", "/vacantes", "/admin/branches", "/recruiters"],
   },
   administrador: {
     permitidas: ["/users", "/security/groups", "/backup", "/admin/branches", "/recruiters"],
-    rechazadas: ["/branches", "/cv-versions", "/vacantes", "/postulantes", "/personas/me", "/plantillas", CHAT],
+    rechazadas: ["/branches", "/cv-versions", "/vacantes", "/postulantes", "/personas/me", "/plantillas", "/evaluaciones", CHAT],
   },
 };
 
@@ -88,6 +92,16 @@ describe("Permissions by role (e2e)", () => {
     expect((await editarCv(rol)).status).toBe(403);
     expect((await post(rol, `${CV_VERSION}/unarchive`)).status).toBe(403);
     expect((await get(rol, `${CV_VERSION}/file`)).status).toBe(403);
+  });
+
+  it("recruiter passes the permission check of choosing and assigning a test", async () => {
+    expect((await get("recruiter", PLANTILLAS_DE_RAMA)).status).toBe(404);
+    expect((await post("recruiter", "/evaluaciones", ASIGNACION)).status).toBe(404);
+  });
+
+  it.each(["postulante", "administrador"] as const)("%s cannot choose or assign a test", async (rol) => {
+    expect((await get(rol, PLANTILLAS_DE_RAMA)).status).toBe(403);
+    expect((await post(rol, "/evaluaciones", ASIGNACION)).status).toBe(403);
   });
 
   it("recruiter passes the permission check of opening the CV of a branch", async () => {

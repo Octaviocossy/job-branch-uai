@@ -697,6 +697,7 @@ async function main() {
     await tx.delete(schema.conversaciones);
     await tx.delete(schema.feedback);
     await tx.delete(schema.recordatorios);
+    await tx.delete(schema.evaluacionesTecnicas);
     await tx.delete(schema.hitos);
     await tx.delete(schema.applications);
     // A CvVersion can reference the vacante it was snapshotted for.

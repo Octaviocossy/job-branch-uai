@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PlantillaEstado, PlantillaModalidad, PlantillaResumen, PlantillaTest as PlantillaTestModel, ProblemaPlantilla, Tecnologia } from "@repo/models";
-import { PlantillaIncompletaError, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
+import { PlantillaEnUsoError, PlantillaIncompletaError, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
 import type { Pregunta } from "./pregunta";
 
 const PRIMERA_VERSION = "1.0";
@@ -23,6 +23,8 @@ export interface PlantillaProps extends DatosPlantilla {
   activa: boolean;
   /** Null until first published. */
   fechaPublicacion: Date | null;
+  /** How many evaluations were assigned from this version. Read with it, never written. */
+  evaluaciones: number;
 }
 
 /**
@@ -35,7 +37,7 @@ export class PlantillaTest {
   static borrador(datos: DatosPlantilla): PlantillaTest {
     const id = randomUUID();
 
-    return new PlantillaTest({ ...datos, id, familiaId: id, version: PRIMERA_VERSION, activa: false, fechaPublicacion: null });
+    return new PlantillaTest({ ...datos, id, familiaId: id, version: PRIMERA_VERSION, activa: false, fechaPublicacion: null, evaluaciones: 0 });
   }
 
   static hidratar(props: PlantillaProps): PlantillaTest {
@@ -81,6 +83,10 @@ export class PlantillaTest {
   editar(datos: DatosPlantilla): void {
     this.exigirEstado(["Borrador", "Activa"], "editar");
 
+    if (this.props.evaluaciones > 0) {
+      throw new PlantillaEnUsoError();
+    }
+
     if (this.estado === "Activa") {
       exigirPublicable(datos);
     }
@@ -110,6 +116,7 @@ export class PlantillaTest {
       version: `1.${ultima + 1}`,
       activa: false,
       fechaPublicacion: null,
+      evaluaciones: 0,
       tecnologias: [...this.props.tecnologias],
       preguntas: this.props.preguntas.map((pregunta) => pregunta.copiar()),
     });
@@ -121,7 +128,7 @@ export class PlantillaTest {
   }
 
   toResumen(): PlantillaResumen {
-    const { id, titulo, version, tecnologias, duracionMinutos, puntajeAprobacion, preguntas } = this.props;
+    const { id, titulo, version, tecnologias, duracionMinutos, puntajeAprobacion, preguntas, evaluaciones } = this.props;
 
     return {
       id,
@@ -134,6 +141,7 @@ export class PlantillaTest {
       puntajeAprobacion,
       puntajeTotal: this.puntajeTotal(),
       cantidadPreguntas: preguntas.length,
+      evaluaciones,
     };
   }
 

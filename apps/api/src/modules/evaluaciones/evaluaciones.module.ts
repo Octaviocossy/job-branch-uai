@@ -1,18 +1,27 @@
 import { Module } from "@nestjs/common";
+import { RamaCerradaListener } from "./application/listeners/rama-cerrada.listener";
 import { ActualizarPlantillaUseCase } from "./application/use-cases/actualizar-plantilla.use-case";
 import { ArchivarPlantillaUseCase } from "./application/use-cases/archivar-plantilla.use-case";
+import { AsignarEvaluacionUseCase } from "./application/use-cases/asignar-evaluacion.use-case";
+import { CerrarEvaluacionesDeRamaUseCase } from "./application/use-cases/cerrar-evaluaciones-de-rama.use-case";
 import { CrearPlantillaUseCase } from "./application/use-cases/crear-plantilla.use-case";
 import { DerivarPlantillaUseCase } from "./application/use-cases/derivar-plantilla.use-case";
 import { DescartarPlantillaUseCase } from "./application/use-cases/descartar-plantilla.use-case";
+import { ListarEvaluacionesUseCase } from "./application/use-cases/listar-evaluaciones.use-case";
 import { ListarPlantillasUseCase } from "./application/use-cases/listar-plantillas.use-case";
+import { ListarPlantillasCompatiblesUseCase } from "./application/use-cases/listar-plantillas-compatibles.use-case";
 import { PublicarPlantillaUseCase } from "./application/use-cases/publicar-plantilla.use-case";
+import { VerEvaluacionUseCase } from "./application/use-cases/ver-evaluacion.use-case";
 import { VerPlantillaUseCase } from "./application/use-cases/ver-plantilla.use-case";
 import { CATALOGO_PLANTILLAS } from "./domain/catalogo-plantillas.repository";
+import { REPOSITORIO_EVALUACIONES } from "./domain/evaluaciones.repository";
 import { DrizzleCatalogoPlantillas } from "./infrastructure/drizzle-catalogo-plantillas.repository";
+import { DrizzleRepositorioEvaluaciones } from "./infrastructure/drizzle-evaluaciones.repository";
+import { EvaluacionesController } from "./presentation/evaluaciones.controller";
 import { PlantillasController } from "./presentation/plantillas.controller";
 
 @Module({
-  controllers: [PlantillasController],
+  controllers: [PlantillasController, EvaluacionesController],
   providers: [
     ListarPlantillasUseCase,
     VerPlantillaUseCase,
@@ -22,7 +31,14 @@ import { PlantillasController } from "./presentation/plantillas.controller";
     DerivarPlantillaUseCase,
     ArchivarPlantillaUseCase,
     DescartarPlantillaUseCase,
+    ListarEvaluacionesUseCase,
+    ListarPlantillasCompatiblesUseCase,
+    VerEvaluacionUseCase,
+    AsignarEvaluacionUseCase,
+    CerrarEvaluacionesDeRamaUseCase,
+    RamaCerradaListener,
     { provide: CATALOGO_PLANTILLAS, useClass: DrizzleCatalogoPlantillas },
+    { provide: REPOSITORIO_EVALUACIONES, useClass: DrizzleRepositorioEvaluaciones },
   ],
 })
 export class EvaluacionesModule {}

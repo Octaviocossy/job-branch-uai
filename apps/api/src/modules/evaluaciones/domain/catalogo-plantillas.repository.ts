@@ -1,3 +1,4 @@
+import type { Tecnologia } from "@repo/models";
 import type { PlantillaTest } from "./plantilla-test";
 
 export const CATALOGO_PLANTILLAS = Symbol("CATALOGO_PLANTILLAS");
@@ -8,6 +9,8 @@ export const CATALOGO_PLANTILLAS = Symbol("CATALOGO_PLANTILLAS");
  */
 export interface CatalogoPlantillas {
   listar(): Promise<PlantillaTest[]>;
+  /** The active templates that share at least one of the technologies, by title. */
+  buscarPorTecnologia(tecnologias: readonly Tecnologia[]): Promise<PlantillaTest[]>;
   buscarPorId(id: string): Promise<PlantillaTest | null>;
   agregar(plantilla: PlantillaTest): Promise<void>;
   /**

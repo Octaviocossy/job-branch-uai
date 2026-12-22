@@ -4,6 +4,7 @@ import { EstrategiaEmail } from "./application/estrategias/estrategia-email";
 import { EstrategiaInApp } from "./application/estrategias/estrategia-in-app";
 import { DespacharPendientesJob } from "./application/jobs/despachar-pendientes.job";
 import { CambioEstadoRamaListener } from "./application/listeners/cambio-estado-rama.listener";
+import { EvaluacionListener } from "./application/listeners/evaluacion.listener";
 import { MensajeEnviadoListener } from "./application/listeners/mensaje-enviado.listener";
 import { PersonaCreatedListener } from "./application/listeners/persona-created.listener";
 import { RecordatorioPendienteListener } from "./application/listeners/recordatorio-pendiente.listener";
@@ -56,6 +57,7 @@ import { PreferenciasController } from "./presentation/preferencias.controller";
     EstrategiaEmail,
     VacantePublicadaListener,
     CambioEstadoRamaListener,
+    EvaluacionListener,
     RecordatorioPendienteListener,
     MensajeEnviadoListener,
     PersonaCreatedListener,

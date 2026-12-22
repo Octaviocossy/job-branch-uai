@@ -24,6 +24,10 @@ vi.mock("@/services/applications.service", () => ({
 
 vi.mock("@/utilities/save-file.utility", () => ({ saveAs: vi.fn() }));
 
+vi.mock("@/services/evaluaciones.service", () => ({
+  evaluaciones_service: { list: vi.fn(), plantillas: vi.fn(), asignar: vi.fn() },
+}));
+
 vi.mock("@/services/chat.service", () => ({
   chat_service: { listMessages: vi.fn(), sendMessage: vi.fn() },
 }));
@@ -38,6 +42,7 @@ import { BranchDetailView } from "@/features/branches/branch-detail-view";
 import { applications_service } from "@/services/applications.service";
 import { auth_service } from "@/services/auth.service";
 import { chat_service } from "@/services/chat.service";
+import { evaluaciones_service } from "@/services/evaluaciones.service";
 import { saveAs } from "@/utilities/save-file.utility";
 
 const MELI = application({ id: "app-1", recruiter: { name: "Martina López", email: "martina@example.com" } });
@@ -111,6 +116,7 @@ describe("BranchDetailView by kind of branch", () => {
   isolateLocalStorage();
 
   beforeEach(() => {
+    vi.mocked(evaluaciones_service.list).mockReset().mockResolvedValue({ type: EResult.SUCCESS, value: [], status: 200 });
     Element.prototype.scrollTo = vi.fn();
     vi.mocked(chat_service.listMessages).mockReset().mockResolvedValue({ type: EResult.SUCCESS, value: [], status: 200 });
     vi.mocked(auth_service.me).mockReset();
@@ -180,6 +186,24 @@ describe("BranchDetailView by kind of branch", () => {
       expect(await screen.findByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.getByRole("link", { name: "martina@example.com" })).toBeInTheDocument();
+  });
+
+  const EVALUACIONES = { name: "Evaluaciones técnicas" };
+
+  it("shows both parties of a published branch its evaluations, and only its Recruiter assigns one", async () => {
+    show(PUBLICADA, ALL_POSTULANTE_CODES);
+
+    expect(await screen.findByRole("heading", EVALUACIONES)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Asignar evaluación técnica" })).not.toBeInTheDocument();
+    expect(evaluaciones_service.list).toHaveBeenCalledWith(PUBLICADA.id, expect.anything());
+  });
+
+  it("shows no evaluations on an external branch", async () => {
+    show(MELI, ALL_POSTULANTE_CODES);
+
+    expect(await screen.findByRole("button", { name: /Clonar/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", EVALUACIONES)).not.toBeInTheDocument();
+    expect(evaluaciones_service.list).not.toHaveBeenCalled();
   });
 
   const DE_LA_RECRUITER = { ...PUBLICADA, puedeGestionar: true };

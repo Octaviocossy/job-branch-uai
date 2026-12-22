@@ -6,6 +6,7 @@ export * from "./schemas/auth.schema";
 export * from "./schemas/chat.schema";
 export * from "./schemas/cv-version.schema";
 export * from "./schemas/empresa.schema";
+export * from "./schemas/evaluacion.schema";
 export * from "./schemas/feedback.schema";
 export * from "./schemas/followup.schema";
 export * from "./schemas/hito.schema";

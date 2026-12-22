@@ -24,6 +24,8 @@ describe("codigoParaRuta", () => {
     expect(codigoParaRuta("/plantillas")).toBe("plantilla.list");
     expect(codigoParaRuta("/plantillas/nueva")).toBe("plantilla.create");
     expect(codigoParaRuta("/plantillas/abc")).toBe("plantilla.view");
+    expect(codigoParaRuta("/evaluaciones")).toBe("evaluacion.list");
+    expect(codigoParaRuta("/evaluaciones/abc")).toBe("evaluacion.view");
   });
 
   it("does not let a dynamic segment span several segments", () => {

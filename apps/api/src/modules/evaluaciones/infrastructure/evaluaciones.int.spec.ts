@@ -1,16 +1,25 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 import { asc, eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { makeDatosPlantilla } from "../../../../test/setup/evaluaciones-doubles";
-import { opcionesRespuesta, plantillasTest, preguntas } from "../../../database/schema/index";
+import { sembrarRama } from "../../../../test/setup/ramas";
+import { applications, evaluacionesTecnicas, hitos, opcionesRespuesta, plantillasTest, preguntas } from "../../../database/schema/index";
+import { AppLogger } from "../../../shared/logger/app.logger";
+import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import { datosDesde } from "../application/datos-plantilla";
+import { AsignarEvaluacionUseCase } from "../application/use-cases/asignar-evaluacion.use-case";
+import { CerrarEvaluacionesDeRamaUseCase } from "../application/use-cases/cerrar-evaluaciones-de-rama.use-case";
+import { EvaluacionVigenteError, PlantillaEnUsoError } from "../domain/errors/evaluaciones.errors";
 import { PlantillaTest } from "../domain/plantilla-test";
 import { OpcionRespuesta, PreguntaOpcionMultiple } from "../domain/pregunta";
 import { DrizzleCatalogoPlantillas } from "./drizzle-catalogo-plantillas.repository";
+import { DrizzleRepositorioEvaluaciones } from "./drizzle-evaluaciones.repository";
 
 const { pool, db } = makeTestDb();
 const catalogo = new DrizzleCatalogoPlantillas(db);
+const evaluaciones = new DrizzleRepositorioEvaluaciones(db);
 
 /** Two questions and two options, saved as a request would be: with ids of their own. */
 const datos = (titulo = "Backend") =>
@@ -152,5 +161,93 @@ describe("DrizzleCatalogoPlantillas", () => {
     expect(await db.select().from(plantillasTest)).toEqual([]);
     expect(await db.select().from(preguntas)).toEqual([]);
     expect(await db.select().from(opcionesRespuesta)).toEqual([]);
+  });
+});
+
+describe("DrizzleRepositorioEvaluaciones", () => {
+  /** An active template and an open published branch. */
+  async function preparar() {
+    const plantilla = await agregar();
+    await publicar(plantilla.id);
+
+    return { plantillaId: plantilla.id, ...(await sembrarRama(db)) };
+  }
+
+  const asignar = ({ ramaId, plantillaId, recruiterId }: { ramaId: string; plantillaId: string; recruiterId: string }) =>
+    new AsignarEvaluacionUseCase(evaluaciones, new EventEmitter2(), new AppLogger()).execute(recruiterId, { ramaId, plantillaId, fechaLimite: "2099-01-31T23:59:00-03:00" });
+
+  const cerrar = (ramaId: string) => new CerrarEvaluacionesDeRamaUseCase(evaluaciones, new AppLogger()).execute(ramaId);
+
+  it("leaves one evaluation when the same template is assigned twice at once", async () => {
+    const datos = await preparar();
+
+    const intentos = await Promise.allSettled([asignar(datos), asignar(datos)]);
+
+    expect(intentos.map((intento) => intento.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(intentos.find((intento) => intento.status === "rejected")).toMatchObject({ reason: expect.any(EvaluacionVigenteError) });
+    expect(await db.select().from(evaluacionesTecnicas)).toHaveLength(1);
+  });
+
+  it("records the Hito with the branch's status, and counts it as activity on the branch", async () => {
+    const datos = await preparar();
+
+    const asignada = await asignar(datos);
+
+    const [hito] = await db.select().from(hitos).where(eq(hitos.ramaId, datos.ramaId));
+    const [rama] = await db.select().from(applications).where(eq(applications.id, datos.ramaId));
+    expect(hito).toMatchObject({ tipo: "Evaluación asignada", status: "Entrevista Técnica", autorId: datos.recruiterId, date: hoyArgentina() });
+    expect(rama).toMatchObject({ status: "Entrevista Técnica", lastUpdated: hoyArgentina() });
+    const leida = await evaluaciones.buscarPorId(asignada.id);
+    expect(leida?.evaluacion.toModel(leida.rama, datos.recruiterId)).toEqual(asignada);
+  });
+
+  it("refuses to edit a template that was just assigned", async () => {
+    const datosDeRama = await preparar();
+    await asignar(datosDeRama);
+
+    await expect(catalogo.modificar(datosDeRama.plantillaId, (plantilla) => plantilla.editar(datos("Otro")))).rejects.toThrow(PlantillaEnUsoError);
+    expect((await catalogo.buscarPorId(datosDeRama.plantillaId))?.toResumen()).toMatchObject({ titulo: "Backend", evaluaciones: 1 });
+  });
+
+  it("assigns nothing to an external branch", async () => {
+    const { plantillaId } = await preparar();
+    const { ramaId } = await sembrarRama(db, { externa: true });
+    const crear = vi.fn();
+
+    expect(await evaluaciones.agregar(ramaId, plantillaId, crear)).toBeNull();
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it("shows each evaluation to the parties of its branch only", async () => {
+    const datos = await preparar();
+    const { id } = await asignar(datos);
+
+    for (const parte of [datos.postulanteId, datos.recruiterId]) {
+      expect((await evaluaciones.listar(parte)).map(({ evaluacion }) => evaluacion.id)).toEqual([id]);
+    }
+
+    expect(await evaluaciones.listar(randomUUID())).toEqual([]);
+    expect(await evaluaciones.listar(datos.postulanteId, randomUUID())).toEqual([]);
+    expect(await evaluaciones.tecnologiasDeRama(datos.ramaId, datos.recruiterId)).toEqual(["Node.js"]);
+    expect(await evaluaciones.tecnologiasDeRama(datos.ramaId, datos.postulanteId)).toBeNull();
+  });
+
+  it("cancels what was unfinished when a branch closed, even if it is open again", async () => {
+    const datos = await preparar();
+    const { id } = await asignar(datos);
+    await db.insert(hitos).values({ ramaId: datos.ramaId, date: hoyArgentina(), status: "Entrevista Técnica", tipo: "Archivo" });
+
+    await cerrar(datos.ramaId);
+
+    expect((await evaluaciones.buscarPorId(id))?.evaluacion.estado).toBe("Archivada");
+  });
+
+  it("leaves the evaluations of an open branch as they are", async () => {
+    const datos = await preparar();
+    const { id } = await asignar(datos);
+
+    await cerrar(datos.ramaId);
+
+    expect((await evaluaciones.buscarPorId(id))?.evaluacion.estado).toBe("Asignada");
   });
 });

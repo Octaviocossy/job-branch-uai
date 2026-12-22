@@ -45,6 +45,16 @@ describe("PlantillaView", () => {
     expect(screen.queryByRole("button", { name: /Guardar|Publicar|Archivar|Descartar/ })).not.toBeInTheDocument();
   });
 
+  it("shows a template that was assigned without a form, and offers to derive from it", async () => {
+    vi.mocked(plantillas_service.view).mockResolvedValue(okResult(plantillaTest({ evaluaciones: 1 })));
+    renderWithClient(<PlantillaView id={ACTIVA.id} />);
+
+    expect(await screen.findByRole("button", { name: "Derivar nueva versión" })).toBeInTheDocument();
+    expect(screen.getByText(/ya tiene evaluaciones asignadas y no se puede editar/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Guardar/ })).not.toBeInTheDocument();
+  });
+
   it("opens the new draft after deriving a version", async () => {
     const user = userEvent.setup();
     vi.mocked(plantillas_service.view).mockResolvedValue(okResult(ACTIVA));

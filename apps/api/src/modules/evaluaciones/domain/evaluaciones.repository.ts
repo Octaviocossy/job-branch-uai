@@ -1,0 +1,46 @@
+import type { ApplicationStatus, Tecnologia } from "@repo/models";
+import type { EvaluacionTecnica } from "./evaluacion-tecnica";
+import type { PlantillaTest } from "./plantilla-test";
+
+export const REPOSITORIO_EVALUACIONES = Symbol("REPOSITORIO_EVALUACIONES");
+
+/** The branch of an evaluation, as much of it as evaluations need. Only a published one has any. */
+export interface RamaDeEvaluacion {
+  id: string;
+  /** The Postulante. */
+  usuarioId: string;
+  recruiterUsuarioId: string;
+  status: ApplicationStatus;
+  archivada: boolean;
+  /** When it was last archived or reached a terminal status, even if it is open again; null if never. */
+  ultimoCierre: Date | null;
+  puesto: string;
+  empresa: string;
+  postulante: string;
+}
+
+export interface EvaluacionConRama {
+  evaluacion: EvaluacionTecnica;
+  rama: RamaDeEvaluacion;
+}
+
+/** Stores evaluations and, with each one, the Hitos it asks to have recorded in its branch. */
+export interface RepositorioEvaluaciones {
+  /**
+   * Hands `crear` the branch, the template and the branch's evaluations while no other request can change them, and
+   * stores the new one. Null when the branch or the template does not exist, or the branch is external.
+   */
+  agregar(
+    ramaId: string,
+    plantillaId: string,
+    crear: (rama: RamaDeEvaluacion, plantilla: PlantillaTest, existentes: readonly EvaluacionTecnica[]) => EvaluacionTecnica,
+  ): Promise<EvaluacionConRama | null>;
+  /** Hands `cambio` the evaluation and its branch while no other request can change either, and stores it. */
+  modificar(id: string, cambio: (evaluacion: EvaluacionTecnica, rama: RamaDeEvaluacion) => void): Promise<EvaluacionConRama | null>;
+  buscarPorId(id: string): Promise<EvaluacionConRama | null>;
+  /** Those of the branches the Usuario is a party to, or of one of them, the latest assigned first. */
+  listar(usuarioId: string, ramaId?: string): Promise<EvaluacionConRama[]>;
+  buscarPorRama(ramaId: string): Promise<EvaluacionTecnica[]>;
+  /** The technologies that the branch's Vacante asks for; null unless the Recruiter is its responsible. */
+  tecnologiasDeRama(ramaId: string, recruiterId: string): Promise<Tecnologia[] | null>;
+}

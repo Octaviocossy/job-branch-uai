@@ -65,15 +65,17 @@ describe("PostulanteMatrizFactory", () => {
       "analytics.",
       "vacante.view",
       "vacante.apply",
+      // Reading them; assigning a test is the Recruiter's.
+      "evaluacion.view",
       "suscripcion.",
       "notificacion.",
       "preferencia.",
     );
 
-    // The exact code: as a prefix it would also take the Recruiter's `vacante.listOwn`.
+    // The exact codes: as prefixes they would also take the Recruiter's `vacante.listOwn` and `evaluacion.listPlantillas`.
     const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RAMAS_DEL_RECRUITER];
 
-    expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !ajenas.includes(codigo)), "vacante.list"].sort());
+    expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !ajenas.includes(codigo)), "vacante.list", "evaluacion.list"].sort());
   });
 
   it("holds no matrix-administration or usuario.* code", () => {
@@ -124,6 +126,7 @@ describe("RecruiterMatrizFactory", () => {
       "notificacion.",
       "preferencia.",
       "plantilla.",
+      "evaluacion.",
     );
     const ajenas = [...RAMAS_DEL_ADMINISTRADOR, "vacante.list", "vacante.apply"];
 
@@ -240,6 +243,7 @@ describe("MatrizPermisosFactory", () => {
         GRUPOS.PIPELINE_HITOS,
         GRUPOS.PIPELINE_ARCHIVAR,
         GRUPOS.PIPELINE_CHAT,
+        GRUPOS.PIPELINE_EVALUACIONES,
         GRUPOS.CONSULTA_VACANTES,
         GRUPOS.POSTULACION,
         GRUPOS.ALERTAS,

@@ -3,6 +3,7 @@ import {
   BarChart3,
   Bell,
   Briefcase,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   FileText,
@@ -30,6 +31,8 @@ export const ROUTE_PERMISSIONS = [
   { route: "/plantillas", codigoAccion: "plantilla.list" },
   { route: "/plantillas/nueva", codigoAccion: "plantilla.create" },
   { route: "/plantillas/[id]", codigoAccion: "plantilla.view" },
+  { route: "/evaluaciones", codigoAccion: "evaluacion.list" },
+  { route: "/evaluaciones/[id]", codigoAccion: "evaluacion.view" },
   { route: "/vacantes", codigoAccion: "vacante.list" },
   { route: "/vacantes/[id]", codigoAccion: "vacante.view" },
   { route: "/alertas", codigoAccion: "suscripcion.list" },
@@ -89,6 +92,8 @@ export const ACTION_PERMISSIONS = {
   derivePlantilla: ["plantilla.derive"],
   archivePlantilla: ["plantilla.archive"],
   discardPlantilla: ["plantilla.discard"],
+  viewEvaluaciones: ["evaluacion.list"],
+  assignEvaluacion: ["evaluacion.assign", "evaluacion.listPlantillas"], // the dialog lists the templates it assigns
 } as const satisfies Record<string, readonly string[]>;
 
 export type ActionKey = keyof typeof ACTION_PERMISSIONS;
@@ -105,6 +110,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/branches", icon: GitBranch, label: "Ramas" },
   { href: "/vacantes", icon: Search, label: "Vacantes" },
+  { href: "/evaluaciones", icon: ClipboardCheck, label: "Evaluaciones" },
   { href: "/publicaciones", icon: Briefcase, label: "Publicaciones" },
   { href: "/plantillas", icon: ClipboardList, label: "Banco de Tests" },
   { href: "/analytics", icon: BarChart3, label: "Analítica" },

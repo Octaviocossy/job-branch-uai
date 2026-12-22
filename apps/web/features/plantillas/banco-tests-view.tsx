@@ -37,6 +37,7 @@ export function BancoTestsView() {
   const activas = plantillas.filter(({ estado }) => estado === "Activa");
   const borradores = plantillas.filter(({ estado }) => estado === "Borrador").length;
   const cubiertas = new Set(activas.flatMap(({ tecnologias }) => tecnologias)).size;
+  const generadas = plantillas.reduce((total, { evaluaciones }) => total + evaluaciones, 0);
   const presentes = TECNOLOGIAS.filter((opcion) => plantillas.some(({ tecnologias }) => tecnologias.includes(opcion)));
   const visibles = plantillas.filter(({ tecnologias }) => tecnologia === "" || tecnologias.some((propia) => propia === tecnologia)).sort(porEstadoYTitulo);
 
@@ -57,10 +58,11 @@ export function BancoTestsView() {
         )}
       </div>
 
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Contador label="Plantillas activas" valor={activas.length} className="text-emerald-500" />
         <Contador label="En borrador" valor={borradores} className="text-amber-500" />
         <Contador label="Tecnologías cubiertas" valor={cubiertas} className="text-blue-400" />
+        <Contador label="Evaluaciones generadas" valor={generadas} className="text-purple-400" />
       </dl>
 
       <div className="flex flex-wrap items-center gap-2">

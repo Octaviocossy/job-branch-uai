@@ -29,3 +29,68 @@ export class PlantillaIncompletaError extends EvaluacionesError {
     this.detalle = { problemas };
   }
 }
+
+export class PlantillaNoActivaError extends EvaluacionesError {
+  readonly codigo = "PLANTILLA_NO_ACTIVA";
+
+  constructor() {
+    super("La plantilla ya no está activa");
+  }
+}
+
+export class PlantillaEnUsoError extends EvaluacionesError {
+  readonly codigo = "PLANTILLA_EN_USO";
+
+  constructor() {
+    super("La plantilla ya tiene evaluaciones asignadas: derivá una nueva versión");
+  }
+}
+
+export class EvaluacionNoEncontradaError extends EvaluacionesError {
+  readonly codigo = "EVALUACION_NO_ENCONTRADA";
+
+  constructor() {
+    super("La evaluación no existe");
+  }
+}
+
+/** Also what a Recruiter who is not its responsible gets: to them it does not exist. */
+export class RamaNoEncontradaError extends EvaluacionesError {
+  readonly codigo = "RAMA_NO_ENCONTRADA";
+
+  constructor() {
+    super("La rama no existe");
+  }
+}
+
+export class ProcesoCerradoError extends EvaluacionesError {
+  readonly codigo = "PROCESO_CERRADO";
+
+  constructor() {
+    super("El proceso se encuentra cerrado");
+  }
+}
+
+export class EvaluacionVigenteError extends EvaluacionesError {
+  readonly codigo = "EVALUACION_VIGENTE";
+
+  constructor() {
+    super("Ya existe una evaluación en curso para esta plantilla");
+  }
+}
+
+export class FechaLimiteInvalidaError extends EvaluacionesError {
+  readonly codigo = "FECHA_LIMITE_INVALIDA";
+
+  constructor() {
+    super("La fecha límite tiene que ser posterior a este momento");
+  }
+}
+
+export class TransicionEvaluacionInvalidaError extends EvaluacionesError {
+  readonly codigo = "TRANSICION_INVALIDA";
+
+  constructor(estado: string, accion: string) {
+    super(`No se puede ${accion} una evaluación en estado ${estado}`);
+  }
+}

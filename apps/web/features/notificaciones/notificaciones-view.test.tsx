@@ -71,6 +71,27 @@ describe("NotificacionesView", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/vacantes/${VACANTE.idOrigen}`));
   });
 
+  it("opens the evaluation a notification is about", async () => {
+    const user = userEvent.setup();
+    const evaluacion: Notificacion = {
+      ...VACANTE,
+      id: "c3333333-3333-4333-8333-333333333333",
+      tipo: "EVALUACION_PENDIENTE",
+      titulo: "Tenés un test técnico para rendir",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1111111-1111-4111-8111-111111111111",
+    };
+    vi.mocked(notificaciones_service.list).mockResolvedValue(okResult({ items: [evaluacion], siguiente: null }));
+    vi.mocked(notificaciones_service.abrir).mockResolvedValue(okResult({ notificacion: evaluacion, accesible: true }));
+    renderWithClient(<NotificacionesView />);
+
+    const boton = await screen.findByRole("button", { name: /^Evaluación pendiente/ });
+    await waitFor(() => expect(boton).toBeEnabled());
+    await user.click(boton);
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/evaluaciones/${evaluacion.idOrigen}`));
+  });
+
   it("warns and stays when the origin is no longer accessible", async () => {
     const user = userEvent.setup();
     vi.mocked(notificaciones_service.abrir).mockResolvedValue(okResult({ notificacion: VACANTE, accesible: false }));

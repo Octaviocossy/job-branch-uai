@@ -7,6 +7,12 @@ describe("TIPOS_POR_ROL", () => {
     expect(TIPOS_POR_ROL.recruiter).not.toContain("NUEVA_VACANTE");
     expect(TIPOS_POR_ROL.administrador).toEqual([]);
   });
+
+  it("tells both parties of an evaluation what waits for them and what ended", () => {
+    for (const rol of ["postulante", "recruiter"] as const) {
+      expect(TIPOS_POR_ROL[rol]).toEqual(expect.arrayContaining(["EVALUACION_PENDIENTE", "RESULTADO_EVALUACION"]));
+    }
+  });
 });
 
 describe("esObligatoria", () => {

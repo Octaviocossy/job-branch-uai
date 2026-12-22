@@ -3,6 +3,7 @@ export * from "./componentes.schema";
 export * from "./conversaciones.schema";
 export * from "./cv-versions.schema";
 export * from "./empresas.schema";
+export * from "./evaluaciones-tecnicas.schema";
 export * from "./feedback.schema";
 export * from "./formularios.schema";
 export * from "./hitos.schema";

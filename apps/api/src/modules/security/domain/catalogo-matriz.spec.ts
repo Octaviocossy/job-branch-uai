@@ -3,11 +3,14 @@ import { ACCIONES, accionesPorDefectoDe, conDescendientes, FORMULARIOS, GRUPOS, 
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/** Acciones the spec (v8.0) has no use case for. Move one out of here once the spec gives it a CU. */
+const SIN_CASO_DE_USO = ["backup.create", "backup.list", "backup.restore", "backup.verify", "chat.list", "chat.send"];
+
 describe("catalogo-matriz", () => {
   const grupos = Object.values(GRUPOS);
 
-  it("holds exactly 29 Acciones, seeded ahead of the protected endpoints that do not exist yet", () => {
-    expect(ACCIONES).toHaveLength(29);
+  it("holds exactly 35 Acciones", () => {
+    expect(ACCIONES).toHaveLength(35);
   });
 
   it("has unique codes", () => {
@@ -66,9 +69,11 @@ describe("catalogo-matriz", () => {
     expect(new Set(nombres).size).toBe(nombres.length);
   });
 
-  it("traces every Accion to at least one use case, written CU-nn", () => {
+  it("traces every Accion to at least one use case, written CU-nn, except the ones the spec does not cover", () => {
+    const sinCasoDeUso = ACCIONES.filter((accion) => accion.cu.length === 0).map((accion) => accion.codigoAccion);
+
+    expect(sinCasoDeUso.sort()).toEqual(SIN_CASO_DE_USO);
     for (const accion of ACCIONES) {
-      expect(accion.cu.length, accion.codigoAccion).toBeGreaterThan(0);
       for (const cu of accion.cu) {
         expect(cu, accion.codigoAccion).toMatch(/^CU-\d{2}$/);
       }
@@ -85,7 +90,11 @@ describe("catalogo-matriz", () => {
       subgruposDe(GRUPOS.PIPELINE)
         .map((grupo) => grupo.id)
         .sort(),
-    ).toEqual([GRUPOS.PIPELINE_TABLERO, GRUPOS.PIPELINE_CREAR, GRUPOS.PIPELINE_CLONAR, GRUPOS.PIPELINE_HITOS, GRUPOS.PIPELINE_ARCHIVAR].map((grupo) => grupo.id).sort());
+    ).toEqual(
+      [GRUPOS.PIPELINE_TABLERO, GRUPOS.PIPELINE_CREAR, GRUPOS.PIPELINE_CLONAR, GRUPOS.PIPELINE_HITOS, GRUPOS.PIPELINE_ARCHIVAR, GRUPOS.PIPELINE_CHAT]
+        .map((grupo) => grupo.id)
+        .sort(),
+    );
     expect(subgruposDe(GRUPOS.CUENTA)).toEqual([]);
   });
 

@@ -398,9 +398,10 @@ function BranchDetail({ app }: { app: Application }) {
             <div className="rounded-lg border border-border bg-card p-4 text-muted-foreground text-sm">
               No se pudo identificar al usuario autenticado.
             </div>
-          ) : (
+          ) : !canDo("viewChat") ? null : (
             <ApplicationChat
               applicationId={app.id}
+              canCompose={canDo("sendMessage")}
               currentUserId={user.id}
               otherPartyName={app.recruiter?.name ?? app.company}
               otherPartySubtitle={`${app.role} · ${app.company}`}

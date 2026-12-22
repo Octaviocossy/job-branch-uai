@@ -6,11 +6,14 @@ import { createTestApp } from "./setup/app";
 import { crearAdministrador, DEFAULT_PASSWORD, login, registrar } from "./setup/auth";
 import { makeTestDb, type TestDatabase, truncateAll } from "./setup/db";
 
+/** A chat of a branch that does not exist: 404 past the permission check, 403 when the check refuses. */
+const CHAT = "/chat/00000000-0000-4000-8000-000000000000/messages";
+
 /** What each role's default matrix serves (200) and refuses (403) on a representative read route per Modulo. */
 const POR_ROL: Record<PersonaTipo, { permitidas: string[]; rechazadas: string[] }> = {
-  postulante: { permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup"], rechazadas: ["/users", "/security/groups"] },
-  recruiter: { permitidas: ["/branches", "/analytics/overview", "/followup"], rechazadas: ["/cv-versions"] },
-  administrador: { permitidas: ["/users", "/security/groups"], rechazadas: ["/branches", "/cv-versions"] },
+  postulante: { permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup"], rechazadas: ["/users", "/security/groups", "/backup"] },
+  recruiter: { permitidas: ["/branches", "/analytics/overview", "/followup"], rechazadas: ["/cv-versions", "/backup"] },
+  administrador: { permitidas: ["/users", "/security/groups", "/backup"], rechazadas: ["/branches", "/cv-versions", CHAT] },
 };
 
 describe("Permissions by role (e2e)", () => {
@@ -44,6 +47,16 @@ describe("Permissions by role (e2e)", () => {
   });
 
   const get = (rol: PersonaTipo, ruta: string) => request(http).get(ruta).set("Authorization", `Bearer ${tokens[rol]}`);
+
+  it.each(["postulante", "recruiter"] as const)("%s passes the chat's permission check", async (rol) => {
+    expect((await get(rol, CHAT)).status).toBe(404);
+  });
+
+  it.each(["postulante", "recruiter"] as const)("%s cannot restore a backup", async (rol) => {
+    const response = await request(http).post("/backup/missing.json/restore").set("Authorization", `Bearer ${tokens[rol]}`);
+
+    expect(response.status).toBe(403);
+  });
 
   for (const [rol, { permitidas, rechazadas }] of Object.entries(POR_ROL) as [PersonaTipo, (typeof POR_ROL)[PersonaTipo]][]) {
     describe(rol, () => {

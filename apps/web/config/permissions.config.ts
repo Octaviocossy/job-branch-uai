@@ -18,6 +18,8 @@ export const ACTION_PERMISSIONS = {
   cloneBranch: ["branch.clone"],
   archiveBranch: ["branch.archive"],
   addHito: ["branch.addHito"],
+  viewChat: ["chat.list"],
+  sendMessage: ["chat.send"],
   createCvVersion: ["cv.create"],
   uploadCv: ["cv.upload"],
   setOutputProfile: ["cv.setOutput"],

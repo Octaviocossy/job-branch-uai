@@ -15,6 +15,7 @@ function makeHito(overrides: Partial<Hito> = {}): Hito {
     status: "Enviado",
     registradoEn: "2024-05-01T12:00:00.000Z",
     emisor: { usuarioId: "u1", nombre: "Ana Pérez" },
+    tieneFeedback: false,
     ...overrides,
   };
 }

@@ -11,6 +11,7 @@ import { CloneBranchUseCase } from "./application/use-cases/clone-branch.use-cas
 import { CreateBranchUseCase } from "./application/use-cases/create-branch.use-case";
 import { GetBranchUseCase } from "./application/use-cases/get-branch.use-case";
 import { GetBranchCvUseCase } from "./application/use-cases/get-branch-cv.use-case";
+import { GetFeedbackUseCase } from "./application/use-cases/get-feedback.use-case";
 import { ListBranchesUseCase } from "./application/use-cases/list-branches.use-case";
 import { ListarTodasLasRamasUseCase } from "./application/use-cases/listar-todas-las-ramas.use-case";
 import { PostularseUseCase } from "./application/use-cases/postularse.use-case";
@@ -33,6 +34,7 @@ import { PostulacionesController } from "./presentation/postulaciones.controller
     ArchiveBranchUseCase,
     AddHitoUseCase,
     AddFeedbackUseCase,
+    GetFeedbackUseCase,
     PostularseUseCase,
     AgregarCandidatoUseCase,
     ListarTodasLasRamasUseCase,

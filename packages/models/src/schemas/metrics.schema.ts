@@ -3,6 +3,9 @@ import { applicationStatusSchema } from "./hito.schema";
 
 export const profileRoiSchema = z.object({
   cvVersionId: z.uuid(),
+  /** The version's name and its Postulante's: a Recruiter's ROI covers other people's versions. */
+  cvVersion: z.string().min(1),
+  postulante: z.string().min(1),
   applications: z.number().int().nonnegative(),
   interviews: z.number().int().nonnegative(),
   roi: z.number().nonnegative(),

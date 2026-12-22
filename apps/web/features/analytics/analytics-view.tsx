@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAnalytics } from "@/hooks/use-analytics";
+import { usePermissions } from "@/hooks/use-permissions";
 import { EResult } from "@/models";
 import { conversionRateFor, formatPercent, toCvRoiBars, toFunnelBars, toSourceSlices } from "./analytics.metrics";
 
@@ -12,6 +13,9 @@ const SOURCE_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "va
 
 export function AnalyticsView() {
   const { data, isPending, isError } = useAnalytics();
+  const { canDo } = usePermissions();
+  // Only a Recruiter publishes vacancies, and theirs are the processes of other people.
+  const esRecruiter = canDo("createVacante");
 
   if (isPending) {
     return <StateMessage>Cargando analítica…</StateMessage>;
@@ -28,7 +32,7 @@ export function AnalyticsView() {
   const overview = data.value;
   const funnelBars = toFunnelBars(overview.conversion);
   const sourceSlices = toSourceSlices(overview.sources);
-  const cvRoiBars = toCvRoiBars(overview.roi);
+  const cvRoiBars = toCvRoiBars(overview.roi, esRecruiter);
   const conversionRate = conversionRateFor(overview.conversion, "Oferta");
   const technicalRate = conversionRateFor(overview.conversion, "Entrevista Técnica");
   const totalApplications = funnelBars.find((bar) => bar.stage === "Enviado")?.count ?? 0;
@@ -37,7 +41,7 @@ export function AnalyticsView() {
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <div>
         <h1 className="text-xl font-semibold text-foreground">Analítica</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">Métricas de rendimiento de tu pipeline de búsqueda</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">{esRecruiter ? "Métricas de los procesos a tu cargo" : "Métricas de rendimiento de tu pipeline de búsqueda"}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -138,11 +142,13 @@ export function AnalyticsView() {
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">Heatmap de Tecnologías</CardTitle>
-          <p className="text-xs text-muted-foreground">Tecnologías en vacantes donde avanzaste vs. fuiste rechazado</p>
+          <p className="text-xs text-muted-foreground">
+            {esRecruiter ? "Tecnologías en vacantes donde los candidatos avanzaron o fueron rechazados" : "Tecnologías en vacantes donde avanzaste vs. fuiste rechazado"}
+          </p>
         </CardHeader>
         <CardContent>
           {overview.heatmap.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Sin datos de tecnologías todavía.</p>
+            <p className="text-xs text-muted-foreground">Todavía no hay datos suficientes: hace falta al menos un proceso con avance o rechazo.</p>
           ) : (
             <>
               <ResponsiveContainer width="100%" height={220}>
@@ -176,7 +182,7 @@ export function AnalyticsView() {
         </CardHeader>
         <CardContent>
           {cvRoiBars.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Aún no tienes versiones de CV con aplicaciones.</p>
+            <p className="text-xs text-muted-foreground">Ningún perfil tiene aplicaciones registradas.</p>
           ) : (
             <div className="space-y-3">
               {cvRoiBars.map((bar) => (
@@ -207,7 +213,7 @@ export function AnalyticsView() {
                 {overview.gaps.map((gap) => (
                   <div key={gap.skill} className="flex items-center justify-between rounded-md border border-chart-5/20 bg-chart-5/5 px-3 py-2">
                     <span className="font-mono text-xs text-foreground">{gap.skill}</span>
-                    <span className="text-[11px] text-chart-5">{gap.missingCount}x rechazo</span>
+                    <span className="text-[11px] text-chart-5">{gap.missingCount}x</span>
                   </div>
                 ))}
               </div>

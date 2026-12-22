@@ -11,7 +11,7 @@ import { VACANTES_QUERY_KEY } from "@/query/vacantes-query-key";
  * - ["vacantes"]              → Vacantes, a vacancy's detail and Publicaciones (the caller's
  *                               Application to each vacancy, a Recruiter's branch counts)
  *
- * Any successful branch mutation (add-hito, create, clone, archive) must invalidate
+ * Any successful branch mutation (add-hito, add-feedback, create, clone, archive) must invalidate
  * ALL of these so branch-derived screens refetch immediately instead of showing stale
  * counts until `staleTime` (30s) lapses. See
  * `.agents/plans/2026-07-14-fix-branch-actions-stale-profiles-cache.md`.

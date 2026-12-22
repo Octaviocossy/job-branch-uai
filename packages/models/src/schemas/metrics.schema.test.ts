@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { analyticsOverviewSchema, conversionSchema, profileRoiSchema, skillGapSchema, sourceDistributionSchema, techHeatmapSchema, userStatsSchema } from "./metrics.schema";
 
 describe("profileRoiSchema", () => {
-  const valid = { cvVersionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301", applications: 12, interviews: 3, roi: 0.25 };
+  const valid = { cvVersionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301", cvVersion: "v1.0 — General", postulante: "Ana Pérez", applications: 12, interviews: 3, roi: 0.25 };
 
   it("parses a valid profile ROI entry", () => {
     expect(profileRoiSchema.parse(valid)).toEqual(valid);
@@ -14,6 +14,11 @@ describe("profileRoiSchema", () => {
 
   it("rejects a non-UUID cvVersionId", () => {
     expect(profileRoiSchema.safeParse({ ...valid, cvVersionId: "not-a-uuid" }).success).toBe(false);
+  });
+
+  it.each(["cvVersion", "postulante"])("requires a %s name", (field) => {
+    expect(profileRoiSchema.safeParse({ ...valid, [field]: "" }).success).toBe(false);
+    expect(profileRoiSchema.safeParse({ ...valid, [field]: undefined }).success).toBe(false);
   });
 });
 
@@ -88,7 +93,7 @@ describe("sourceDistributionSchema", () => {
 describe("analyticsOverviewSchema", () => {
   const valid = {
     conversion: [{ stage: "Enviado", count: 10, conversionRate: 1 }],
-    roi: [{ cvVersionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301", applications: 10, interviews: 3, roi: 0.3 }],
+    roi: [{ cvVersionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301", cvVersion: "v1", postulante: "Ana", applications: 10, interviews: 3, roi: 0.3 }],
     heatmap: [{ technology: "Java", applications: 8, rejections: 5, advances: 3 }],
     gaps: [{ skill: "Java", missingCount: 4 }],
     sources: [{ source: "LinkedIn", count: 7 }],

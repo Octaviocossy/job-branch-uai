@@ -33,6 +33,9 @@ export interface NuevoHito {
   fechaRecordatorioFollowUp?: string;
 }
 
+/** A Feedback ready to persist: the interview's date and type are its Hito's, never the caller's. */
+export type NuevoFeedback = CreateFeedbackInput & Pick<Feedback, "fechaEntrevista" | "tipoEntrevista">;
+
 /** Which CvVersion a branch was applied with, and whose it is. */
 export interface CvDeRama {
   cvVersionId: string;
@@ -58,7 +61,13 @@ export interface BranchRepository {
   archive(id: string, userId: string, motivo: string): Promise<ArchiveResult | null>;
   /** Null when the caller does not manage the branch, it is archived or its process has ended. */
   addHito(id: string, userId: string, hito: NuevoHito): Promise<AddHitoResult | null>;
-  addFeedback(branchId: string, hitoId: string, userId: string, input: CreateFeedbackInput): Promise<Feedback | null>;
+  /**
+   * Null when the caller does not manage the branch or the Hito is not on it. Throws a `PostulacionError` when the
+   * Hito already has its Feedback: nothing changes a Feedback once saved.
+   */
+  addFeedback(branchId: string, hitoId: string, userId: string, feedback: NuevoFeedback): Promise<Feedback | null>;
+  /** Null when the caller does not manage the branch, or the Hito is not on it or has no Feedback. */
+  findFeedback(branchId: string, hitoId: string, userId: string): Promise<Feedback | null>;
 
   // What follows is the Administrador's, who is party to no branch.
 

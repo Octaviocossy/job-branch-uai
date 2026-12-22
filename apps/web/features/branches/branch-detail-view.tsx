@@ -9,13 +9,14 @@ import { STATUS_CONFIG } from "@/config/status.config";
 import { AddHitoForm } from "@/features/branches/add-hito-form";
 import { ArchiveBranchDialog } from "@/features/branches/archive-branch-dialog";
 import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
+import { FeedbackDialog } from "@/features/branches/feedback-dialog";
 import { HitoTimeline } from "@/features/branches/hito-timeline";
 import { ApplicationChat } from "@/features/chat/application-chat";
 import { useApplication } from "@/hooks/use-application";
 import { useDownloadBranchCv } from "@/hooks/use-download-branch-cv";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
-import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
+import { type Application, type ApplicationStatus, EResult, type Hito, hitoEvaluativoSchema, PIPELINE_STAGES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 import { saveAs } from "@/utilities/save-file.utility";
 import { cn } from "@/utilities/tailwind.utility";
@@ -55,9 +56,26 @@ function BranchDetail({ app }: { app: Application }) {
   const { canDo } = usePermissions();
   const [cloneOpen, setCloneOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [feedbackHito, setFeedbackHito] = useState<Hito | null>(null);
   const persona = personaDe(app);
 
   const { user, isPending: isSessionPending, isError: isSessionError } = useSession();
+
+  // Only an interview takes a Feedback, and an archived branch takes no new one; what was saved stays readable.
+  const accionDeFeedback = (hito: Hito) => {
+    const puedeVer = hito.tieneFeedback && canDo("viewFeedback");
+    const puedeCargar = !hito.tieneFeedback && !app.archived && hitoEvaluativoSchema.safeParse(hito.tipo).success && canDo("addFeedback");
+
+    if (!puedeVer && !puedeCargar) {
+      return null;
+    }
+
+    return (
+      <Button variant="outline" size="sm" className="mt-2 h-7 text-xs" onClick={() => setFeedbackHito(hito)}>
+        {puedeVer ? "Ver feedback" : "Cargar feedback"}
+      </Button>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
@@ -178,7 +196,7 @@ function BranchDetail({ app }: { app: Application }) {
             Timeline de Hitos
           </h2>
 
-          <HitoTimeline timeline={app.timeline} />
+          <HitoTimeline timeline={app.timeline} renderActions={app.puedeGestionar ? accionDeFeedback : undefined} />
 
           <div className="mt-4 flex items-center justify-between border-border/50 border-t pt-4 text-muted-foreground text-xs">
             <span className="flex items-center gap-1.5">
@@ -290,6 +308,7 @@ function BranchDetail({ app }: { app: Application }) {
 
       {cloneOpen && <CloneBranchDialog app={app} onClose={() => setCloneOpen(false)} />}
       {archiveOpen && <ArchiveBranchDialog app={app} onClose={() => setArchiveOpen(false)} />}
+      {feedbackHito && <FeedbackDialog app={app} hito={feedbackHito} onClose={() => setFeedbackHito(null)} />}
     </div>
   );
 }

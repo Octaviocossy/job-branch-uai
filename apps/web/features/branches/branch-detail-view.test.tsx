@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EResult } from "@/models";
+import { EResult, type Hito } from "@/models";
 import { application, RECLUTADORA } from "@/test/application-fixture";
 import { isolateLocalStorage } from "@/test/isolated-storage";
 import { ALL_POSTULANTE_CODES, RECRUITER_CODES, sessionWith } from "@/test/session-fixture";
@@ -9,7 +9,17 @@ import { renderWithClient } from "@/test/test-utils";
 import { clearAuthToken, setAuthToken } from "@/utilities/auth-token.utility";
 
 vi.mock("@/services/applications.service", () => ({
-  applications_service: { list: vi.fn(), getById: vi.fn(), create: vi.fn(), clone: vi.fn(), archive: vi.fn(), addHito: vi.fn(), getCv: vi.fn() },
+  applications_service: {
+    list: vi.fn(),
+    getById: vi.fn(),
+    create: vi.fn(),
+    clone: vi.fn(),
+    archive: vi.fn(),
+    addHito: vi.fn(),
+    getCv: vi.fn(),
+    getFeedback: vi.fn(),
+    addFeedback: vi.fn(),
+  },
 }));
 
 vi.mock("@/utilities/save-file.utility", () => ({ saveAs: vi.fn() }));
@@ -173,6 +183,66 @@ describe("BranchDetailView by kind of branch", () => {
   });
 
   const DE_LA_RECRUITER = { ...PUBLICADA, puedeGestionar: true };
+
+  const hito = (tipo: Hito["tipo"], tieneFeedback = false): Hito => ({
+    id: `hito-${tipo}`,
+    ramaId: PUBLICADA.id,
+    tipo,
+    date: "2024-05-02",
+    status: "RRHH",
+    registradoEn: "2024-05-03T12:00:00.000Z",
+    emisor: { usuarioId: RECLUTADORA.usuarioId, nombre: RECLUTADORA.nombre },
+    tieneFeedback,
+  });
+  const CARGAR = { name: "Cargar feedback" };
+  const VER = { name: "Ver feedback" };
+
+  it("offers a Feedback on the interviews only, to whoever manages the branch", async () => {
+    show({ ...DE_LA_RECRUITER, timeline: [hito("Postulación"), hito("RRHH"), hito("Entrevista Técnica"), hito("Oferta")] }, RECRUITER_CODES);
+
+    expect(await screen.findAllByRole("button", CARGAR)).toHaveLength(2);
+    expect(screen.queryByRole("button", VER)).not.toBeInTheDocument();
+  });
+
+  it("offers only to read the Feedback a Hito already has", async () => {
+    vi.mocked(applications_service.getFeedback)
+      .mockReset()
+      .mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    show({ ...DE_LA_RECRUITER, timeline: [hito("RRHH", true)] }, RECRUITER_CODES);
+
+    await user.click(await screen.findByRole("button", VER));
+
+    expect(screen.queryByRole("button", CARGAR)).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Feedback de la entrevista" })).toBeInTheDocument();
+    expect(applications_service.getFeedback).toHaveBeenCalledWith(PUBLICADA.id, "hito-RRHH", expect.anything());
+  });
+
+  it("opens the form of the Hito whose Feedback is to be written", async () => {
+    const user = userEvent.setup();
+    show({ ...MELI, timeline: [hito("Entrevista Técnica")] }, ALL_POSTULANTE_CODES);
+
+    await user.click(await screen.findByRole("button", CARGAR));
+
+    expect(screen.getByRole("dialog", { name: "Feedback de la entrevista" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Puntaje técnico")).toBeInTheDocument();
+  });
+
+  it("takes no new Feedback on an archived branch, and still shows the saved one", async () => {
+    show({ ...MELI, archived: true, timeline: [hito("RRHH"), hito("Entrevista Técnica", true)] }, ALL_POSTULANTE_CODES);
+
+    expect(await screen.findByRole("button", VER)).toBeInTheDocument();
+    expect(screen.queryByRole("button", CARGAR)).not.toBeInTheDocument();
+  });
+
+  it("offers no Feedback button to the Postulante of a published branch", async () => {
+    show({ ...PUBLICADA, timeline: [hito("RRHH"), hito("Entrevista Técnica")] }, ALL_POSTULANTE_CODES);
+
+    // The message box appears once the permissions are loaded, so the absences below are not a race.
+    expect(await screen.findByPlaceholderText(MESSAGE_BOX)).toBeInTheDocument();
+    expect(screen.queryByRole("button", CARGAR)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", VER)).not.toBeInTheDocument();
+  });
 
   it("lets the responsible Recruiter save the CV under the Postulante's name", async () => {
     const blob = new Blob(["pdf"], { type: "application/pdf" });

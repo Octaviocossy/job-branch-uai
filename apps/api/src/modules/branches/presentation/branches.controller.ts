@@ -24,6 +24,7 @@ import { CloneBranchUseCase } from "../application/use-cases/clone-branch.use-ca
 import { CreateBranchUseCase } from "../application/use-cases/create-branch.use-case";
 import { GetBranchUseCase } from "../application/use-cases/get-branch.use-case";
 import { GetBranchCvUseCase } from "../application/use-cases/get-branch-cv.use-case";
+import { GetFeedbackUseCase } from "../application/use-cases/get-feedback.use-case";
 import { ListBranchesUseCase } from "../application/use-cases/list-branches.use-case";
 import { PostulacionErrorFilter } from "./postulacion-error.filter";
 
@@ -46,6 +47,7 @@ export class BranchesController {
     private readonly archiveBranchUseCase: ArchiveBranchUseCase,
     private readonly addHitoUseCase: AddHitoUseCase,
     private readonly addFeedbackUseCase: AddFeedbackUseCase,
+    private readonly getFeedbackUseCase: GetFeedbackUseCase,
     private readonly getBranchCvUseCase: GetBranchCvUseCase,
   ) {}
 
@@ -125,12 +127,25 @@ export class BranchesController {
     return branch;
   }
 
+  @Get(":id/hitos/:hitoId/feedback")
+  @RequiereAccion("branch.viewFeedback")
+  async findFeedback(@CurrentUser() user: JwtPayload, @Param("id", ParseUUIDPipe) id: string, @Param("hitoId", ParseUUIDPipe) hitoId: string) {
+    const feedback = await this.getFeedbackUseCase.execute(id, hitoId, user.sub);
+
+    if (!feedback) {
+      throw new NotFoundException(`Feedback of hito ${hitoId} not found on branch ${id}`);
+    }
+
+    return feedback;
+  }
+
   @Post(":id/hitos/:hitoId/feedback")
+  @UseFilters(PostulacionErrorFilter)
   @RequiereAccion("branch.addFeedback")
   async addFeedback(
     @CurrentUser() user: JwtPayload,
-    @Param("id") id: string,
-    @Param("hitoId") hitoId: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("hitoId", ParseUUIDPipe) hitoId: string,
     @Body(new ZodValidationPipe(createFeedbackSchema)) body: CreateFeedbackInput,
   ) {
     const feedback = await this.addFeedbackUseCase.execute(id, hitoId, user.sub, body);

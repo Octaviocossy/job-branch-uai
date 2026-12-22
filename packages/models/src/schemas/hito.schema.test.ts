@@ -18,6 +18,7 @@ const validHito = {
   status: "Enviado",
   registradoEn: "2024-04-28T12:00:00.000Z",
   emisor: { usuarioId: "3f2504e0-4f89-41d3-9a0c-0305e82c3303", nombre: "Ana Pérez" },
+  tieneFeedback: false,
 };
 
 describe("applicationStatusSchema", () => {
@@ -96,7 +97,7 @@ describe("hitoSchema", () => {
     }
   });
 
-  it.each(["tipo", "registradoEn", "emisor"])("requires %s", (field) => {
+  it.each(["tipo", "registradoEn", "emisor", "tieneFeedback"])("requires %s", (field) => {
     expect(hitoSchema.safeParse({ ...validHito, [field]: undefined }).success).toBe(false);
   });
 });

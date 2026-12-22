@@ -1,10 +1,14 @@
+import type { ReactNode } from "react";
 import { STATUS_CONFIG } from "@/config/status.config";
 import type { Hito } from "@/models";
 import { formatearFechaHora } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
-/** A branch's Hitos, oldest first: what happened and when, then who recorded it and when they did. */
-export function HitoTimeline({ timeline }: { timeline: Hito[] }) {
+/**
+ * A branch's Hitos, oldest first: what happened and when, then who recorded it and when they did. `renderActions` puts
+ * what the caller may do with one under it.
+ */
+export function HitoTimeline({ timeline, renderActions }: { timeline: Hito[]; renderActions?: (hito: Hito) => ReactNode }) {
   return (
     <div className="relative">
       <div className="absolute bottom-0 left-3 top-0 w-px bg-border" />
@@ -42,6 +46,8 @@ export function HitoTimeline({ timeline }: { timeline: Hito[] }) {
                 <p className="mt-0.5 text-[11px] text-muted-foreground/60">
                   Registrado por {hito.emisor.nombre} · {formatearFechaHora(new Date(hito.registradoEn))}
                 </p>
+
+                {renderActions?.(hito)}
               </div>
             </div>
           );

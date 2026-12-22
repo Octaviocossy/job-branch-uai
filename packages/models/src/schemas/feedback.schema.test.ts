@@ -1,58 +1,63 @@
 import { describe, expect, it } from "vitest";
-import { createFeedbackSchema, feedbackSchema } from "./feedback.schema";
+import { createFeedbackSchema, feedbackSchema, hitoEvaluativoSchema } from "./feedback.schema";
+
+const input = {
+  scoreTecnico: 3,
+  scoreCultura: 5,
+  fortalezas: "Buen dominio de React.",
+  debilidades: "Falta experiencia en Java.",
+  veredicto: "Avanza con reservas.",
+  habilidadesFaltantes: ["Java", "Spring Boot"],
+};
 
 const validFeedback = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
   hitoId: "3f2504e0-4f89-41d3-9a0c-0305e82c3302",
   fechaEntrevista: "2024-04-18",
-  tipoEntrevista: "Técnica",
-  scoreTecnico: 6,
-  scoreCultura: 8,
-  comentarios: "Buen dominio de React, falta experiencia en Java/Spring.",
-  habilidadesFaltantes: ["Java", "Spring Boot"],
+  tipoEntrevista: "Entrevista Técnica",
+  ...input,
 };
+
+describe("hitoEvaluativoSchema", () => {
+  it("holds the two interview Hitos and no other", () => {
+    expect(hitoEvaluativoSchema.options).toEqual(["RRHH", "Entrevista Técnica"]);
+    expect(hitoEvaluativoSchema.safeParse("Oferta").success).toBe(false);
+  });
+});
 
 describe("feedbackSchema", () => {
   it("parses a valid feedback unchanged", () => {
     expect(feedbackSchema.parse(validFeedback)).toEqual(validFeedback);
   });
 
-  it("rejects a scoreTecnico above the 0-10 scale", () => {
-    const result = feedbackSchema.safeParse({ ...validFeedback, scoreTecnico: 11 });
+  it.each(["scoreTecnico", "scoreCultura"])("rejects a %s outside the whole numbers from 1 to 5", (campo) => {
+    for (const valor of [0, 6, 3.5]) {
+      const result = feedbackSchema.safeParse({ ...validFeedback, [campo]: valor });
 
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.path).toContain("scoreTecnico");
+      expect(result.success, `${valor}`).toBe(false);
+      expect(result.error?.issues[0]?.path).toEqual([campo]);
+      expect(result.error?.issues[0]?.message).toBe("Ingresá un puntaje del 1 al 5");
     }
   });
 
-  it("rejects a negative scoreCultura", () => {
-    const result = feedbackSchema.safeParse({ ...validFeedback, scoreCultura: -1 });
+  it.each(["fortalezas", "debilidades", "veredicto"])("rejects a blank %s", (campo) => {
+    const result = feedbackSchema.safeParse({ ...validFeedback, [campo]: "   " });
 
     expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.path).toContain("scoreCultura");
-    }
+    expect(result.error?.issues[0]?.path).toEqual([campo]);
   });
 
-  it("rejects an empty comentarios", () => {
-    const result = feedbackSchema.safeParse({ ...validFeedback, comentarios: "" });
-
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.path).toContain("comentarios");
-    }
+  it("rejects a blank missing skill", () => {
+    expect(feedbackSchema.safeParse({ ...validFeedback, habilidadesFaltantes: ["  "] }).success).toBe(false);
   });
 });
 
 describe("createFeedbackSchema", () => {
-  it("omits id from the base schema", () => {
-    const { id: _id, ...withoutId } = validFeedback;
-    const result = createFeedbackSchema.safeParse(withoutId);
+  it("drops what the server fills, whatever the caller sends", () => {
+    expect(createFeedbackSchema.parse(validFeedback)).toEqual(input);
+  });
 
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data).not.toHaveProperty("id");
-    }
+  it("trims the texts", () => {
+    expect(createFeedbackSchema.parse({ ...input, veredicto: "  Avanza.  " }).veredicto).toBe("Avanza.");
   });
 });

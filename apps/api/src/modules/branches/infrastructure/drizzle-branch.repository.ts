@@ -5,7 +5,6 @@ import {
   type BranchSummary,
   type CloneApplicationInput,
   type CreateApplicationInput,
-  type CreateFeedbackInput,
   type CvVersionEstado,
   type Feedback,
   type Hito,
@@ -25,8 +24,15 @@ import { Cipher } from "../../../shared/crypto/cipher";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { Vacante } from "../../publicaciones/domain/vacante";
 import { vacanteDesdeFila } from "../../publicaciones/infrastructure/vacante.mapper";
-import type { AddHitoResult, ArchiveResult, BranchRepository, CvDeRama, FindAllByUserOptions, NuevoHito } from "../domain/branch.repository";
-import { CvNoDisponibleError, DestinoDeClonInvalidoError, PostulacionDuplicadaError, SinPerfilSalidaError, VacanteInexistenteError } from "../domain/errors/postulacion.errors";
+import type { AddHitoResult, ArchiveResult, BranchRepository, CvDeRama, FindAllByUserOptions, NuevoFeedback, NuevoHito } from "../domain/branch.repository";
+import {
+  CvNoDisponibleError,
+  DestinoDeClonInvalidoError,
+  FeedbackExistenteError,
+  PostulacionDuplicadaError,
+  SinPerfilSalidaError,
+  VacanteInexistenteError,
+} from "../domain/errors/postulacion.errors";
 import { esCvUtilizable, validarPostulacion } from "../domain/postulacion";
 import { puedeLeer } from "../domain/visibilidad-hito";
 
@@ -110,6 +116,11 @@ interface RamaAbierta {
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** Who works on a branch: its responsible Recruiter, or the Postulante of one that has none (invariant 26). */
+function gestiona({ usuarioId, recruiterUsuarioId }: Pick<BranchRow, "usuarioId" | "recruiterUsuarioId">, viewerId: string): boolean {
+  return (recruiterUsuarioId ?? usuarioId) === viewerId;
 }
 
 @Injectable()
@@ -328,7 +339,7 @@ export class DrizzleBranchRepository implements BranchRepository {
     });
   }
 
-  async addFeedback(branchId: string, hitoId: string, userId: string, input: CreateFeedbackInput): Promise<Feedback | null> {
+  async addFeedback(branchId: string, hitoId: string, userId: string, nuevo: NuevoFeedback): Promise<Feedback | null> {
     return this.db.transaction(async (tx) => {
       const [owned] = await tx
         .select({ id: hitos.id })
@@ -340,25 +351,40 @@ export class DrizzleBranchRepository implements BranchRepository {
         return null;
       }
 
+      // The unique `hito_id` decides, so two requests that arrive at once cannot both be saved.
       const [created] = await tx
         .insert(feedbackTable)
         .values({
           hitoId,
-          fechaEntrevista: input.fechaEntrevista,
-          tipoEntrevista: input.tipoEntrevista,
-          scoreTecnico: input.scoreTecnico,
-          scoreCultura: input.scoreCultura,
-          comentarios: input.comentarios,
-          habilidadesFaltantes: [...input.habilidadesFaltantes],
+          fechaEntrevista: nuevo.fechaEntrevista,
+          tipoEntrevista: nuevo.tipoEntrevista,
+          scoreTecnico: nuevo.scoreTecnico,
+          scoreCultura: nuevo.scoreCultura,
+          fortalezas: this.cipher.encryptText(nuevo.fortalezas),
+          debilidades: this.cipher.encryptText(nuevo.debilidades),
+          veredicto: this.cipher.encryptText(nuevo.veredicto),
+          habilidadesFaltantes: [...nuevo.habilidadesFaltantes],
         })
+        .onConflictDoNothing({ target: feedbackTable.hitoId })
         .returning();
 
       if (!created) {
-        throw new Error(`Failed to create feedback for hito ${hitoId}`);
+        throw new FeedbackExistenteError();
       }
 
       return this.toFeedback(created);
     });
+  }
+
+  async findFeedback(branchId: string, hitoId: string, userId: string): Promise<Feedback | null> {
+    const [row] = await this.db
+      .select({ fila: feedbackTable })
+      .from(feedbackTable)
+      .innerJoin(hitos, eq(feedbackTable.hitoId, hitos.id))
+      .innerJoin(applications, eq(hitos.ramaId, applications.id))
+      .where(and(eq(hitos.id, hitoId), eq(applications.id, branchId), this.gestionadaPor(userId)));
+
+    return row ? this.toFeedback(row.fila) : null;
   }
 
   async listarTodas(): Promise<BranchSummary[]> {
@@ -479,7 +505,8 @@ export class DrizzleBranchRepository implements BranchRepository {
       throw new Error(`Failed to load hito ${id} of branch ${ramaId}`);
     }
 
-    return this.toHito(row.fila, row.autorNombre);
+    // A Hito just appended has no Feedback yet.
+    return this.toHito(row.fila, row.autorNombre, false);
   }
 
   /** A branch and its first Hito go in together, so the timeline and the branch's own `status` never disagree. */
@@ -665,34 +692,37 @@ export class DrizzleBranchRepository implements BranchRepository {
     return created;
   }
 
-  private async timelinesByBranchId(db: DbClient, ramas: Pick<BranchRow, "id" | "usuarioId">[], viewerId: string): Promise<Map<string, Hito[]>> {
+  private async timelinesByBranchId(db: DbClient, ramas: Pick<BranchRow, "id" | "usuarioId" | "recruiterUsuarioId">[], viewerId: string): Promise<Map<string, Hito[]>> {
     if (ramas.length === 0) {
       return new Map();
     }
 
-    const duenos = new Map(ramas.map((rama) => [rama.id, rama.usuarioId]));
+    const porId = new Map(ramas.map((rama) => [rama.id, rama]));
 
     const rows = await db
-      .select({ fila: hitos, autorNombre: usuarios.nombreCompleto })
+      .select({ fila: hitos, autorNombre: usuarios.nombreCompleto, feedbackId: feedbackTable.id })
       .from(hitos)
       .leftJoin(usuarios, eq(hitos.autorId, usuarios.id))
-      .where(inArray(hitos.ramaId, [...duenos.keys()]))
+      // At most one per Hito, so the join adds no rows.
+      .leftJoin(feedbackTable, eq(feedbackTable.hitoId, hitos.id))
+      .where(inArray(hitos.ramaId, [...porId.keys()]))
       .orderBy(asc(hitos.registradoEn), asc(hitos.id));
 
     const timelines = new Map<string, Hito[]>();
 
-    for (const { fila, autorNombre } of rows) {
-      const dueno = duenos.get(fila.ramaId);
+    for (const { fila, autorNombre, feedbackId } of rows) {
+      const rama = porId.get(fila.ramaId);
 
       // With no owner to compare against, the other party could read the owner's texts, so the read stops.
-      if (!dueno) {
+      if (!rama) {
         throw new Error(`Failed to resolve the owner of branch ${fila.ramaId}`);
       }
 
-      const hito = this.toHito(fila, autorNombre);
+      // Only whoever works on the branch learns that a Feedback exists.
+      const hito = this.toHito(fila, autorNombre, feedbackId !== null && gestiona(rama, viewerId));
 
       // Left out here, so that a text the caller may not read never leaves the API (invariant 25).
-      if (!puedeLeer(viewerId, dueno, { autorId: fila.autorId, tipo: hito.tipo })) {
+      if (!puedeLeer(viewerId, rama.usuarioId, { autorId: fila.autorId, tipo: hito.tipo })) {
         hito.observaciones = undefined;
       }
 
@@ -708,7 +738,7 @@ export class DrizzleBranchRepository implements BranchRepository {
     return timelines;
   }
 
-  private toHito(row: typeof hitos.$inferSelect, autorNombre: string | null): Hito {
+  private toHito(row: typeof hitos.$inferSelect, autorNombre: string | null, tieneFeedback: boolean): Hito {
     return {
       id: row.id,
       ramaId: row.ramaId,
@@ -720,6 +750,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       observaciones: row.observaciones ?? undefined,
       daysInStage: row.daysInStage ?? undefined,
       fechaRecordatorioFollowUp: row.fechaRecordatorioFollowUp ?? undefined,
+      tieneFeedback,
     };
   }
 
@@ -728,10 +759,12 @@ export class DrizzleBranchRepository implements BranchRepository {
       id: row.id,
       hitoId: row.hitoId,
       fechaEntrevista: row.fechaEntrevista,
-      tipoEntrevista: row.tipoEntrevista,
+      tipoEntrevista: row.tipoEntrevista as Feedback["tipoEntrevista"],
       scoreTecnico: row.scoreTecnico,
       scoreCultura: row.scoreCultura,
-      comentarios: row.comentarios,
+      fortalezas: this.cipher.decryptText(row.fortalezas),
+      debilidades: this.cipher.decryptText(row.debilidades),
+      veredicto: this.cipher.decryptText(row.veredicto),
       habilidadesFaltantes: row.habilidadesFaltantes,
     };
   }
@@ -791,7 +824,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       recruiter,
       postulante: { usuarioId: row.usuarioId, nombre: row.postulanteNombre, email: row.postulanteEmail },
       responsable,
-      puedeGestionar: (row.recruiterUsuarioId ?? row.usuarioId) === viewerId,
+      puedeGestionar: gestiona(row, viewerId),
       techStack: row.techStack,
       notes: (esDueno && row.notes) || undefined,
       salary: (esDueno && row.salary) || undefined,

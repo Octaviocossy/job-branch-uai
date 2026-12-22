@@ -6,10 +6,13 @@ function row(overrides: Partial<AnalyticsApplicationRow>): AnalyticsApplicationR
   return {
     id: "app-1",
     cvVersionId: "cv-1",
+    cvVersion: "v1",
+    postulante: "Ana",
     status: "Enviado",
     techStack: [],
     source: null,
     hitoStatuses: [],
+    habilidadesFaltantes: [],
     ...overrides,
   };
 }
@@ -49,23 +52,21 @@ describe("foldConversion", () => {
 });
 
 describe("foldProfileRoi", () => {
-  it("sorts CV versions with the best ROI first", () => {
+  it("sorts CV versions with the best ROI first, each with its name and its Postulante's", () => {
     const rows = [
-      row({ id: "a", cvVersionId: "cv-low", status: "Enviado" }),
-      row({ id: "b", cvVersionId: "cv-low", status: "Enviado" }),
-      row({ id: "c", cvVersionId: "cv-high", status: "Entrevista Técnica", hitoStatuses: ["Entrevista Técnica"] }),
+      row({ id: "a", cvVersionId: "cv-low", cvVersion: "General", status: "Enviado" }),
+      row({ id: "b", cvVersionId: "cv-low", cvVersion: "General", status: "Enviado" }),
+      row({ id: "c", cvVersionId: "cv-high", cvVersion: "Backend", postulante: "Bruno", status: "Entrevista Técnica", hitoStatuses: ["Entrevista Técnica"] }),
     ];
 
-    const result = foldProfileRoi(rows, ["cv-low", "cv-high"]);
-
-    expect(result[0]).toEqual({ cvVersionId: "cv-high", applications: 1, interviews: 1, roi: 1 });
-    expect(result[1]).toEqual({ cvVersionId: "cv-low", applications: 2, interviews: 0, roi: 0 });
+    expect(foldProfileRoi(rows)).toEqual([
+      { cvVersionId: "cv-high", cvVersion: "Backend", postulante: "Bruno", applications: 1, interviews: 1, roi: 1 },
+      { cvVersionId: "cv-low", cvVersion: "General", postulante: "Ana", applications: 2, interviews: 0, roi: 0 },
+    ]);
   });
 
-  it("includes CV versions with zero applications at roi 0", () => {
-    const result = foldProfileRoi([], ["cv-unused"]);
-
-    expect(result).toEqual([{ cvVersionId: "cv-unused", applications: 0, interviews: 0, roi: 0 }]);
+  it("lists no version that has no application", () => {
+    expect(foldProfileRoi([])).toEqual([]);
   });
 });
 
@@ -103,6 +104,12 @@ describe("foldTechHeatmap", () => {
 
     expect(result).toEqual([{ technology: "Java", applications: 2, rejections: 2, advances: 0 }]);
   });
+
+  it("leaves out a technology with neither an advance nor a rejection", () => {
+    const rows = [row({ id: "a", techStack: ["Go"], status: "Enviado" }), row({ id: "b", techStack: ["React"], status: "RRHH" })];
+
+    expect(foldTechHeatmap(rows)).toEqual([{ technology: "React", applications: 1, rejections: 0, advances: 1 }]);
+  });
 });
 
 describe("foldSkillGaps", () => {
@@ -115,6 +122,41 @@ describe("foldSkillGaps", () => {
     ];
 
     expect(foldSkillGaps(rows)).toEqual([{ skill: "Java", missingCount: 2 }]);
+  });
+
+  it("flags a skill that a Feedback names, without any rejection", () => {
+    expect(foldSkillGaps([row({ status: "Oferta", habilidadesFaltantes: ["Kubernetes"] })])).toEqual([{ skill: "Kubernetes", missingCount: 1 }]);
+  });
+
+  it("counts a branch once per skill, however many ways it got there", () => {
+    const rows = [row({ id: "a", techStack: ["Java"], status: "Rechazado", habilidadesFaltantes: ["Java", "java "] })];
+
+    expect(foldSkillGaps(rows)).toEqual([{ skill: "Java", missingCount: 1 }]);
+  });
+
+  it("takes two spellings for one skill and shows the first", () => {
+    const rows = [row({ id: "a", habilidadesFaltantes: ["React"] }), row({ id: "b", habilidadesFaltantes: ["react "] })];
+
+    expect(foldSkillGaps(rows)).toEqual([{ skill: "React", missingCount: 2 }]);
+  });
+
+  it("weighs a technology's rejections against its advances whatever its spelling", () => {
+    const rows = [
+      row({ id: "a", techStack: ["Java"], status: "Rechazado" }),
+      row({ id: "b", techStack: ["java"], status: "Oferta" }),
+      row({ id: "c", techStack: ["JAVA"], status: "Oferta" }),
+    ];
+
+    expect(foldSkillGaps(rows)).toEqual([]);
+  });
+
+  it("adds the Feedback's skills to the rejections of the same technology, the most missed first", () => {
+    const rows = [row({ id: "a", techStack: ["Java"], status: "Rechazado" }), row({ id: "b", status: "Oferta", habilidadesFaltantes: ["java", "AWS"] })];
+
+    expect(foldSkillGaps(rows)).toEqual([
+      { skill: "Java", missingCount: 2 },
+      { skill: "AWS", missingCount: 1 },
+    ]);
   });
 });
 

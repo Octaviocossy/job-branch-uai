@@ -28,6 +28,8 @@ export const ACTION_PERMISSIONS = {
   cloneBranch: ["branch.clone"],
   archiveBranch: ["branch.archive"],
   addHito: ["branch.addHito"],
+  addFeedback: ["branch.addFeedback"],
+  viewFeedback: ["branch.viewFeedback"],
   viewChat: ["chat.list"],
   sendMessage: ["chat.send"],
   viewChatAttachment: ["chat.viewAttachment"],

@@ -36,6 +36,7 @@ const validApplication = {
       status: "Enviado",
       registradoEn: "2024-04-28T12:00:00.000Z",
       emisor: { usuarioId: "3f2504e0-4f89-41d3-9a0c-0305e82c3303", nombre: "Ana Pérez" },
+      tieneFeedback: false,
     },
   ],
 };

@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { FollowupThresholds } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { FOLLOWUP_REPOSITORY, type FollowupRepository } from "../../domain/followup.repository";
-import { calculateDaysSince, todayIsoDate } from "../../domain/followup.utils";
+import { calculateDaysSince, debeRefrescarRecordatorio, todayIsoDate } from "../../domain/followup.utils";
 
 @Injectable()
 export class GenerateRemindersUseCase {
@@ -27,7 +27,7 @@ export class GenerateRemindersUseCase {
 
       const existing = await this.followupRepository.findRecordatorioByRamaId(branch.ramaId);
 
-      if (existing && (existing.estado !== "resuelto" || existing.diasInactividad >= daysSince)) {
+      if (!debeRefrescarRecordatorio(existing, daysSince)) {
         continue;
       }
 

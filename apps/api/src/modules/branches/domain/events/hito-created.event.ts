@@ -1,10 +1,13 @@
-import type { Hito } from "@repo/models";
+import type { ApplicationStatus, Hito } from "@repo/models";
+import type { Participantes } from "../branch.repository";
 
 /** Event name for the in-process "a hito was appended to a branch" domain event. */
 export const HITO_CREATED_EVENT = "hito.created";
 
 /** Payload published with {@link HITO_CREATED_EVENT}. */
-export interface HitoCreatedEvent {
+export interface HitoCreatedEvent extends Participantes {
   branchId: string;
   hito: Hito;
+  autorId: string;
+  estadoAnterior: ApplicationStatus;
 }

@@ -5,11 +5,12 @@ import { ChevronRight, GitBranch, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { codigoParaRuta, NAV_ITEMS } from "@/config/permissions.config";
+import { codigoParaRuta, NAV_ITEMS, type NavItem } from "@/config/permissions.config";
 import { useLogout } from "@/hooks/use-logout";
+import { useNoLeidas } from "@/hooks/use-no-leidas";
+import { useNotificacionesSocket } from "@/hooks/use-notificaciones-socket";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
-import { SESSION_QUERY_KEY } from "@/query/session-query-key";
 import { clearAuthToken } from "@/utilities/auth-token.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
@@ -26,6 +27,39 @@ function getInitials(nombreCompleto: string | undefined): string {
   return initials ? initials.toUpperCase() : "?";
 }
 
+/** A section stays marked on the pages under it; the Dashboard, at the root, only on its own. */
+function isActive(href: string, pathname: string): boolean {
+  return pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+}
+
+interface SidebarLinkProps {
+  item: NavItem;
+  active: boolean;
+  /** Unread notifications; 0 shows no badge. */
+  badge: number;
+}
+
+function SidebarLink({ item: { href, icon: Icon, label }, active, badge }: SidebarLinkProps) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "group flex items-center gap-2.5 rounded-md px-2 py-2 text-sm transition-colors",
+        active ? "bg-sidebar-accent font-medium text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+      )}
+    >
+      <Icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "group-hover:text-primary")} />
+      {label}{" "}
+      {badge > 0 && (
+        <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">
+          {badge > 99 ? "99+" : badge} <span className="sr-only">sin leer</span>
+        </span>
+      )}
+      {active && badge === 0 && <ChevronRight className="ml-auto h-3 w-3 text-muted-foreground" />}
+    </Link>
+  );
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -33,6 +67,9 @@ export function Sidebar() {
   const { user, isPending } = useSession();
   const { can } = usePermissions();
   const logout = useLogout();
+  const cuentaNoLeidas = can("notificacion.countUnread");
+  const noLeidas = useNoLeidas(cuentaNoLeidas);
+  useNotificacionesSocket(cuentaNoLeidas);
 
   const visibleItems = isPending
     ? []
@@ -42,11 +79,21 @@ export function Sidebar() {
         return codigo !== undefined && can(codigo);
       });
 
+  const mainItems = visibleItems.filter(({ footer }) => !footer);
+  const footerItems = visibleItems.filter(({ footer }) => footer);
+
+  const renderItem = (item: NavItem) => (
+    <li key={item.href}>
+      <SidebarLink item={item} active={isActive(item.href, pathname)} badge={item.href === "/notificaciones" ? noLeidas : 0} />
+    </li>
+  );
+
   const handleLogout = async () => {
     // The token may already be dead (a 401 result): the local sign-out below runs either way.
     await logout.mutateAsync();
     clearAuthToken();
-    queryClient.removeQueries({ queryKey: SESSION_QUERY_KEY });
+    // Everything cached belongs to whoever just left, not to the next one to sign in here.
+    queryClient.clear();
     router.push("/signin");
   };
 
@@ -63,27 +110,10 @@ export function Sidebar() {
 
       <nav className="flex-1 overflow-y-auto px-2 py-3">
         <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Principal</p>
-        <ul className="space-y-0.5">
-          {visibleItems.map(({ href, icon: Icon, label }) => {
-            const active = pathname === href;
-            return (
-              <li key={href}>
-                <Link
-                  href={href}
-                  className={cn(
-                    "group flex items-center gap-2.5 rounded-md px-2 py-2 text-sm transition-colors",
-                    active ? "bg-sidebar-accent font-medium text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                  )}
-                >
-                  <Icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "group-hover:text-primary")} />
-                  {label}
-                  {active && <ChevronRight className="ml-auto h-3 w-3 text-muted-foreground" />}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <ul className="space-y-0.5">{mainItems.map(renderItem)}</ul>
       </nav>
+
+      {footerItems.length > 0 && <ul className="px-2 pb-2">{footerItems.map(renderItem)}</ul>}
 
       <div className="border-t border-sidebar-border px-2 py-3">
         <div className="px-2">

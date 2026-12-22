@@ -92,6 +92,12 @@ describe("DrizzleChatRepository", () => {
     const recibidos = await repo.listMessages(conRecruiter, recruiter);
 
     expect(recibidos).toHaveLength(1);
-    expect(recibidos?.[0]).toMatchObject({ id: enviado?.id, usuarioId: postulante, contenido: "hola" });
+    expect(recibidos?.[0]).toMatchObject({ id: enviado?.message.id, usuarioId: postulante, contenido: "hola" });
+  });
+
+  it("names the other party as the recipient, and nobody when there is no Responsible Recruiter", async () => {
+    expect((await repo.sendMessage(conRecruiter, postulante, { contenido: "hola" }))?.destinatarioId).toBe(recruiter);
+    expect((await repo.sendMessage(conRecruiter, recruiter, { contenido: "hola" }))?.destinatarioId).toBe(postulante);
+    expect((await repo.sendMessage(sinRecruiter, postulante, { contenido: "hola" }))?.destinatarioId).toBeNull();
   });
 });

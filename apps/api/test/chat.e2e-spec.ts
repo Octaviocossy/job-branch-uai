@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import type { AuthResponse } from "@repo/models";
+import { eq } from "drizzle-orm";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { applications, cvVersions, empresas, vacantes } from "../src/database/schema/index";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { applications, cvVersions, empresas, mensajes, notificaciones, vacantes } from "../src/database/schema/index";
 import { createTestApp } from "./setup/app";
 import { crearAdministrador, DEFAULT_PASSWORD, login, registrar } from "./setup/auth";
 import { makeTestDb, type TestDatabase, truncateAll } from "./setup/db";
@@ -68,7 +69,7 @@ describe("Chat (e2e)", () => {
             .insert(applications)
             .values({
               usuarioId: postulante.user.id,
-              // Nothing in the app writes this column yet (gap G1 of the iteration 1 spec).
+              // The app writes this column only when the Postulante applies to a published Vacante.
               recruiterUsuarioId: recruiter.user.id,
               vacanteId: vacante.id,
               cvVersionId: cv.id,
@@ -82,6 +83,17 @@ describe("Chat (e2e)", () => {
 
     rama = await crearRama();
     otraRama = await crearRama();
+  });
+
+  // Each message notifies the other party after its response is sent. A truncate that overlaps that insert deadlocks.
+  afterEach(async () => {
+    await vi.waitFor(
+      async () => {
+        const entregadas = await db.$count(notificaciones, eq(notificaciones.estado, "Entregada"));
+        expect(entregadas).toBe(await db.$count(mensajes));
+      },
+      { timeout: 5000 },
+    );
   });
 
   const get = (ruta: string, token: string) => request(http).get(ruta).set("Authorization", `Bearer ${token}`);

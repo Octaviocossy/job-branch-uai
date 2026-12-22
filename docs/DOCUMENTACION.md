@@ -48,6 +48,11 @@ máquinas de estado del dominio. El glosario de dominio canónico del proyecto v
 | Feedback | Post-mortem cualitativo por entrevista | RF04 |
 | Analítica | ROI por versión de CV, heatmap de tecnologías, funnel de conversión | RF06, RF10, RF11 |
 | Seguimiento (anti-ghosting) | Recordatorios por inactividad, contacto del reclutador | RF05, RF12, RF13 |
+| Publicaciones | Ciclo de vida de las vacantes que publica un `Recruiter`; postulación desde la vacante | RF_Core_26 (CU-26) |
+| Alertas | Suscripciones de un `Postulante` a vacantes por tecnología, modalidad y seniority | RF_Core_27 (CU-27) |
+| Notificaciones | Centro de notificaciones, entrega en la app y por email, preferencias | RF_Core_28, 29, 30 (CU-28, 29, 30) |
+| Mensajes | Chat entre el `Postulante` y el `Recruiter` de una rama | — |
+| Respaldos | Copia, verificación y restauración de la base, solo para el `Administrador` | — |
 | Autenticación | Registro/login nativo, JWT respaldado por una `Sesion` persistida, logout; el rol (`postulante` o `recruiter`) se elige al registrarse | RF14 |
 | **Seguridad** | **Matriz de permisos jerárquica, persistida y compartida, con una `Accion` por endpoint protegido; la administra el `Administrador`** — objeto de esta documentación | **RF15**, CU15 |
 
@@ -76,13 +81,25 @@ dominio (`.agents/ubiquitous-language.md`) para el detalle completo.
 
 **Nota — sesión y permisos.** Toda petición autenticada exige una `Sesion` viva (tabla
 `sesiones`, persistida), y **todo endpoint salvo el registro, el login y el health** declara su
-propia `Accion` con `@RequiereAccion('<codigo>')`: hay 36 `Accion`es, una por endpoint
+propia `Accion` con `@RequiereAccion('<codigo>')`: hay 63 `Accion`es, una por endpoint
 protegido. La tabla endpoint → `codigoAccion` está en [`apps/api/README.md`](../apps/api/README.md).
 
 Cada `CvVersion` (`Repositorio de perfiles`) puede además llevar un `snapshotVacanteId`
 opcional (`cv_versions.snapshot_vacante_id`, FK nullable → `vacantes`) que referencia la
 `Vacante` a la que esa versión fue adjuntada al postular (`VersionPerfil → Vacante`) — coexiste
 con la referencia `Application.vacanteId` de la rama; ninguna de las dos quedó deprecada.
+
+**Nota — vacantes, alertas y notificaciones (Iteración 2).** Una `Vacante` publicada pertenece a
+un `Recruiter` y recorre los estados `Borrador`, `Publicada`, `Pausada`, `Vencida` y `Cerrada`;
+solo una `Publicada` y no vencida admite postulaciones. Las vacantes que un `Postulante` carga a
+mano para seguir una búsqueda externa conviven en la misma tabla, sin reclutador ni estado
+([ADR-0104](../.agents/adr/0104-external-and-published-vacancies-share-one-table.md)). La primera
+publicación emite `vacante.publicada`, y el módulo `notificaciones` avisa una única vez a cada
+`Postulante` con una `Suscripcion` activa que coincida. Ese módulo también escucha los cambios de
+una rama, los mensajes del chat y los recordatorios de seguimiento. Cada evento se guarda como una
+`Notificacion` por destinatario, y `ServicioNotificaciones` la entrega con el patrón **Strategy**:
+`EstrategiaInApp`, siempre, y `EstrategiaEmail`, si la `PreferenciaNotificacion` lo pide. Un fallo
+del email se reintenta y no altera la notificación.
 
 ---
 
@@ -125,6 +142,10 @@ transversales:
 | `modules/persona/` | Los tres subtipos de `Persona` y su creación junto con sus raíces |
 | `shared/auth/` | `JwtService`, `JwtAuthGuard` (valida el JWT **y** la `Sesion`) y `hashToken` |
 | `common/` | `PermissionsGuard`, los decoradores `@RequiereAccion` y `@ContextoActual`, y la auditoría de endpoints |
+
+El módulo `modules/publicaciones/` reúne vacantes y alertas, y `modules/notificaciones/`, el centro
+de notificaciones, sus preferencias, los canales y el WebSocket que actualiza el contador de no
+leídas.
 
 **Tablas de seguridad** (Drizzle, `apps/api/src/database/schema/`; migraciones `0003`–`0005`):
 
@@ -439,7 +460,7 @@ Este es el grupo transitorio de §3.3: la `Sesion` lo recibe y lo entrega a su
 El siguiente árbol es el que construye `PostulanteMatrizFactory.crear()` (§4) a partir de
 `catalogo-matriz.ts`; el árbol cargado de la base de datos tiene el mismo contenido, con las
 raíces ordenadas por nombre. El grupo "Pipeline" no tiene `Accion`es propias: las cuelga de
-sus cinco subgrupos.
+sus seis subgrupos.
 
 ```
 GrupoPermisos "Raíces de la Persona"        ← transitorio: lo que devuelve resolverPermisos()
@@ -467,11 +488,23 @@ GrupoPermisos "Raíces de la Persona"        ← transitorio: lo que devuelve re
 │   ├── GrupoPermisos "Hitos y feedback"
 │   │   ├── Accion "branch.addHito"
 │   │   └── Accion "branch.addFeedback"
-│   └── GrupoPermisos "Archivar rama"
-│       └── Accion "branch.archive"
-└── GrupoPermisos "Seguimiento"
-    ├── Accion "followup.list"
-    └── Accion "followup.resolve"
+│   ├── GrupoPermisos "Archivar rama"
+│   │   └── Accion "branch.archive"
+│   └── GrupoPermisos "Mensajes"
+│       ├── Accion "chat.list"
+│       └── Accion "chat.send"
+├── GrupoPermisos "Seguimiento"
+│   ├── Accion "followup.list"
+│   └── Accion "followup.resolve"
+├── GrupoPermisos "Consulta de vacantes"
+│   └── Accion "vacante.view"
+├── GrupoPermisos "Postulación"
+│   └── Accion "vacante.apply"
+├── GrupoPermisos "Alertas"
+│   └── las siete Acciones "suscripcion.*"
+└── GrupoPermisos "Notificaciones"
+    ├── las seis Acciones "notificacion.*"
+    └── las tres Acciones "preferencia.*"
 ```
 
 `contexto.tienePermiso("cv.upload")` recorre: el grupo transitorio → evalúa cada raíz → el
@@ -621,12 +654,12 @@ export class AdministradorMatrizFactory extends MatrizPermisosFactoryBase {
 
 | Rol | Raíces por defecto (grupos compartidos de `catalogo-matriz.ts`) |
 |---|---|
-| `postulante` | Cuenta, Perfiles CV, Analítica, Pipeline, Seguimiento |
-| `recruiter` | Cuenta, Pipeline, Seguimiento, Analítica |
+| `postulante` | Cuenta, Perfiles CV, Analítica, Pipeline, Seguimiento, Consulta de vacantes, Postulación, Alertas, Notificaciones |
+| `recruiter` | Cuenta, Pipeline, Seguimiento, Analítica, Publicaciones, Consulta de vacantes, Notificaciones |
 | `administrador` | Cuenta, Administración de permisos, Administración de usuarios, Administración de respaldos |
 
-Los grupos son **compartidos**: "Cuenta" es raíz de los tres roles, y "Pipeline", "Seguimiento"
-y "Analítica" de dos. Los actores de la especificación mandan: el `Recruiter` recibe el
+Los grupos son **compartidos**: "Cuenta" es raíz de los tres roles, y "Pipeline", "Seguimiento",
+"Analítica", "Consulta de vacantes" y "Notificaciones" de dos. Los actores de la especificación mandan: el `Recruiter` recibe el
 pipeline (CU-02, 06, 07, 08, 09) y el seguimiento (CU-13); el `Postulante`, los perfiles de CV
 (CU-16); ambos, la analítica (CU-10, 11) y la cuenta. **Las concesiones de pipeline y
 seguimiento del `Postulante` son provisorias**: conserva lo que hoy puede hacer hasta que el
@@ -655,8 +688,8 @@ la definición de los permisos por rol de su consumo**. Las fábricas son clases
 
 ### 4.3 Quién usa las fábricas
 
-**Catálogo semilla — `.../domain/catalogo-matriz.ts`.** Datos puros que definen los 6
-`Modulo`s, los 12 `Formulario`s, los 14 grupos por defecto y las 36 `Accion`es. Cada `Accion`
+**Catálogo semilla — `.../domain/catalogo-matriz.ts`.** Datos puros que definen los 9
+`Modulo`s, los 18 `Formulario`s, los 19 grupos por defecto y las 63 `Accion`es. Cada `Accion`
 nombra su `Formulario`, el grupo en que se siembra por primera vez (`grupoPorDefecto`) y los
 casos de uso a los que se traza (`cu`), vacío en las siete de chat y respaldos porque la
 especificación no tiene un caso de uso para ellas. Los identificadores son permanentes: así la
@@ -710,7 +743,7 @@ no es la vía normal por la que una `Persona` recibe sus raíces. La sincronizac
 cambio del `Administrador` sobrevive a un reinicio.
 
 **Seed.** `pnpm --filter api db:seed` ejecuta la misma sincronización y luego crea el
-`Postulante` de demostración y, solo si están definidas `ADMIN_EMAIL` y `ADMIN_PASSWORD`, el
+`Postulante` y el `Recruiter` de demostración y, solo si están definidas `ADMIN_EMAIL` y `ADMIN_PASSWORD`, el
 primer `Administrador` — cada uno con las raíces por defecto de su fábrica. No hay contraseña
 por defecto para el `Administrador` (ver [`RUNBOOK.md`](./RUNBOOK.md)).
 
@@ -911,7 +944,7 @@ la capa unitaria (sin base de datos):
   que `cargarMatriz` reemplaza la raíz; que un `GrupoPermisos` vacío evalúa `false`; que
   `remover` quita solo al hijo con el mismo `id`; y que `Accion.agregar`/`remover` lanzan —
   una hoja no admite hijos (invariante del patrón).
-- **Catálogo semilla** — `security/domain/catalogo-matriz.spec.ts`: exactamente 36 `Accion`es,
+- **Catálogo semilla** — `security/domain/catalogo-matriz.spec.ts`: exactamente 63 `Accion`es,
   con códigos únicos, cada una con un `Formulario` y un grupo por defecto existentes y trazada
   a al menos un caso de uso, salvo las siete de chat y respaldos; ninguno de los códigos retirados (`board.*`, `candidate.*`);
   identificadores UUID distintos; y los auxiliares de recorrido (`subgruposDe`,
@@ -939,7 +972,7 @@ la capa unitaria (sin base de datos):
   reflexión todos los controladores de `src/modules` y verifica que solo el registro, el login
   y el health no lleven código; que todo otro handler lleve `JwtAuthGuard` y luego
   `PermissionsGuard`; que cada código exista en el catálogo; y que ningún código se repita —
-  36 códigos, 36 handlers. Un controlador agregado después queda auditado sin editar el spec.
+  63 códigos, 63 handlers. Un controlador agregado después queda auditado sin editar el spec.
 
 Con la base de datos de pruebas levantada, se suman las capas de integración y e2e:
 `security/infrastructure/drizzle-componente-permiso.repository.int.spec.ts` y las suites

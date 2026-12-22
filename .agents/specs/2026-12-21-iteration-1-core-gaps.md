@@ -116,7 +116,8 @@ Written during this session:
 
 - `.agents/ubiquitous-language.md` — domain source re-pointed to the governing document;
   **Responsible Recruiter** added; **Vacante** given its two states.
-- `.agents/ubiquitous-language-invariants.md` — invariants 16 and 17.
+- `.agents/ubiquitous-language-invariants.md` — invariants 16 and 17, both amended on 2026-12-22 by
+  `.agents/specs/2026-12-21-publications-and-notifications.md`.
 
 Left to the slice that changes the code, because these rows still describe it:
 

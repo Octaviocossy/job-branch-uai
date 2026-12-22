@@ -1,4 +1,4 @@
-import type { FollowupThresholds, FollowupUrgency } from "@repo/models";
+import type { FollowupThresholds, FollowupUrgency, Recordatorio } from "@repo/models";
 
 export const DEFAULT_FOLLOWUP_THRESHOLDS: FollowupThresholds = { warn: 7, critical: 15 };
 
@@ -27,6 +27,11 @@ export function resolveThresholds(threshold: number | undefined): FollowupThresh
   const critical = Math.max(DEFAULT_FOLLOWUP_THRESHOLDS.critical, warn);
 
   return { warn, critical };
+}
+
+/** A reminder is raised when there is none, or when the resolved one covers a shorter inactivity than today's. */
+export function debeRefrescarRecordatorio(existing: Recordatorio | null, daysSince: number): boolean {
+  return !existing || (existing.estado === "resuelto" && existing.diasInactividad < daysSince);
 }
 
 export function todayIsoDate(now: Date = new Date()): string {

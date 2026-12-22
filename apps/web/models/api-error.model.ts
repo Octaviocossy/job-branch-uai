@@ -101,6 +101,18 @@ export class ApiError extends Error {
     return parts.join(" ");
   }
 
+  /** Names the business rule that was broken, when the API says which. */
+  public get codigo(): string | undefined {
+    const codigo = this.detalle.codigo;
+
+    return typeof codigo === "string" ? codigo : undefined;
+  }
+
+  /** The error body: next to `codigo` it carries the data of the broken rule. */
+  public get detalle(): Record<string, unknown> {
+    return typeof this.responseData === "object" && this.responseData !== null ? (this.responseData as Record<string, unknown>) : {};
+  }
+
   public isRetryable(): boolean {
     return [EApiErrorType.NETWORK_ERROR, EApiErrorType.TIMEOUT_ERROR, EApiErrorType.SERVER_ERROR].includes(this.type);
   }
@@ -110,6 +122,11 @@ export class ApiError extends Error {
   }
 
   public getUserMessage(): string {
+    // A broken business rule comes with a message already written for the person.
+    if (this.codigo !== undefined && typeof this.detalle.message === "string") {
+      return this.detalle.message;
+    }
+
     switch (this.type) {
       case EApiErrorType.NETWORK_ERROR:
         return "Network error. Please check your internet connection.";

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { ApplicationStatus, CreateRecordatorioInput, Recordatorio, RecordatorioEstado, Recruiter } from "@repo/models";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, notInArray, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { applications, empresas, recordatorios, vacantes } from "../../../database/schema/index";
@@ -12,11 +12,20 @@ const INACTIVE_BRANCH_STATUSES: string[] = ["Archivado", "Oferta", "Rechazado"];
 export class DrizzleFollowupRepository implements FollowupRepository {
   constructor(@Inject(DRIZZLE) private readonly db: Database) {}
 
-  async findActiveBranches(usuarioId: string): Promise<FollowupBranch[]> {
+  findActiveBranches(usuarioId: string): Promise<FollowupBranch[]> {
+    return this.selectActiveBranches(eq(applications.usuarioId, usuarioId));
+  }
+
+  findAllActiveBranches(): Promise<FollowupBranch[]> {
+    return this.selectActiveBranches();
+  }
+
+  private async selectActiveBranches(filtro?: SQL): Promise<FollowupBranch[]> {
     const rows = await this.db
       .select({
         ramaId: applications.id,
         usuarioId: applications.usuarioId,
+        recruiterUsuarioId: applications.recruiterUsuarioId,
         company: empresas.nombre,
         role: vacantes.titulo,
         status: applications.status,
@@ -28,7 +37,7 @@ export class DrizzleFollowupRepository implements FollowupRepository {
       .from(applications)
       .innerJoin(vacantes, eq(applications.vacanteId, vacantes.id))
       .innerJoin(empresas, eq(vacantes.empresaId, empresas.id))
-      .where(and(eq(applications.usuarioId, usuarioId), eq(applications.archived, false), notInArray(applications.status, INACTIVE_BRANCH_STATUSES)));
+      .where(and(filtro, eq(applications.archived, false), notInArray(applications.status, INACTIVE_BRANCH_STATUSES)));
 
     return rows.map(toFollowupBranch);
   }
@@ -38,6 +47,7 @@ export class DrizzleFollowupRepository implements FollowupRepository {
       .select({
         ramaId: applications.id,
         usuarioId: applications.usuarioId,
+        recruiterUsuarioId: applications.recruiterUsuarioId,
         company: empresas.nombre,
         role: vacantes.titulo,
         status: applications.status,
@@ -90,6 +100,7 @@ export class DrizzleFollowupRepository implements FollowupRepository {
 interface FollowupBranchRow {
   ramaId: string;
   usuarioId: string;
+  recruiterUsuarioId: string | null;
   company: string;
   role: string;
   status: string;
@@ -105,6 +116,7 @@ function toFollowupBranch(row: FollowupBranchRow): FollowupBranch {
   return {
     ramaId: row.ramaId,
     usuarioId: row.usuarioId,
+    recruiterUsuarioId: row.recruiterUsuarioId,
     company: row.company,
     role: row.role,
     status: row.status as ApplicationStatus,

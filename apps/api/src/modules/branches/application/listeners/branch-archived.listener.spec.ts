@@ -10,7 +10,7 @@ describe("BranchArchivedListener", () => {
     const listener = new BranchArchivedListener(logger);
     const branch = { id: "b1" } as Application;
 
-    listener.handleBranchArchived({ branch } satisfies BranchArchivedEvent);
+    listener.handleBranchArchived({ branch, autorId: "u1", usuarioId: "u1", recruiterUsuarioId: null } satisfies BranchArchivedEvent);
 
     expect(logger.log).toHaveBeenCalledWith(expect.stringContaining("b1"));
   });

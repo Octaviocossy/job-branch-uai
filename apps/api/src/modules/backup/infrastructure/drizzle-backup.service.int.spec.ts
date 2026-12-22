@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import * as schema from "../../../database/schema/index";
 import { RestoreFailedError } from "../domain/errors/backup.errors";
 import { BACKUP_TABLES } from "./backup-tables";
-import { DrizzleBackupService } from "./drizzle-backup.service";
+import { type BackupPayload, DrizzleBackupService } from "./drizzle-backup.service";
 
 const MODULO = "0d5b3c1e-6a7f-4b8c-9d0e-1f2a3b4c5d01";
 const FORMULARIO = "0d5b3c1e-6a7f-4b8c-9d0e-1f2a3b4c5d02";
@@ -83,6 +83,42 @@ describe("DrizzleBackupService", () => {
     await db.insert(schema.recordatorios).values({ ramaId: application.id, fechaVencimiento: "2026-12-30" });
     const conversacion = await first(db.insert(schema.conversaciones).values({ applicationId: application.id }).returning());
     await db.insert(schema.mensajes).values({ conversacionId: conversacion.id, usuarioId: usuario.id, contenido: "hola", leidoAt: new Date() });
+    const publicada = await first(
+      db
+        .insert(schema.vacantes)
+        .values({
+          titulo: "Backend",
+          descripcion: "API",
+          tecnologiasRequeridas: ["Node.js"],
+          rangoSalarial: "No especificado",
+          empresaId: empresa.id,
+          recruiterUsuarioId: usuario.id,
+          estado: "Publicada",
+          modalidad: "Remoto",
+          seniority: "Senior",
+          fechaPublicacion: new Date("2026-12-01T12:00:00Z"),
+          fechaVencimiento: "2099-01-01",
+        })
+        .returning(),
+    );
+    const suscripcion = await first(
+      db
+        .insert(schema.suscripciones)
+        .values({ usuarioId: usuario.id, tecnologias: ["Node.js"], estado: "Activa" })
+        .returning(),
+    );
+    await db.insert(schema.suscripcionCoincidencias).values({ suscripcionId: suscripcion.id, vacanteId: publicada.id });
+    await db.insert(schema.notificaciones).values({
+      usuarioId: usuario.id,
+      tipo: "NUEVA_VACANTE",
+      titulo: "Nueva",
+      mensaje: "Empresa",
+      estado: "Entregada",
+      tipoOrigen: "Vacante",
+      idOrigen: publicada.id,
+      claveEvento: publicada.id,
+    });
+    await db.insert(schema.preferenciasNotificacion).values({ usuarioId: usuario.id, tipo: "NUEVA_VACANTE", habilitada: false, recibirEmail: true, obligatoria: false });
 
     mkdirSync(join(uploads, "chat", application.id), { recursive: true });
     writeFileSync(join(uploads, "chat", application.id, "adjunto.png"), "imagen");
@@ -144,6 +180,24 @@ describe("DrizzleBackupService", () => {
     expect(cv?.archivoCv?.equals(cvBytes)).toBe(true);
     expect(readFileSync(adjunto, "utf8")).toBe("imagen");
     expect(resultado.restoredUploads).toBe(true);
+  });
+
+  it("restores a backup made before the newer tables existed", async () => {
+    await sembrar();
+    const { fileName, filePath } = await service.createBackup();
+    const payload = JSON.parse(readFileSync(filePath, "utf8")) as BackupPayload;
+    for (const tabla of ["suscripciones", "suscripcionCoincidencias", "notificaciones", "preferenciasNotificacion"]) {
+      delete payload.data[tabla];
+    }
+    payload.metadata.checksumSha256 = createHash("sha256")
+      .update(JSON.stringify({ data: payload.data, uploadsFiles: payload.uploadsFiles }))
+      .digest("hex");
+    writeFileSync(filePath, JSON.stringify(payload));
+
+    await service.restoreBackup(fileName);
+
+    expect(await db.query.vacantes.findMany()).toHaveLength(2);
+    expect(await db.query.notificaciones.findMany()).toEqual([]);
   });
 
   it("changes no table when the uploaded files cannot be written", async () => {

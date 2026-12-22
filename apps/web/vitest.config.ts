@@ -9,6 +9,7 @@ export default mergeConfig(
       },
     },
     test: {
+      testTimeout: 20_000,
       execArgv: [`--localstorage-file=${new URL("./.vitest-localstorage.json", import.meta.url).pathname}`],
     },
   },

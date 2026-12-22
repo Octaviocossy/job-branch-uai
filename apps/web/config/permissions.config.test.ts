@@ -15,6 +15,12 @@ describe("codigoParaRuta", () => {
     expect(codigoParaRuta("/branches/abc")).toBe("branch.view");
   });
 
+  it("tells a literal segment from a dynamic one", () => {
+    expect(codigoParaRuta("/publicaciones/nueva")).toBe("vacante.create");
+    expect(codigoParaRuta("/publicaciones/abc/editar")).toBe("vacante.update");
+    expect(codigoParaRuta("/vacantes/abc")).toBe("vacante.view");
+  });
+
   it("does not let a dynamic segment span several segments", () => {
     expect(codigoParaRuta("/branches/abc/extra")).toBeUndefined();
   });

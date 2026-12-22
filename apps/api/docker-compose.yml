@@ -11,7 +11,9 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: api
     ports:
-      - "5432:5432"
+      # Host port is overridable via POSTGRES_PORT in apps/api/.env (default 5432),
+      # e.g. when another local Postgres already owns 5432.
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - api-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -19,6 +21,14 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # Catches every email the API sends in development: read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
 
   # Dedicated test Postgres for the integration/e2e Vitest tiers (see
   # apps/api/.agents/rules/testing-strategy.md). Separate port + volume so it never

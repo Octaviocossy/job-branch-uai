@@ -6,7 +6,7 @@ NestJS 11 REST API — use-case/hexagonal architecture, Postgres via Drizzle, re
 
 `api` is the backend of the [monorepo](../../README.md): a NestJS 11 REST API that runs on `:3001` in development. It validates every request against the shared Zod schemas from [`@repo/models`](../../packages/models) via a `ZodValidationPipe`, persists domain entities to Postgres through [Drizzle ORM](https://orm.drizzle.team), and emits in-process domain events (`@nestjs/event-emitter`) after persistence. It consumes `@repo/models` for its domain contracts and never depends on `apps/web` — the web app reaches it only over HTTP.
 
-Current surface: the job-search resources (`branches`, `cv-versions`, `analytics`, `followup`), identity and access (`auth`, `users`, `persona`, `security`) and a `health` liveness probe (`GET /health`, which pings the database). Every endpoint except register, login and health needs a live `Sesion` and carries its own `Accion` — see [Modules](#modules) and [Endpoints and their Acciones](#endpoints-and-their-acciones).
+Current surface: the job-search resources (`branches`, `cv-versions`, `analytics`, `followup`, `chat`), vacancies and notifications (`publicaciones`, `notificaciones`), database backups (`backup`), identity and access (`auth`, `users`, `persona`, `security`) and a `health` liveness probe (`GET /health`, which pings the database). Every endpoint except register, login and health needs a live `Sesion` and carries its own `Accion` — see [Modules](#modules) and [Endpoints and their Acciones](#endpoints-and-their-acciones).
 
 ## Tech stack
 
@@ -69,13 +69,15 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | `auth` | Register, login, logout and `GET /auth/me`. Owns the `Sesion` entity and its repository, and `ContextosSesionStore`, the in-memory `ContextoSeguridad` of each live `Sesion`. `IniciarSesionUseCase` starts a `Sesion`, `ValidarSesionUseCase` checks it on every request, `CerrarSesionUseCase` ends it |
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
+| `publicaciones` | A Recruiter's vacancies and their life cycle, and a Postulante's alerts (`Vacante`, `Suscripcion`). Owns `vacante.publicada`; a job at 00:05 records the expired vacancies |
+| `notificaciones` | The notification center and its preferences. Listeners turn domain events into stored `Notificacion`es; `ServicioNotificaciones` delivers them in-app (Socket.IO, unread count only) and by email (SMTP). A job runs every minute to retry what is still pending |
 | `chat` | The messages between the Postulante and the Recruiter of a branch |
 | `backup` | Database backups: list, create, verify and restore, for the Administrador only, plus a daily automatic one |
 | `health` | `GET /health` liveness probe (pings the database); public |
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (36 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (63 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -103,6 +105,33 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `GET /analytics/overview` | `analytics.overview` | CU-10, CU-11 | postulante, recruiter |
 | `GET /followup` | `followup.list` | CU-13 | postulante¹, recruiter |
 | `POST /followup/:ramaId/done` | `followup.resolve` | CU-13 | postulante¹, recruiter |
+| `GET /vacantes/mias` | `vacante.listOwn` | CU-26 | recruiter |
+| `GET /vacantes/alcance` | `vacante.reach` | CU-26 | recruiter |
+| `GET /vacantes/:id` | `vacante.view` | CU-26, CU-29 | postulante, recruiter |
+| `POST /vacantes` | `vacante.create` | CU-26 | recruiter |
+| `PATCH /vacantes/:id` | `vacante.update` | CU-26 | recruiter |
+| `POST /vacantes/:id/pausar` | `vacante.pause` | CU-26 | recruiter |
+| `POST /vacantes/:id/reanudar` | `vacante.resume` | CU-26 | recruiter |
+| `POST /vacantes/:id/renovar` | `vacante.renew` | CU-26 | recruiter |
+| `POST /vacantes/:id/cerrar` | `vacante.close` | CU-26 | recruiter |
+| `DELETE /vacantes/:id` | `vacante.discard` | CU-26 | recruiter |
+| `POST /vacantes/:id/postulaciones` | `vacante.apply` | CU-02 | postulante |
+| `GET /suscripciones` | `suscripcion.list` | CU-27 | postulante |
+| `GET /suscripciones/coincidencias` | `suscripcion.preview` | CU-27 | postulante |
+| `POST /suscripciones` | `suscripcion.create` | CU-27 | postulante |
+| `PATCH /suscripciones/:id` | `suscripcion.update` | CU-27 | postulante |
+| `POST /suscripciones/:id/pausar` | `suscripcion.pause` | CU-27 | postulante |
+| `POST /suscripciones/:id/activar` | `suscripcion.activate` | CU-27 | postulante |
+| `DELETE /suscripciones/:id` | `suscripcion.delete` | CU-27 | postulante |
+| `GET /notificaciones` | `notificacion.list` | CU-29 | postulante, recruiter |
+| `GET /notificaciones/no-leidas` | `notificacion.countUnread` | CU-29 | postulante, recruiter |
+| `POST /notificaciones/leer-todas` | `notificacion.markAllRead` | CU-29 | postulante, recruiter |
+| `POST /notificaciones/:id/abrir` | `notificacion.open` | CU-29 | postulante, recruiter |
+| `POST /notificaciones/:id/no-leida` | `notificacion.markUnread` | CU-29 | postulante, recruiter |
+| `POST /notificaciones/:id/archivar` | `notificacion.archive` | CU-29 | postulante, recruiter |
+| `GET /preferencias-notificacion` | `preferencia.view` | CU-30 | postulante, recruiter |
+| `PUT /preferencias-notificacion` | `preferencia.update` | CU-30 | postulante, recruiter |
+| `POST /preferencias-notificacion/restablecer` | `preferencia.reset` | CU-30 | postulante, recruiter |
 | `GET /security/catalog` | `security.viewCatalog` | CU-15 | administrador |
 | `GET /security/groups` | `security.listGroups` | CU-15 | administrador |
 | `POST /security/groups` | `security.createGroup` | CU-15 | administrador |
@@ -145,7 +174,7 @@ pnpm --filter api db:migrate
 pnpm --filter api dev
 ```
 
-Environment is read from `apps/api/.env` (copied from [`.env.example`](.env.example)): `PORT` (`3001`), `CORS_ORIGIN` (`http://localhost:3000`), `DATABASE_URL` (the dev `postgres` service), `JWT_SECRET` (at least 16 characters) and `JWT_EXPIRES_IN` (`1d`; a `Sesion` expires with its token). `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the optional `ADMIN_NOMBRE_COMPLETO` are read only by `db:seed`, which creates the first Administrador when both of the first two are set — there is no default password, and registration cannot create one. Three optional variables come from the process environment and are not in `apps/api/.env`: `UPLOADS_DIR` (`uploads`, the chat attachments), `BACKUP_DIR` (`backups`) and `BACKUP_RETENTION_COUNT` (`7`, the backups the daily one keeps). The permission matrix syncs itself every time the API boots. Every API restart, including a `--watch` reload, ends all sessions, so users sign in again. For the full operational detail — the seed (which is destructive to job-search data), the whole stack in Docker, troubleshooting — see [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
+Environment is read from `apps/api/.env` (copied from [`.env.example`](.env.example)): `PORT` (`3001`), `CORS_ORIGIN` (`http://localhost:3000`), `DATABASE_URL` (the dev `postgres` service), `JWT_SECRET` (at least 16 characters) and `JWT_EXPIRES_IN` (`1d`; a `Sesion` expires with its token). `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `WEB_URL` configure the email copies of notifications; the defaults reach the development Mailpit (`pnpm --filter api mail:up`, inbox at http://localhost:8025). `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the optional `ADMIN_NOMBRE_COMPLETO` are read only by `db:seed`, which creates the first Administrador when both of the first two are set — there is no default password, and registration cannot create one. Three optional variables come from the process environment and are not in `apps/api/.env`: `UPLOADS_DIR` (`uploads`, the chat attachments), `BACKUP_DIR` (`backups`) and `BACKUP_RETENTION_COUNT` (`7`, the backups the daily one keeps). The permission matrix syncs itself every time the API boots. Every API restart, including a `--watch` reload, ends all sessions, so users sign in again. For the full operational detail — the seed (which is destructive to job-search data), the whole stack in Docker, troubleshooting — see [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
 
 ## Database & migrations
 
@@ -174,6 +203,15 @@ The test tiers point at `postgres-test` via the **committed** [`.env.test`](.env
 | `componentes` | The Composite's nodes, one row each: `tipo` (`grupo` \| `accion`), `nombre`, `descripcion`, `codigo_accion`, `formulario_id`, and `padre_id` (a node has at most one parent) |
 | `formularios`, `modulos` | The catalog that groups Acciones for `GET /security/matrix` and the Administrador's screen; outside the tree |
 | `persona_componentes` | The roots each Persona holds — one or more, shared groups |
+
+**Publication and notification tables** (migration `0008`; `0009` grants the new groups and default preferences to the accounts that already exist):
+
+| Table | Holds |
+|-------|-------|
+| `vacantes` | Published and external vacancies together, told apart by `recruiter_usuario_id` (ADR-0104) |
+| `suscripciones`, `suscripcion_coincidencias` | A Postulante's alerts, and the vacancies each one notified |
+| `notificaciones` | One row per event and recipient (unique `usuario_id`, `tipo`, `clave_evento`), with the email copy's progress in `estado_email` |
+| `preferencias_notificacion` | One row per `Usuario` and notification type |
 
 ## Scripts
 

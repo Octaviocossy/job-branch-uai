@@ -14,12 +14,14 @@
 | Application | Job search |
 | ApplicationStatus | Job search |
 | Auth payloads | Identity and access |
+| Coincidencia | Job search |
 | ComponentePermiso | Permission matrix |
 | ContextoSeguridad | Permission matrix |
 | CorreccionManual | Technical evaluations |
 | CreateCvVersionRequest | Job search |
 | CvVersion | Job search |
 | Empresa | Job search |
+| EstrategiaNotificacion | Notifications |
 | EvaluacionTecnica | Technical evaluations |
 | Feedback | Job search |
 | FollowupItem | Read models |
@@ -31,6 +33,8 @@
 | Message | Job search |
 | Metrics | Read models |
 | Modulo | Permission matrix |
+| Notificacion | Notifications |
+| NotificacionTipo | Notifications |
 | Output Profile | Job search |
 | PIPELINE_STAGES | Job search |
 | PermissionMatrix | Permission matrix |
@@ -38,18 +42,28 @@
 | PersonaRecruiter | Identity and access |
 | PlantillaTest | Technical evaluations |
 | Postulante | Identity and access |
+| PreferenciaNotificacion | Notifications |
 | Pregunta | Technical evaluations |
 | Recordatorio | Job search |
 | Recruiter contact | Job search |
 | Responsible Recruiter | Job search |
 | RespuestaCandidato | Technical evaluations |
 | ResultadoTecnologia | Technical evaluations |
+| ServicioNotificaciones | Notifications |
 | Sesion | Identity and access |
+| Suscripcion | Job search |
+| Tecnologia | Job search |
 | Usuario | Identity and access |
+| Vacante externa | Job search |
 | Vacante | Job search |
+| VacanteEstado | Job search |
 | branch.archived | Domain events |
 | hito.created | Domain events |
+| mensaje.enviado | Domain events |
+| persona.created | Domain events |
+| recordatorio.pendiente | Domain events |
 | user.created | Domain events |
+| vacante.publicada | Domain events |
 
 ## `.agents/ubiquitous-language-scaffold.md`
 

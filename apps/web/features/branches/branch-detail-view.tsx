@@ -137,7 +137,7 @@ function BranchDetail({ app }: { app: Application }) {
               <span className="flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5" />
                 Aplicado el{" "}
-                {new Date(app.appliedDate).toLocaleDateString("es-AR", {
+                {new Date(`${app.appliedDate}T00:00:00`).toLocaleDateString("es-AR", {
                   day: "numeric",
                   month: "long",
                   year: "numeric",
@@ -296,7 +296,7 @@ function BranchDetail({ app }: { app: Application }) {
                         </span>
 
                         <span className="font-mono text-[11px] text-muted-foreground">
-                          {new Date(event.date).toLocaleDateString("es-AR", {
+                          {new Date(`${event.date}T00:00:00`).toLocaleDateString("es-AR", {
                             day: "numeric",
                             month: "short",
                           })}

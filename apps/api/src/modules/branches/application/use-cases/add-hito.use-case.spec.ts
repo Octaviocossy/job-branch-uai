@@ -75,7 +75,7 @@ describe("AddHitoUseCase", () => {
     const updatedApplication = makeBranch({ status: "RRHH", timeline: [...branch.timeline, newHito] });
     const repo = makeRepo({
       findById: vi.fn().mockResolvedValue(branch),
-      addHito: vi.fn().mockResolvedValue({ application: updatedApplication, hito: newHito }),
+      addHito: vi.fn().mockResolvedValue({ application: updatedApplication, hito: newHito, usuarioId: "u1", recruiterUsuarioId: "r1" }),
     });
     const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
     const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);
@@ -83,7 +83,14 @@ describe("AddHitoUseCase", () => {
     const result = await useCase.execute("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH" } as CreateHitoInput);
 
     expect(repo.addHito).toHaveBeenCalledWith("b1", "u1", { ramaId: "b1", date: "2024-05-05", status: "RRHH", daysInStage: 4 });
-    expect(eventEmitter.emit).toHaveBeenCalledWith(HITO_CREATED_EVENT, { branchId: "b1", hito: newHito });
+    expect(eventEmitter.emit).toHaveBeenCalledWith(HITO_CREATED_EVENT, {
+      branchId: "b1",
+      hito: newHito,
+      autorId: "u1",
+      estadoAnterior: "Enviado",
+      usuarioId: "u1",
+      recruiterUsuarioId: "r1",
+    });
     expect(result).toBe(updatedApplication);
   });
 
@@ -93,7 +100,7 @@ describe("AddHitoUseCase", () => {
     const updatedApplication = makeBranch({ status: "RRHH" });
     const repo = makeRepo({
       findById: vi.fn().mockResolvedValue(branch),
-      addHito: vi.fn().mockResolvedValue({ application: updatedApplication, hito: newHito }),
+      addHito: vi.fn().mockResolvedValue({ application: updatedApplication, hito: newHito, usuarioId: "u1", recruiterUsuarioId: "r1" }),
     });
     const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
     const useCase = new AddHitoUseCase(repo, makeLogger(), eventEmitter);

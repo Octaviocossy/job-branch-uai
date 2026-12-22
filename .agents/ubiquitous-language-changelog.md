@@ -5,7 +5,7 @@
 > and the invariants in `.agents/ubiquitous-language-invariants.md` and
 > `.agents/ubiquitous-language-invariants-scaffold.md` are what govern current code.
 >
-> **Last updated:** 2026-12-21
+> **Last updated:** 2026-12-22
 
 ---
 
@@ -66,3 +66,5 @@
 | 2026-12-21 | An **EvaluacionTecnica** can be archived from any state, not only `Corregida` or `Vencida`, and invariant 20 excludes one archived without a verdict from every metric | Same `/grill` session, fourth round: archiving an Application cancels its unfinished evaluation, a case SPEC 14.4 does not draw |
 | 2026-12-21 | **Administrador** also holds the database backups | The chat and backup endpoints declared no Accion, against invariant 10: `chat.*` joined the Pipeline group and `backup.*` a new group only the Administrador holds |
 | 2026-12-21 | Added **Message**, and the backup exceptions of invariants 3 and 14 | Issue #39: chat attachments are served only to the two parties of their Application, and a backup can be restored (ADR-0103) |
+| 2026-12-22 | Added **Vacante externa**, **VacanteEstado**, **Tecnologia**, **Suscripcion**, **Coincidencia**, **Notificacion**, **NotificacionTipo**, **PreferenciaNotificacion**, **ServicioNotificaciones**, **EstrategiaNotificacion** and the events **persona.created**, **vacante.publicada**, **mensaje.enviado**, **recordatorio.pendiente**; **Vacante** has a publishing Recruiter and a lifecycle; **hito.created** and **branch.archived** now notify; invariant 1 gained four cardinalities and the Borrador exception; added invariants 21–25 | Iteration 2 of the deliverable (RF_Core_26–30, CU-26–30): spec and plan `2026-12-21-publications-and-notifications`, ADR-0104 |
+| 2026-12-22 | Amended invariants 16 and 17 and **Responsible Recruiter**: the responsible Recruiter is the one who published the Vacante, and a Vacante externa has none (it was never null, chosen by the fewest active Applications); an Application needs a `Publicada`, unexpired Vacante (it was one not `Cerrada`) | Merge of `main` into the publications and notifications work: the 2026-12-21 wording was settled ahead of the code, and the implemented design governs |

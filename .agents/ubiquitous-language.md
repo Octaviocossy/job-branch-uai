@@ -3,7 +3,7 @@
 > Single source of truth for current domain and technical terminology.
 > Read this before changing canonical types, states, processes, or data contracts.
 >
-> **Last updated:** 2026-12-21
+> **Last updated:** 2026-12-22
 > **Canonical code:** `packages/models/src/schemas/` (Zod types), `apps/api/src/database/schema/` (Drizzle tables), `apps/api/src/modules/*/domain/` (domain classes, events, errors)
 > **Budget:** notes 600 · warn 81920 · fail 102400 (bytes)
 
@@ -26,7 +26,9 @@ Domain source: the academic deliverable's latest iteration — UAI *Ingeniería 
 Evaluación Final, document v8.0 of 2026-09-27 (102 pages), which consolidates iterations A–C and
 adds iteration D; it is the project's source of truth. A second document also labelled v8.0
 (*Trabajo de Diploma*, Evaluación Parcial 1, 106 pages) adds messaging, vacancy publication and
-notifications (RF17–RF20, RF26–RF30) and does not govern. Domain model in §17.4 and §18.2, state machines in §14, detailed
+notifications (RF17–RF20, RF26–RF30) and does not govern. The exception is publications, alerts and
+notifications (RF26–RF30), which follow the annex that
+`.agents/specs/2026-12-21-publications-and-notifications.md` names. Domain model in §17.4 and §18.2, state machines in §14, detailed
 design in §19, data model in §20.2. Its Spanish names (`Usuario`, `RamaAplicacion`,
 `VersionPerfil`, …) are recorded below as *SPEC* names. Canonical Zod/Drizzle identifiers are
 English (`application`, `cvVersion`, …) except where the source's Spanish is kept literally
@@ -92,7 +94,12 @@ applications that track each process.
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
 | Empresa | `Empresa` (`empresaSchema`, `empresa.schema.ts`); table `empresas` | — | The company behind a Vacante. |
-| Vacante | `Vacante` (`vacanteSchema`, `vacante.schema.ts`); table `vacantes` | — | A job posting, owned by an Empresa, that Applications apply to. It is `Abierta` from its creation until a Recruiter makes it `Cerrada` (invariant 17). |
+| Vacante | `Vacante` (`vacanteSchema`, `vacante.schema.ts`); domain class `Vacante` (`modules/publicaciones/domain/`); table `vacantes` | — | A job posting that Applications apply to, published in JobBranch by the Recruiter in `recruiterUsuarioId`. Its `estado` follows the lifecycle below. Expired is computed on read, so it never waits for the daily job. The table also holds every Vacante externa (ADR-0104). |
+| Vacante externa | a `vacantes` row with no `recruiter_usuario_id` and no `estado` | *vacancy* alone when the distinction matters | A posting found outside JobBranch that a Postulante typed when creating an Application. It has no lifecycle, no publishing Recruiter and no subscribers, and the domain class `Vacante` never represents it. |
+| VacanteEstado | `vacanteEstadoSchema` (`vacante.schema.ts`) | — | `Borrador`, `Publicada`, `Pausada`, `Vencida`, `Cerrada`. `Cerrada` is final. `fechaVencimiento` is the last day that admits applications, in Argentina time. |
+| Tecnologia | `Tecnologia` (`TECNOLOGIAS`, `tecnologia.schema.ts`) | free-text technology | One entry of the fixed catalog that Vacantes and Suscripciones share, so that both sides match by equality. |
+| Suscripcion | `Suscripcion` (`suscripcionSchema`, `suscripcion.schema.ts`); domain class in `modules/publicaciones/domain/`; table `suscripciones` | *alert* as a code identifier | A Postulante's saved search, "Alerta" in the UI: at least one Tecnologia plus an optional modalidad and seniority, where null means any. `estado` is `Activa` or `Pausada`; the limits are invariant 22. |
+| Coincidencia | table `suscripcion_coincidencias` | — | A Vacante that a Suscripcion notified its owner about; the source of its "vacantes notificadas" count. |
 | CvVersion | `CvVersion` (`cvVersionSchema`, `cv-version.schema.ts`); table `cv_versions`; API module `cv-versions` | *Perfil* alone; *VersionPerfil* as a code identifier | SPEC `VersionPerfil`. A labeled, versioned career profile of a Postulante, whose CV or cover-letter file is stored in `archivoCv` (`bytea`). `estado` follows the CvVersion lifecycle below. Nullable `snapshotVacanteId` names the Vacante it was snapshotted for, set by `PATCH /cv-versions/:id/snapshot-vacante`. |
 | Output Profile | `esPerfilSalida` on CvVersion, with `estado` `seleccionado_salida` | — | The CvVersion a Postulante currently presents, set by `POST /cv-versions/:id/output` ("Establecer como Activo Principal"). Only a `disponible` or `seleccionado_salida` version can become one; at most one per Postulante (invariant 4). |
 | CreateCvVersionRequest | `CreateCvVersionRequest` (`createCvVersionRequestSchema`, `cv-version.schema.ts`) | `CreateCvVersionInput` for the request body | The client-facing `POST /cv-versions` body, `{ name, focus, tags? }`; the server derives `estado`, `esPerfilSalida` and tag inheritance (BR-7). `CreateCvVersionInput` is the full persistence input. |
@@ -100,11 +107,24 @@ applications that track each process.
 | ApplicationStatus | `applicationStatusSchema` (defined in `hito.schema.ts`, re-used by `application.schema.ts`) | — | `Enviado`, `Entrevista Técnica`, `RRHH`, `Oferta`, `Rechazado`, `Archivado` — defined beside Hito to avoid a circular import. `Oferta`, `Rechazado` and `Archivado` are terminal (`TERMINAL_STATUSES`, `modules/branches/domain/terminal-statuses.ts`). |
 | PIPELINE_STAGES | constant (`hito.schema.ts`) | *transition order* | The kanban column order: `Enviado`, `RRHH`, `Entrevista Técnica`, `Oferta`, `Rechazado` — no `Archivado`. A display order, not an enforced transition sequence (see Flagged ambiguities). |
 | Recruiter contact | `Recruiter` (`recruiterSchema`, `application.schema.ts`) | *PersonaRecruiter* | The recruiter's contact details embedded in an Application — `{ name, linkedin?, email? }`, persisted as `applications.recruiter_*`. Not a registered Usuario. |
-| Responsible Recruiter | `applications.recruiter_usuario_id` | *Recruiter contact*, *owner* | The registered recruiter (PersonaRecruiter) who answers for an Application (RF12): its creator by default or, when a Postulante applies on their own, the recruiter with the fewest active Applications (invariant 16). Not the Recruiter contact, the embedded text it replaces. |
+| Responsible Recruiter | `applications.recruiter_usuario_id` | *Recruiter contact*, *owner* | The registered recruiter (PersonaRecruiter) who answers for an Application (RF12): the one who published its Vacante. Null on a Vacante externa, which has none (invariant 16). Not the Recruiter contact, the text embedded in the Application. |
 | Hito | `Hito` (`hitoSchema`, `hito.schema.ts`); table `hitos` | *HitoProceso* as a code identifier | SPEC `HitoProceso`. One milestone in an Application's `timeline`: the ApplicationStatus at that point plus optional follow-up metadata. Appended by `AddHitoUseCase`. |
 | Feedback | `Feedback` (`feedbackSchema`, `feedback.schema.ts`); table `feedback` | *FeedbackPostMortem* as a code identifier | SPEC `FeedbackPostMortem`. Qualitative post-interview data attached to a Hito (RF04). |
 | Message | `Message` (`messageSchema`, `chat.schema.ts`); tables `conversaciones`, `mensajes` | — | A chat message between the two parties of an Application: its Postulante and its Responsible Recruiter. An attachment is a file named by a link in `contenido` and served only to them (ADR-0103). |
 | Recordatorio | `Recordatorio` (`recordatorioSchema`, `recordatorio.schema.ts`); table `recordatorios` | — | An anti-ghosting follow-up reminder on an Application (RF05/RF13); `estado` starts `pendiente`. |
+
+### Notifications
+
+The notification center and its channels, in `apps/api/src/modules/notificaciones/`. Every event
+becomes one stored Notificacion; delivery is a **Strategy** per channel.
+
+| Term | Canonical type | Aliases to avoid | Notes |
+|------|----------------|------------------|-------|
+| Notificacion | `Notificacion` (`notificacionSchema`, `notificacion.schema.ts`); domain class `Notificacion`; table `notificaciones` | *Recordatorio* | One notice to one Usuario. `estado` is `Pendiente`, `Entregada`, `Leída`, `Archivada` or `Cancelada` (its origin was gone before delivery). `tipoOrigen` and `idOrigen` name what it opens. Email progress is kept apart, in `estado_email`. |
+| NotificacionTipo | `notificacionTipoSchema` (`notificacion.schema.ts`) | — | `NUEVA_VACANTE`, `CAMBIO_ESTADO_RAMA`, `RECORDATORIO_SEGUIMIENTO`, `MENSAJE_RECIBIDO`, `RESULTADO_EVALUACION`. `TIPOS_POR_ROL` says which ones each role receives. Nothing emits `RESULTADO_EVALUACION` yet: there is no evaluations module. |
+| PreferenciaNotificacion | `PreferenciaNotificacion` (`preferenciaNotificacionSchema`); table `preferencias_notificacion` | — | What a Usuario wants for one NotificacionTipo: `habilitada` and `recibirEmail`. `obligatoria` marks one that cannot be turned off: the Recruiter's follow-up reminder. |
+| ServicioNotificaciones | class (`application/servicio-notificaciones.ts`) | — | Dispatches a stored Notificacion through every EstrategiaNotificacion that its PreferenciaNotificacion asks for, or cancels it when its origin no longer exists. |
+| EstrategiaNotificacion | interface + `EstrategiaInApp`, `EstrategiaEmail` (`application/estrategias/`) | *channel* as a class name | One delivery channel. In-app always applies and pushes only the unread count over the WebSocket; email is an additional copy, retried by a job. |
 
 ### Technical evaluations
 
@@ -137,8 +157,12 @@ its payload type live under the emitting module's `domain/events/`.
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
 | user.created | `USER_CREATED_EVENT`, payload `{ user: Usuario }` (`modules/users/domain/events/user-created.event.ts`) | — | Emitted by `RegisterUseCase` after a Usuario is persisted; consumed by `UserCreatedListener`. |
-| hito.created | `HITO_CREATED_EVENT`, payload `{ branchId, hito }` (`modules/branches/domain/events/hito-created.event.ts`) | — | Emitted by `AddHitoUseCase` after a Hito is appended. `HitoCreatedListener` only logs today — the hook for future Recordatorio scheduling. |
-| branch.archived | `BRANCH_ARCHIVED_EVENT`, payload `{ branch: Application }` (`modules/branches/domain/events/branch-archived.event.ts`) | — | Emitted by `ArchiveBranchUseCase` after an Application is archived. `BranchArchivedListener` only logs today — the hook for future analytics-cache invalidation. |
+| hito.created | `HITO_CREATED_EVENT` (`modules/branches/domain/events/hito-created.event.ts`) | — | Emitted by `AddHitoUseCase` after a Hito is appended; the `notificaciones` module turns it into a `CAMBIO_ESTADO_RAMA` for the other party. |
+| branch.archived | `BRANCH_ARCHIVED_EVENT` (`modules/branches/domain/events/branch-archived.event.ts`) | — | Emitted by `ArchiveBranchUseCase` after an Application is archived; it notifies the other party like hito.created. |
+| persona.created | `PERSONA_CREATED_EVENT`, payload `{ usuarioId, tipo }` | — | Emitted by `RegisterUseCase` once the new Usuario has its Persona, so its role is known. The `notificaciones` module creates the default preferences on it. |
+| vacante.publicada | `VACANTE_PUBLICADA_EVENT`, payload `{ vacanteId }` | — | Emitted on a Vacante's first publication only, never on a resume or a renewal; it notifies the matching Suscripciones (invariant 21). |
+| mensaje.enviado | `MENSAJE_ENVIADO_EVENT`, payload `{ mensajeId, ramaId, autorId, destinatarioId }` | — | Emitted by the `chat` module after a message is stored. It leaves the text out on purpose. |
+| recordatorio.pendiente | `RECORDATORIO_PENDIENTE_EVENT`, payload `{ ramaId, usuarioId, recruiterUsuarioId, lastUpdated, diasInactividad }` | — | Emitted daily by the `followup` module for each Application past the inactivity threshold; `lastUpdated` identifies the period, so each one notifies once. |
 
 ---
 
@@ -164,6 +188,19 @@ Enviado → Entrevista Técnica → RRHH → Oferta | Rechazado
 Each transition is recorded as a Hito (invariant 8). `Oferta` and `Rechazado` are terminal and
 allow archiving (`Archivado`, RF09); the terminal-status guards are invariant 9. Stage *order*
 is not enforced — see Flagged ambiguities.
+
+### Vacante `estado` (`vacanteEstadoSchema`)
+
+```
+[*] → Borrador → Publicada            (complete data and a future fechaVencimiento)
+Borrador → [*]                        (discarded)
+Publicada ⇄ Pausada
+Publicada | Pausada → Vencida         (the day after fechaVencimiento)
+Vencida → Publicada                   (renewed with a new date; notifies nobody)
+Publicada | Pausada | Vencida → Cerrada
+```
+
+Only a `Borrador` can be edited or discarded. Guards: invariants 17 and 21.
 
 ### EvaluacionTecnica `estado` (SPEC 14.4)
 

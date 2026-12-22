@@ -7,7 +7,7 @@
 > do not copy them here. Number product invariants plainly — `**1. …**`, `**2. …**` — and append,
 > never renumber, so a citation stays stable and never collides with an `S` identifier.
 >
-> **Last updated:** 2026-12-21
+> **Last updated:** 2026-12-22
 > **Budget:** notes 600 · warn 24576 · fail 32768 (bytes)
 
 ---
@@ -17,7 +17,10 @@
 - **1. Entity cardinalities.** `Empresa 1—0..* Vacante`; `Vacante 1—0..* Application`;
   `Usuario (Postulante) 1—0..* CvVersion`; `Usuario (Postulante) 1—0..* Application`;
   `CvVersion 1—0..* Application` (the version used at apply time); `Application 1—1..* Hito`
-  (its `timeline`); `Hito 1—0..1 Feedback`; `Application 1—0..* Recordatorio`.
+  (its `timeline`); `Hito 1—0..1 Feedback`; `Application 1—0..* Recordatorio`;
+  `Usuario (Recruiter) 1—0..* Vacante`; `Usuario (Postulante) 1—0..* Suscripcion`;
+  `Usuario 1—0..* Notificacion`; `Usuario 1—0..* PreferenciaNotificacion`. Only a `Borrador`
+  Vacante may have no Empresa.
 - **2. A Usuario's role — its Persona's `tipo` — never changes.** It is chosen at registration — `postulante` or
   `recruiter` (BR-3) — except `administrador`, which only the seed assigns; no registration may
   choose it.
@@ -54,12 +57,11 @@
 - **15. The matrix decides which action; the use case decides on which data.** Ownership — a
   Postulante's own Applications and CvVersions, the evaluations assigned to a Postulante — is
   enforced by the use case, never encoded in the Composite.
-- **16. Every Application has a responsible Recruiter** (RF12), a Usuario whose Persona is a
-  `recruiter`, never null. Its creator is the default; when a Postulante applies, it is the
-  Recruiter with the fewest active Applications, and with no Recruiter the application is refused.
-  Once created, only an Administrador reassigns it.
-- **17. A Postulante has at most one active Application per Vacante, and a `Cerrada` Vacante takes
-  no new one** (RF02).
+- **16. The responsible Recruiter of an Application is the one who published its Vacante** (RF12), a
+  Usuario whose Persona is a `recruiter`. An Application to a Vacante externa has none.
+- **17. Only a `Publicada`, unexpired Vacante admits a new Application,** whether applied to or
+  cloned into, and one Postulante holds at most one non-archived Application to it. A Vacante
+  externa is exempt.
 - **18. An EvaluacionTecnica has one attempt, timed by the server.** When its duration runs out or
   its `fechaLimite` passes, an attempt in progress is delivered with what was answered; only one
   never started becomes `Vencida` (RF_Core_23, over the contradicting RN-06).
@@ -68,3 +70,12 @@
 - **20. Only a `Corregida` EvaluacionTecnica changes metrics** — never one `Vencida` or archived
   without a verdict. An approved one counts as an interview in its CvVersion's ROI, once per
   Application and only if it was active when the verdict was issued (RF25).
+- **21. A Vacante notifies its subscribers once, on its first publication.** Resuming or renewing it
+  notifies nobody.
+- **22. A Postulante has at most 5 active Suscripciones, and no two with equal criteria.**
+- **23. In-app delivery is mandatory; email is an additional copy.** The outcome of the email never
+  changes a Notificacion's `estado`.
+- **24. One event gives one recipient at most one Notificacion,** guaranteed by the unique
+  `(usuario_id, tipo, clave_evento)`.
+- **25. A Recruiter never receives an Application's private data:** the Postulante's `notes` and
+  `salary`, and the `note` and `observaciones` of a Hito the Postulante wrote.

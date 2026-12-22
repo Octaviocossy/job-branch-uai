@@ -4,7 +4,7 @@ import type { Application, ApplicationStatus, CreateHitoInput } from "@repo/mode
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { BRANCH_REPOSITORY, type BranchRepository } from "../../domain/branch.repository";
 import { InvalidStatusTransitionError } from "../../domain/errors/invalid-status-transition.error";
-import { HITO_CREATED_EVENT } from "../../domain/events/hito-created.event";
+import { HITO_CREATED_EVENT, type HitoCreatedEvent } from "../../domain/events/hito-created.event";
 import { TERMINAL_STATUSES } from "../../domain/terminal-statuses";
 
 @Injectable()
@@ -31,7 +31,14 @@ export class AddHitoUseCase {
 
     if (result) {
       // Emit AFTER persistence succeeds — never before (see §7).
-      this.eventEmitter.emit(HITO_CREATED_EVENT, { branchId, hito: result.hito });
+      this.eventEmitter.emit(HITO_CREATED_EVENT, {
+        branchId,
+        hito: result.hito,
+        autorId: userId,
+        estadoAnterior: branch.status,
+        usuarioId: result.usuarioId,
+        recruiterUsuarioId: result.recruiterUsuarioId,
+      } satisfies HitoCreatedEvent);
       this.logger.log(`Hito added branchId=${branchId} status=${input.status}`);
     }
 

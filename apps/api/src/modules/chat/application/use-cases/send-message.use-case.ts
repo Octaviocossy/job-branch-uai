@@ -1,8 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { Message, SendMessageInput } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { ATTACHMENT_STORAGE, type AttachmentStorage } from "../../domain/attachment-storage";
-import { CHAT_REPOSITORY, type ChatRepository } from "../../domain/chat.repository";
+import { CHAT_REPOSITORY, type ChatRepository, type SendMessageResult } from "../../domain/chat.repository";
+import { MENSAJE_ENVIADO_EVENT, type MensajeEnviadoEvent } from "../../domain/events/mensaje-enviado.event";
 
 export interface ChatAttachmentUpload {
   originalName: string;
@@ -19,6 +21,7 @@ export class SendMessageUseCase {
     @Inject(ATTACHMENT_STORAGE)
     private readonly attachmentStorage: AttachmentStorage,
     private readonly logger: AppLogger,
+    private readonly eventEmitter: EventEmitter2,
   ) {
     this.logger.setContext(SendMessageUseCase.name);
   }
@@ -27,38 +30,51 @@ export class SendMessageUseCase {
   async execute(applicationId: string, userId: string, input: SendMessageInput, attachment?: ChatAttachmentUpload): Promise<Message | null> {
     this.logger.debug(`Sending message applicationId=${applicationId} userId=${userId} hasAttachment=${Boolean(attachment)}`);
 
-    const message = attachment
+    const result = attachment
       ? await this.sendWithAttachment(applicationId, userId, input, attachment)
       : await this.chatRepository.sendMessage(applicationId, userId, { ...input, contenido: input.contenido.trim() });
 
-    if (message) {
-      this.logger.log(`Message created id=${message.id}`);
+    if (!result) {
+      return null;
+    }
+
+    const { message, destinatarioId } = result;
+    this.logger.log(`Message created id=${message.id}`);
+
+    if (destinatarioId) {
+      // Emit AFTER persistence succeeds — never before (see §7).
+      this.eventEmitter.emit(MENSAJE_ENVIADO_EVENT, {
+        mensajeId: message.id,
+        ramaId: applicationId,
+        autorId: userId,
+        destinatarioId,
+      } satisfies MensajeEnviadoEvent);
     }
 
     return message;
   }
 
-  private async sendWithAttachment(applicationId: string, userId: string, input: SendMessageInput, attachment: ChatAttachmentUpload): Promise<Message | null> {
+  private async sendWithAttachment(applicationId: string, userId: string, input: SendMessageInput, attachment: ChatAttachmentUpload): Promise<SendMessageResult | null> {
     if (!(await this.chatRepository.isParty(applicationId, userId))) {
       return null;
     }
 
     const fileName = await this.attachmentStorage.save(applicationId, attachment.extension, attachment.content);
-    let message: Message | null = null;
+    let result: SendMessageResult | null = null;
 
     try {
-      message = await this.chatRepository.sendMessage(applicationId, userId, {
+      result = await this.chatRepository.sendMessage(applicationId, userId, {
         ...input,
         contenido: this.contentWithLink(input.contenido, attachment.originalName, `/chat/${applicationId}/attachments/${fileName}`),
       });
     } finally {
       // A file no message points to would stay on disk forever.
-      if (!message) {
+      if (!result) {
         await this.attachmentStorage.delete(applicationId, fileName);
       }
     }
 
-    return message;
+    return result;
   }
 
   private contentWithLink(contenido: string, originalName: string, link: string): string {

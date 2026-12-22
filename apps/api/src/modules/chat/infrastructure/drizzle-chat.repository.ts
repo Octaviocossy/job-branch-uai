@@ -4,7 +4,7 @@ import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { applications, conversaciones, mensajes } from "../../../database/schema/index";
-import type { ChatRepository } from "../domain/chat.repository";
+import type { ChatRepository, SendMessageResult } from "../domain/chat.repository";
 
 @Injectable()
 export class DrizzleChatRepository implements ChatRepository {
@@ -13,12 +13,12 @@ export class DrizzleChatRepository implements ChatRepository {
     private readonly db: Database,
   ) {}
 
-  isParty(applicationId: string, userId: string): Promise<boolean> {
-    return this.isPartyIn(this.db, applicationId, userId);
+  async isParty(applicationId: string, userId: string): Promise<boolean> {
+    return (await this.findParties(this.db, applicationId, userId)) !== undefined;
   }
 
   async listMessages(applicationId: string, userId: string): Promise<Message[] | null> {
-    if (!(await this.isPartyIn(this.db, applicationId, userId))) {
+    if (!(await this.isParty(applicationId, userId))) {
       return null;
     }
 
@@ -39,9 +39,11 @@ export class DrizzleChatRepository implements ChatRepository {
     return rows.map((row) => this.toMessage(row));
   }
 
-  async sendMessage(applicationId: string, userId: string, input: SendMessageInput): Promise<Message | null> {
+  async sendMessage(applicationId: string, userId: string, input: SendMessageInput): Promise<SendMessageResult | null> {
     return this.db.transaction(async (tx) => {
-      if (!(await this.isPartyIn(tx, applicationId, userId))) {
+      const partes = await this.findParties(tx, applicationId, userId);
+
+      if (!partes) {
         return null;
       }
 
@@ -73,17 +75,21 @@ export class DrizzleChatRepository implements ChatRepository {
         throw new Error(`Failed to create message for application ${applicationId}`);
       }
 
-      return this.toMessage(created);
+      return {
+        message: this.toMessage(created),
+        destinatarioId: partes.usuarioId === userId ? partes.recruiterUsuarioId : partes.usuarioId,
+      };
     });
   }
 
-  private async isPartyIn(db: Pick<Database, "select">, applicationId: string, userId: string): Promise<boolean> {
+  /** The two parties of the Application, or undefined when the user is neither. */
+  private async findParties(db: Pick<Database, "select">, applicationId: string, userId: string) {
     const [application] = await db
-      .select({ id: applications.id })
+      .select({ usuarioId: applications.usuarioId, recruiterUsuarioId: applications.recruiterUsuarioId })
       .from(applications)
       .where(and(eq(applications.id, applicationId), or(eq(applications.usuarioId, userId), eq(applications.recruiterUsuarioId, userId))));
 
-    return application !== undefined;
+    return application;
   }
 
   private toMessage(row: typeof mensajes.$inferSelect): Message {

@@ -12,6 +12,8 @@ import { ChatModule } from "./modules/chat/chat.module";
 import { CvVersionsModule } from "./modules/cv-versions/cv-versions.module";
 import { FollowupModule } from "./modules/followup/followup.module";
 import { HealthModule } from "./modules/health/health.module";
+import { NotificacionesModule } from "./modules/notificaciones/notificaciones.module";
+import { PublicacionesModule } from "./modules/publicaciones/publicaciones.module";
 import { SecurityModule } from "./modules/security/security.module";
 import { UsersModule } from "./modules/users/users.module";
 import { AuthSharedModule } from "./shared/auth/auth-shared.module";
@@ -31,10 +33,12 @@ import { LoggerModule } from "./shared/logger/logger.module";
     AuthModule,
     BackupModule,
     CvVersionsModule,
+    PublicacionesModule,
     BranchesModule,
     ChatModule,
     AnalyticsModule,
     FollowupModule,
+    NotificacionesModule,
   ],
 })
 export class AppModule {}

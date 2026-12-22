@@ -48,8 +48,23 @@ describe("PostulanteMatrizFactory", () => {
     }
   });
 
-  it("holds every branch.*, chat.*, cv.*, followup.* and analytics.overview code, plus the account", () => {
-    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "cv.", "followup.", "analytics.").sort());
+  it("holds every branch.*, chat.*, cv.*, followup.*, suscripcion.*, notificacion.* and preferencia.* code, plus analytics, the account, and viewing and applying to a vacancy", () => {
+    expect(accionesDe(factory)).toEqual(
+      conPrefijo(
+        "auth.",
+        "security.viewMatrix",
+        "branch.",
+        "chat.",
+        "cv.",
+        "followup.",
+        "analytics.",
+        "vacante.view",
+        "vacante.apply",
+        "suscripcion.",
+        "notificacion.",
+        "preferencia.",
+      ).sort(),
+    );
   });
 
   it("holds no matrix-administration or usuario.* code", () => {
@@ -66,16 +81,34 @@ describe("PostulanteMatrizFactory", () => {
     expect(contexto.tienePermiso("security.createGroup")).toBe(false);
   });
 
-  it("has the five default roots, in a stable order", () => {
-    expect(factory.raicesPorDefecto()).toEqual([GRUPOS.CUENTA.id, GRUPOS.PERFILES.id, GRUPOS.ANALITICA.id, GRUPOS.PIPELINE.id, GRUPOS.SEGUIMIENTO.id]);
+  it("has the nine default roots, in a stable order", () => {
+    expect(factory.raicesPorDefecto()).toEqual(
+      [
+        GRUPOS.CUENTA,
+        GRUPOS.PERFILES,
+        GRUPOS.ANALITICA,
+        GRUPOS.PIPELINE,
+        GRUPOS.SEGUIMIENTO,
+        GRUPOS.CONSULTA_VACANTES,
+        GRUPOS.POSTULACION,
+        GRUPOS.ALERTAS,
+        GRUPOS.NOTIFICACIONES,
+      ].map((grupo) => grupo.id),
+    );
   });
 });
 
 describe("RecruiterMatrizFactory", () => {
   const factory = new RecruiterMatrizFactory(makeComponenteRepository());
 
-  it("holds every branch.*, chat.*, followup.*, analytics.overview, auth.* and security.viewMatrix code", () => {
-    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "followup.", "analytics.").sort());
+  it("holds every branch.*, chat.*, followup.*, notificacion.*, preferencia.* and vacante.* code but applying, plus analytics and the account", () => {
+    const esperadas = conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "followup.", "analytics.", "vacante.", "notificacion.", "preferencia.");
+
+    expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => codigo !== "vacante.apply").sort());
+  });
+
+  it("holds no suscripcion.* code: alerts belong to the Postulante", () => {
+    expect(accionesDe(factory).filter((codigo) => codigo.startsWith("suscripcion."))).toEqual([]);
   });
 
   it("holds no cv.* code", () => {
@@ -171,6 +204,10 @@ describe("MatrizPermisosFactory", () => {
         GRUPOS.PIPELINE_HITOS,
         GRUPOS.PIPELINE_ARCHIVAR,
         GRUPOS.PIPELINE_CHAT,
+        GRUPOS.CONSULTA_VACANTES,
+        GRUPOS.POSTULACION,
+        GRUPOS.ALERTAS,
+        GRUPOS.NOTIFICACIONES,
       ]
         .map((grupo) => grupo.id)
         .sort(),

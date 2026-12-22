@@ -73,6 +73,7 @@ const formulariosPorClave = {
   EDITOR_PLANTILLA: new Formulario("5b9f77ee-2532-43dd-91d1-54869d1ba957", "Editor de plantilla", modulosPorClave.EVALUACIONES.id),
   EVALUACIONES: new Formulario("99f94782-3227-497b-bdfe-3198e3ac54ae", "Evaluaciones", modulosPorClave.EVALUACIONES.id),
   ASIGNAR_EVALUACION: new Formulario("720d67e5-ceb1-4775-aefd-18a93538c5ef", "Asignar evaluación", modulosPorClave.EVALUACIONES.id),
+  RENDIR_EVALUACION: new Formulario("239ff648-ebf2-4331-98fb-d031d5070758", "Rendir evaluación", modulosPorClave.EVALUACIONES.id),
 };
 
 export const MODULOS: readonly Modulo[] = Object.values(modulosPorClave);
@@ -121,9 +122,11 @@ export const GRUPOS = {
     descripcion: "Test bank, assignment and correction (CU-21, CU-22, CU-24)",
     padreId: null,
   },
+  // A root of its own: only Postulantes take a test.
+  RENDICION: { id: "fae5c6d8-3c8e-4808-9597-6e153ba10034", nombre: "Rendición de evaluaciones", descripcion: "Take an assigned test (CU-23)", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 89 in all. */
+/** One Accion per protected endpoint, 93 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -419,6 +422,34 @@ export const ACCIONES: readonly AccionDefinicion[] = [
     formularioId: formulariosPorClave.ASIGNAR_EVALUACION.id,
     grupoPorDefecto: GRUPOS.EVALUACIONES.id,
     cu: ["CU-22"],
+  },
+  {
+    codigoAccion: "evaluacion.start",
+    nombre: "Iniciar evaluación",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
+  },
+  {
+    codigoAccion: "evaluacion.viewAttempt",
+    nombre: "Ver intento",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
+  },
+  {
+    codigoAccion: "evaluacion.answer",
+    nombre: "Guardar respuesta",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
+  },
+  {
+    codigoAccion: "evaluacion.submit",
+    nombre: "Entregar evaluación",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
   },
 ];
 

@@ -1,19 +1,23 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { type ApplicationStatus, evaluacionEstadoSchema, TERMINAL_STATUSES, type Tecnologia } from "@repo/models";
-import { and, desc, eq, exists, getTableColumns, gt, inArray, isNotNull, lt, lte, max, not, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, getTableColumns, gt, inArray, isNotNull, lt, lte, max, not, or, type SQL, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import { applications, empresas, evaluacionesTecnicas, hitos, plantillasTest, recordatorios, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, empresas, evaluacionesTecnicas, hitos, plantillasTest, recordatorios, respuestasCandidato, usuarios, vacantes } from "../../../database/schema/index";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import { estadoDe } from "../domain/estado-evaluacion";
 import { ANTICIPACION_RECORDATORIO_MS, EvaluacionTecnica } from "../domain/evaluacion-tecnica";
 import type { EvaluacionConRama, RamaDeEvaluacion, RepositorioEvaluaciones } from "../domain/evaluaciones.repository";
 import type { PlantillaTest } from "../domain/plantilla-test";
+import { RespuestaCandidato } from "../domain/respuesta-candidato";
 import { cargarPlantillas } from "./drizzle-catalogo-plantillas.repository";
 
 type Transaccion = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Conexion = Database | Transaccion;
 type FilaEvaluacion = typeof evaluacionesTecnicas.$inferSelect;
+
+/** The SQL side of `EvaluacionTecnica.fin`, over an evaluation joined to its template; null before it starts. */
+const FIN_DEL_INTENTO = sql`least(${evaluacionesTecnicas.fechaInicio} + ${plantillasTest.duracionMinutos} * interval '1 minute', ${evaluacionesTecnicas.fechaLimite})`;
 
 const ESTADOS_INCONCLUSOS = evaluacionEstadoSchema.options.filter((estado) => estadoDe(estado).inconclusa);
 
@@ -74,7 +78,22 @@ async function cargarRamas(db: Conexion, ids: readonly string[]): Promise<Map<st
   );
 }
 
-/** Rebuilds the evaluations of the given rows, each with the template it was assigned from. */
+/** The answers of each of the given evaluations, by its id. */
+async function cargarRespuestas(db: Conexion, ids: readonly string[]): Promise<Map<string, RespuestaCandidato[]>> {
+  const filas = await db
+    .select()
+    .from(respuestasCandidato)
+    .where(inArray(respuestasCandidato.evaluacionId, [...ids]));
+  const porEvaluacion = new Map<string, RespuestaCandidato[]>(ids.map((id) => [id, []]));
+
+  for (const { evaluacionId, ...fila } of filas) {
+    porEvaluacion.get(evaluacionId)?.push(new RespuestaCandidato(fila));
+  }
+
+  return porEvaluacion;
+}
+
+/** Rebuilds the evaluations of the given rows, each with the template it was assigned from and its answers. */
 async function cargarEvaluaciones(db: Conexion, filas: readonly FilaEvaluacion[]): Promise<EvaluacionTecnica[]> {
   if (filas.length === 0) {
     return [];
@@ -86,7 +105,14 @@ async function cargarEvaluaciones(db: Conexion, filas: readonly FilaEvaluacion[]
     .where(inArray(plantillasTest.id, [...new Set(filas.map((fila) => fila.plantillaId))]));
   const plantillas = new Map((await cargarPlantillas(db, filasPlantilla)).map((plantilla) => [plantilla.id, plantilla]));
 
-  return filas.map(({ plantillaId, ...fila }) => EvaluacionTecnica.hidratar({ ...fila, plantilla: plantillas.get(plantillaId) as PlantillaTest }));
+  const respuestas = await cargarRespuestas(
+    db,
+    filas.map((fila) => fila.id),
+  );
+
+  return filas.map(({ plantillaId, ...fila }) =>
+    EvaluacionTecnica.hidratar({ ...fila, plantilla: plantillas.get(plantillaId) as PlantillaTest, respuestas: respuestas.get(fila.id) ?? [] }),
+  );
 }
 
 /** Each evaluation of the given rows with its branch, in the same order. */
@@ -112,6 +138,22 @@ async function guardarHitos(tx: Transaccion, evaluacion: EvaluacionTecnica, rama
         .set({ lastUpdated: fecha })
         .where(and(eq(applications.id, rama.id), lt(applications.lastUpdated, fecha)));
     }
+  }
+}
+
+/** Writes the answers the evaluation changed; a cleared one loses its row. */
+async function guardarRespuestas(tx: Transaccion, evaluacion: EvaluacionTecnica): Promise<void> {
+  for (const { preguntaId, respuesta } of evaluacion.tomarRespuestas()) {
+    if (!respuesta) {
+      await tx.delete(respuestasCandidato).where(and(eq(respuestasCandidato.evaluacionId, evaluacion.id), eq(respuestasCandidato.preguntaId, preguntaId)));
+      continue;
+    }
+
+    const { id, ...datos } = respuesta.datos;
+    await tx
+      .insert(respuestasCandidato)
+      .values({ id, evaluacionId: evaluacion.id, ...datos })
+      .onConflictDoUpdate({ target: [respuestasCandidato.evaluacionId, respuestasCandidato.preguntaId], set: datos });
   }
 }
 
@@ -142,7 +184,8 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
 
       const existentes = await cargarEvaluaciones(tx, await tx.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.ramaId, ramaId)));
       const evaluacion = crear(rama, plantilla, existentes);
-      const { plantilla: asignada, ...datos } = evaluacion.datos;
+      // A new one has no answers.
+      const { plantilla: asignada, respuestas: _sinRespuestas, ...datos } = evaluacion.datos;
       await tx.insert(evaluacionesTecnicas).values({ ...datos, plantillaId: asignada.id });
       await guardarHitos(tx, evaluacion, rama);
 
@@ -180,6 +223,7 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
       cambio(evaluacion, rama);
       const { estado, fechaInicio, fechaEntrega, fechaVeredicto, puntajeObtenido, aprobada } = evaluacion.datos;
       await tx.update(evaluacionesTecnicas).set({ estado, fechaInicio, fechaEntrega, fechaVeredicto, puntajeObtenido, aprobada }).where(eq(evaluacionesTecnicas.id, id));
+      await guardarRespuestas(tx, evaluacion);
       await guardarHitos(tx, evaluacion, rama);
 
       return { evaluacion, rama };
@@ -213,9 +257,11 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
       .select({ id: evaluacionesTecnicas.id })
       .from(evaluacionesTecnicas)
       .innerJoin(applications, eq(evaluacionesTecnicas.ramaId, applications.id))
+      .innerJoin(plantillasTest, eq(evaluacionesTecnicas.plantillaId, plantillasTest.id))
       .where(
         or(
           and(eq(evaluacionesTecnicas.estado, "Asignada"), lte(evaluacionesTecnicas.fechaLimite, ahora)),
+          and(eq(evaluacionesTecnicas.estado, "EnCurso"), sql`${FIN_DEL_INTENTO} <= ${ahora.toISOString()}`),
           and(inArray(evaluacionesTecnicas.estado, ESTADOS_INCONCLUSOS), ramaCerroParaLaEvaluacion(this.db)),
         ),
       );

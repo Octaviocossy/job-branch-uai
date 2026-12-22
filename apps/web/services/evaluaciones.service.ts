@@ -1,4 +1,4 @@
-import type { AsignarEvaluacionInput, Evaluacion, PlantillaResumen, TResult } from "@/models";
+import type { AsignarEvaluacionInput, Evaluacion, Intento, PlantillaResumen, RegistrarRespuestaInput, RespuestaGuardada, TResult } from "@/models";
 import { api } from "@/utilities/api.utility";
 
 export const evaluaciones_service = {
@@ -10,4 +10,13 @@ export const evaluaciones_service = {
   plantillas: (ramaId: string, signal?: AbortSignal): Promise<TResult<PlantillaResumen[]>> => api.get<PlantillaResumen[]>("/evaluaciones/plantillas", { ramaId }, signal),
 
   asignar: (input: AsignarEvaluacionInput): Promise<TResult<Evaluacion>> => api.post<AsignarEvaluacionInput, Evaluacion>("/evaluaciones", input),
+
+  iniciar: (id: string): Promise<TResult<Evaluacion>> => api.post<object, Evaluacion>(`/evaluaciones/${id}/iniciar`, {}),
+
+  intento: (id: string, signal?: AbortSignal): Promise<TResult<Intento>> => api.get<Intento>(`/evaluaciones/${id}/intento`, undefined, signal),
+
+  responder: (id: string, preguntaId: string, input: RegistrarRespuestaInput): Promise<TResult<RespuestaGuardada>> =>
+    api.put<RegistrarRespuestaInput, RespuestaGuardada>(`/evaluaciones/${id}/respuestas/${preguntaId}`, input),
+
+  entregar: (id: string): Promise<TResult<Evaluacion>> => api.post<object, Evaluacion>(`/evaluaciones/${id}/entregar`, {}),
 };

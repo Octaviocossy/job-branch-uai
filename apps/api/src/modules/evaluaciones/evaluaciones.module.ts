@@ -9,13 +9,17 @@ import { CerrarPendientesUseCase } from "./application/use-cases/cerrar-pendient
 import { CrearPlantillaUseCase } from "./application/use-cases/crear-plantilla.use-case";
 import { DerivarPlantillaUseCase } from "./application/use-cases/derivar-plantilla.use-case";
 import { DescartarPlantillaUseCase } from "./application/use-cases/descartar-plantilla.use-case";
+import { EntregarEvaluacionUseCase } from "./application/use-cases/entregar-evaluacion.use-case";
+import { IniciarEvaluacionUseCase } from "./application/use-cases/iniciar-evaluacion.use-case";
 import { ListarEvaluacionesUseCase } from "./application/use-cases/listar-evaluaciones.use-case";
 import { ListarPlantillasUseCase } from "./application/use-cases/listar-plantillas.use-case";
 import { ListarPlantillasCompatiblesUseCase } from "./application/use-cases/listar-plantillas-compatibles.use-case";
 import { PonerAlDiaUseCase } from "./application/use-cases/poner-al-dia.use-case";
 import { PublicarPlantillaUseCase } from "./application/use-cases/publicar-plantilla.use-case";
 import { RecordarVencimientosUseCase } from "./application/use-cases/recordar-vencimientos.use-case";
+import { RegistrarRespuestaUseCase } from "./application/use-cases/registrar-respuesta.use-case";
 import { VerEvaluacionUseCase } from "./application/use-cases/ver-evaluacion.use-case";
+import { VerIntentoUseCase } from "./application/use-cases/ver-intento.use-case";
 import { VerPlantillaUseCase } from "./application/use-cases/ver-plantilla.use-case";
 import { CATALOGO_PLANTILLAS } from "./domain/catalogo-plantillas.repository";
 import { REPOSITORIO_EVALUACIONES } from "./domain/evaluaciones.repository";
@@ -23,9 +27,10 @@ import { DrizzleCatalogoPlantillas } from "./infrastructure/drizzle-catalogo-pla
 import { DrizzleRepositorioEvaluaciones } from "./infrastructure/drizzle-evaluaciones.repository";
 import { EvaluacionesController } from "./presentation/evaluaciones.controller";
 import { PlantillasController } from "./presentation/plantillas.controller";
+import { RendicionController } from "./presentation/rendicion.controller";
 
 @Module({
-  controllers: [PlantillasController, EvaluacionesController],
+  controllers: [PlantillasController, EvaluacionesController, RendicionController],
   providers: [
     ListarPlantillasUseCase,
     VerPlantillaUseCase,
@@ -39,6 +44,10 @@ import { PlantillasController } from "./presentation/plantillas.controller";
     ListarPlantillasCompatiblesUseCase,
     VerEvaluacionUseCase,
     AsignarEvaluacionUseCase,
+    IniciarEvaluacionUseCase,
+    VerIntentoUseCase,
+    RegistrarRespuestaUseCase,
+    EntregarEvaluacionUseCase,
     CerrarEvaluacionesDeRamaUseCase,
     RamaCerradaListener,
     PonerAlDiaUseCase,

@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import type { Application, AuthResponse, Evaluacion, GuardarPlantillaInput, Notificacion, PlantillaResumen } from "@repo/models";
+import type { Application, AuthResponse, Evaluacion, GuardarPlantillaInput, Intento, Notificacion, PlantillaResumen } from "@repo/models";
+import { eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cvVersions } from "../src/database/schema/index";
+import { cvVersions, personaComponentes, personas } from "../src/database/schema/index";
 import { createTestApp } from "./setup/app";
 import { registrar } from "./setup/auth";
 import { makeTestDb, truncateAll } from "./setup/db";
@@ -39,6 +42,9 @@ const PLANTILLA: GuardarPlantillaInput = {
 };
 
 const FECHA_LIMITE = "2099-01-31T23:59:00-03:00";
+
+/** The root of taking a test, which migration 0022 gives the Postulantes who already existed. */
+const RENDICION = "fae5c6d8-3c8e-4808-9597-6e153ba10034";
 
 describe("Evaluaciones técnicas (e2e)", () => {
   const { pool, db } = makeTestDb();
@@ -138,5 +144,74 @@ describe("Evaluaciones técnicas (e2e)", () => {
 
     await vi.waitFor(async () => expect((await evaluaciones(postulante)).map((evaluacion) => evaluacion.estado)).toEqual(["Archivada"]), { timeout: 5000 });
     expect((await asignar(recruiter).expect(409)).body).toMatchObject({ codigo: "PROCESO_CERRADO" });
+  });
+
+  it("takes a test over HTTP: starts it, saves an answer and delivers it, without ever showing the key", async () => {
+    const { body: asignada } = await asignar(recruiter).expect(201);
+    const ruta = `/evaluaciones/${asignada.id}`;
+
+    expect((await post(postulante, `${ruta}/iniciar`).expect(200)).body).toMatchObject({ estado: "EnCurso" });
+    const intento = (await get(postulante, `${ruta}/intento`).expect(200)).body as Intento;
+    const [pregunta] = intento.preguntas;
+    expect(JSON.stringify(intento)).not.toContain("esCorrecta");
+    const correcta = pregunta?.tipo === "opcion_multiple" ? pregunta.opciones.find((opcion) => opcion.texto === "Un bucle")?.id : undefined;
+
+    const responder = (contenido: string) => request(http).put(`${ruta}/respuestas/${pregunta?.id}`).set("Authorization", `Bearer ${postulante.token}`).send({ contenido });
+    expect((await responder("otra cosa").expect(400)).body).toMatchObject({ codigo: "RESPUESTA_INVALIDA" });
+    expect((await responder(correcta ?? "").expect(200)).body).toMatchObject({ segundosRestantes: expect.any(Number) });
+    expect(((await get(postulante, `${ruta}/intento`).expect(200)).body as Intento).preguntas[0]?.respuesta).toBe(correcta);
+
+    const { body: entregada } = await post(postulante, `${ruta}/entregar`).expect(200);
+    expect(entregada).toMatchObject({ estado: "Corregida", puntajeObtenido: 10, puntajeMaximo: 10, aprobada: true });
+    expect((await responder(correcta ?? "").expect(409)).body).toMatchObject({ codigo: "TRANSICION_INVALIDA" });
+
+    const { body: conHitos } = await get(postulante, `/branches/${rama.id}`).expect(200);
+    expect(conHitos.status).toBe(rama.status);
+    expect(conHitos.timeline.map((hito: { tipo: string }) => hito.tipo)).toEqual(expect.arrayContaining(["Evaluación entregada", "Evaluación corregida"]));
+    await vi.waitFor(
+      async () => {
+        for (const quien of [postulante, recruiter]) {
+          const items: Notificacion[] = (await get(quien, "/notificaciones").expect(200)).body.items;
+          expect(items.map((item) => item.tipo)).toContain("RESULTADO_EVALUACION");
+        }
+      },
+      { timeout: 5000 },
+    );
+  });
+
+  it("lets no Recruiter take the test, not even the responsible one", async () => {
+    const { body: asignada } = await asignar(recruiter).expect(201);
+    const ruta = `/evaluaciones/${asignada.id}`;
+
+    await post(recruiter, `${ruta}/iniciar`).expect(403);
+    await get(recruiter, `${ruta}/intento`).expect(403);
+    await request(http).put(`${ruta}/respuestas/${asignada.id}`).set("Authorization", `Bearer ${recruiter.token}`).send({ contenido: "x" }).expect(403);
+    await post(recruiter, `${ruta}/entregar`).expect(403);
+  });
+
+  it("migration 0022 gives an existing Postulante the root, once", async () => {
+    const [persona] = await db.select().from(personas).where(eq(personas.usuarioId, postulante.user.id));
+    const personaId = persona?.id ?? "";
+    const raices = async () => (await db.select().from(personaComponentes).where(eq(personaComponentes.personaId, personaId))).map((raiz) => raiz.componenteId).sort();
+    const completo = await raices();
+    expect(completo).toContain(RENDICION);
+    await db.execute(sql`delete from persona_componentes where persona_id = ${personaId} and componente_id = ${RENDICION}`);
+
+    const migracion = readFileSync(resolve(__dirname, "../drizzle/0022_otorgar_rendicion.sql"), "utf8");
+
+    for (let vez = 0; vez < 2; vez++) {
+      for (const sentencia of migracion.split("--> statement-breakpoint")) {
+        await db.execute(sql.raw(sentencia));
+      }
+
+      expect(await raices()).toEqual(completo);
+    }
+
+    const [ajena] = await db.select().from(personas).where(eq(personas.usuarioId, recruiter.user.id));
+    const delRecruiter = await db
+      .select()
+      .from(personaComponentes)
+      .where(eq(personaComponentes.personaId, ajena?.id ?? ""));
+    expect(delRecruiter.map((raiz) => raiz.componenteId)).not.toContain(RENDICION);
   });
 });

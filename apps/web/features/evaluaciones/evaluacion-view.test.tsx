@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { errorResult, okResult } from "@/test/api-error-fixture";
 import { evaluacion } from "@/test/evaluacion-fixture";
@@ -8,7 +9,9 @@ import { renderWithClient } from "@/test/test-utils";
 import { setAuthToken } from "@/utilities/auth-token.utility";
 
 vi.mock("@/services/auth.service", () => ({ auth_service: { me: vi.fn() } }));
-vi.mock("@/services/evaluaciones.service", () => ({ evaluaciones_service: { view: vi.fn() } }));
+vi.mock("@/services/evaluaciones.service", () => ({ evaluaciones_service: { view: vi.fn(), iniciar: vi.fn() } }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { auth_service } from "@/services/auth.service";
 import { evaluaciones_service } from "@/services/evaluaciones.service";
@@ -67,6 +70,85 @@ describe("EvaluacionView", () => {
       normalizeWhitespace: true,
     });
     expect(screen.queryByText(SIN_VEREDICTO)).not.toBeInTheDocument();
+  });
+
+  const START = "Tenés 45 minutos y un solo intento. El tiempo sigue corriendo aunque cierres la página.";
+
+  async function abrirComienzo(fechaLimite: Date) {
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ fechaLimite: fechaLimite.toISOString() })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Comenzar" }));
+
+    return within(screen.getByRole("dialog"));
+  }
+
+  it("names the time before starting, and takes the Postulante to the attempt", async () => {
+    vi.mocked(evaluaciones_service.iniciar).mockResolvedValue(okResult(evaluacion({ estado: "EnCurso" })));
+    const dialogo = await abrirComienzo(new Date(Date.now() + 24 * 60 * 60_000));
+
+    expect(dialogo.getByText(START)).toBeInTheDocument();
+    expect(evaluaciones_service.iniciar).not.toHaveBeenCalled();
+
+    await userEvent.click(dialogo.getByRole("button", { name: "Comenzar" }));
+
+    expect(evaluaciones_service.iniciar).toHaveBeenCalledExactlyOnceWith(ASIGNADA.id);
+    expect(push).toHaveBeenCalledWith(`/evaluaciones/${ASIGNADA.id}/rendir`);
+  });
+
+  it("adds that the deadline comes before the duration runs out", async () => {
+    const fechaLimite = new Date(Date.now() + 10 * 60_000);
+    const hora = `${String(fechaLimite.getHours()).padStart(2, "0")}:${String(fechaLimite.getMinutes()).padStart(2, "0")}`;
+
+    const dialogo = await abrirComienzo(fechaLimite);
+
+    expect(dialogo.getByText(`${START} La fecha límite llega antes: vas a tener hasta las ${hora}.`)).toBeInTheDocument();
+  });
+
+  it("stays and says why a test could not start", async () => {
+    vi.mocked(evaluaciones_service.iniciar).mockResolvedValue(errorResult(409, { codigo: "INTENTO_CERRADO", message: "El plazo venció: ya no podés iniciar este test" }));
+    const dialogo = await abrirComienzo(new Date(Date.now() + 24 * 60 * 60_000));
+
+    await userEvent.click(dialogo.getByRole("button", { name: "Comenzar" }));
+
+    expect(await dialogo.findByRole("alert")).toHaveTextContent("El plazo venció: ya no podés iniciar este test");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("leads back to the attempt in progress", async () => {
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado: "EnCurso" })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByRole("link", { name: "Continuar" })).toHaveAttribute("href", `/evaluaciones/${ASIGNADA.id}/rendir`);
+    expect(screen.queryByRole("button", { name: "Comenzar" })).not.toBeInTheDocument();
+  });
+
+  it.each(["Asignada", "EnCurso"] as const)("offers no attempt of one %s to who corrects it", async (estado) => {
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado, puedeCorregir: true })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByRole("link", { name: "Ver rama" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Comenzar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Continuar" })).not.toBeInTheDocument();
+  });
+
+  it("tells the Postulante that code waits to be corrected", async () => {
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado: "PendienteRevision" })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByText("Entregada. Falta que el recruiter corrija los ítems de código.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the Postulante", false, true, "Aprobada · 16 de 20 puntos"],
+    ["who corrects it", true, false, "Desaprobada · 16 de 20 puntos"],
+  ])("shows %s the verdict and the score", async (_quien, puedeCorregir, aprobada, texto) => {
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(
+      okResult(evaluacion({ estado: "Corregida", fechaVeredicto: "2026-12-23T10:00:00.000Z", puntajeObtenido: 16, aprobada, puedeCorregir })),
+    );
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    const veredicto = await screen.findByText(aprobada ? "Aprobada" : "Desaprobada");
+    expect(veredicto.parentElement).toHaveTextContent(texto);
   });
 
   it("shows the server's error", async () => {

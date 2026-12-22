@@ -5,12 +5,16 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { makeDatosPlantilla } from "../../../../test/setup/evaluaciones-doubles";
 import { sembrarRama } from "../../../../test/setup/ramas";
-import { applications, evaluacionesTecnicas, hitos, opcionesRespuesta, plantillasTest, preguntas, recordatorios } from "../../../database/schema/index";
+import { applications, evaluacionesTecnicas, hitos, opcionesRespuesta, plantillasTest, preguntas, recordatorios, respuestasCandidato } from "../../../database/schema/index";
 import { AppLogger } from "../../../shared/logger/app.logger";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import { datosDesde } from "../application/datos-plantilla";
 import { AsignarEvaluacionUseCase } from "../application/use-cases/asignar-evaluacion.use-case";
 import { CerrarEvaluacionesDeRamaUseCase } from "../application/use-cases/cerrar-evaluaciones-de-rama.use-case";
+import { EntregarEvaluacionUseCase } from "../application/use-cases/entregar-evaluacion.use-case";
+import { IniciarEvaluacionUseCase } from "../application/use-cases/iniciar-evaluacion.use-case";
+import { PonerAlDiaUseCase } from "../application/use-cases/poner-al-dia.use-case";
+import { RegistrarRespuestaUseCase } from "../application/use-cases/registrar-respuesta.use-case";
 import { EvaluacionVigenteError, PlantillaEnUsoError } from "../domain/errors/evaluaciones.errors";
 import { PlantillaTest } from "../domain/plantilla-test";
 import { OpcionRespuesta, PreguntaOpcionMultiple } from "../domain/pregunta";
@@ -328,5 +332,69 @@ describe("DrizzleRepositorioEvaluaciones", () => {
     await registrarArchivo(reactivada.ramaId);
 
     expect(await evaluaciones.reclamarRecordatorios(horasAntes(1))).toEqual([]);
+  });
+
+  describe("taking a test", () => {
+    const ponerAlDia = () => new PonerAlDiaUseCase(evaluaciones, new EventEmitter2(), new AppLogger());
+    const responder = () => new RegistrarRespuestaUseCase(evaluaciones, ponerAlDia(), new AppLogger());
+    const entregar = () => new EntregarEvaluacionUseCase(evaluaciones, ponerAlDia(), new AppLogger());
+
+    /** A started attempt, and the ids the database gave its two questions and the correct option. */
+    async function empezar() {
+      const datos = await preparar();
+      const { id } = await asignar(datos);
+      await new IniciarEvaluacionUseCase(evaluaciones, ponerAlDia(), new AppLogger()).execute(datos.postulanteId, id);
+      const [eleccion = "", codigo = ""] = await idsDePreguntas(datos.plantillaId);
+      const opciones = await db.select().from(opcionesRespuesta).where(eq(opcionesRespuesta.preguntaId, eleccion));
+      const correcta = opciones.find((opcion) => opcion.esCorrecta)?.id ?? "";
+
+      return { ...datos, id, eleccion, codigo, correcta };
+    }
+
+    const filas = () => db.select().from(respuestasCandidato);
+
+    it("leaves one row when two saves of one question run at once, and none once it is emptied", async () => {
+      const { postulanteId, id, codigo } = await empezar();
+
+      await Promise.all([responder().execute(postulanteId, id, codigo, "const a = 1;"), responder().execute(postulanteId, id, codigo, "const b = 2;")]);
+
+      expect(await filas()).toHaveLength(1);
+      await responder().execute(postulanteId, id, codigo, "");
+      expect(await filas()).toEqual([]);
+    });
+
+    it("never leaves a saved answer out of the score when delivering and saving at once", async () => {
+      const { postulanteId, id, eleccion, correcta } = await empezar();
+
+      const [guardado] = await Promise.allSettled([responder().execute(postulanteId, id, eleccion, correcta), entregar().execute(postulanteId, id)]);
+
+      const leida = await evaluaciones.buscarPorId(id);
+      expect(leida?.evaluacion.estado).toBe("Corregida");
+      expect(await filas()).toHaveLength(guardado.status === "fulfilled" ? 1 : 0);
+      expect(leida?.evaluacion.datos.puntajeObtenido).toBe(guardado.status === "fulfilled" ? 40 : 0);
+    });
+
+    it("has the sweep deliver an overdue attempt, dated at the end of its time", async () => {
+      const { postulanteId, id, eleccion, correcta, ramaId } = await empezar();
+      await responder().execute(postulanteId, id, eleccion, correcta);
+      expect(await evaluaciones.buscarPorCerrar(new Date())).toEqual([]);
+      const fechaInicio = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      await db.update(evaluacionesTecnicas).set({ fechaInicio }).where(eq(evaluacionesTecnicas.id, id));
+
+      expect(await evaluaciones.buscarPorCerrar(new Date())).toEqual([id]);
+      await ponerAlDia().execute(id);
+
+      expect((await evaluaciones.buscarPorId(id))?.evaluacion.datos).toMatchObject({
+        estado: "Corregida",
+        fechaEntrega: new Date(fechaInicio.getTime() + 45 * 60_000),
+        puntajeObtenido: 40,
+      });
+      expect((await db.select().from(hitos).where(eq(hitos.ramaId, ramaId))).map((hito) => hito.tipo).sort()).toEqual([
+        "Evaluación asignada",
+        "Evaluación corregida",
+        "Evaluación entregada",
+      ]);
+      expect(await evaluaciones.buscarPorCerrar(new Date())).toEqual([]);
+    });
   });
 });

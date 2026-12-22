@@ -124,6 +124,7 @@ export const makeEvaluacion = (overrides: Partial<EvaluacionProps> = {}) =>
     puntajeObtenido: null,
     puntajeMaximo: 100,
     aprobada: null,
+    respuestas: [],
     ...overrides,
   });
 

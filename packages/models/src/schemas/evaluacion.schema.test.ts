@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { asignarEvaluacionSchema, evaluacionEstadoSchema, evaluacionesQuerySchema, evaluacionSchema } from "./evaluacion.schema";
+import {
+  asignarEvaluacionSchema,
+  evaluacionEstadoSchema,
+  evaluacionesQuerySchema,
+  evaluacionSchema,
+  intentoSchema,
+  registrarRespuestaSchema,
+  respuestaGuardadaSchema,
+} from "./evaluacion.schema";
 
 const RAMA = "3f2504e0-4f89-41d3-9a0c-0305e82c3302";
 const PLANTILLA = "3f2504e0-4f89-41d3-9a0c-0305e82c3303";
@@ -73,5 +81,61 @@ describe("evaluacionesQuerySchema", () => {
     expect(evaluacionesQuerySchema.parse({})).toEqual({});
     expect(evaluacionesQuerySchema.parse({ ramaId: RAMA })).toEqual({ ramaId: RAMA });
     expect(evaluacionesQuerySchema.safeParse({ ramaId: "x" }).success).toBe(false);
+  });
+});
+
+describe("intentoSchema", () => {
+  const base = { enunciado: "¿Qué hook memoiza un valor?", puntaje: 40, tecnologia: "React", respuesta: null };
+  const opcion = { id: "3f2504e0-4f89-41d3-9a0c-0305e82c3306", texto: "useMemo" };
+  const intento = {
+    evaluacionId: evaluacion.id,
+    titulo: "Frontend semi senior",
+    version: "1.0",
+    puesto: "Backend Engineer",
+    empresa: "Acme",
+    segundosRestantes: 2700,
+    preguntas: [
+      { tipo: "opcion_multiple", id: "3f2504e0-4f89-41d3-9a0c-0305e82c3304", ...base, opciones: [opcion] },
+      { tipo: "codigo", id: "3f2504e0-4f89-41d3-9a0c-0305e82c3305", ...base, tecnologia: null, respuesta: "const x = 1;", lenguaje: "TypeScript", plantillaCodigo: null },
+    ],
+  };
+
+  it("parses an attempt with a question of each kind", () => {
+    expect(intentoSchema.parse(intento)).toEqual(intento);
+  });
+
+  it("drops which option is correct and the rubric (invariant 31)", () => {
+    const [multiple, codigo] = intento.preguntas;
+    const conClave = {
+      ...intento,
+      preguntas: [
+        { ...multiple, opciones: [{ ...opcion, esCorrecta: true }] },
+        { ...codigo, rubrica: "secreta" },
+      ],
+    };
+
+    expect(intentoSchema.parse(conClave)).toEqual(intento);
+  });
+
+  it("rejects a negative time left", () => {
+    expect(intentoSchema.safeParse({ ...intento, segundosRestantes: -1 }).success).toBe(false);
+  });
+});
+
+describe("registrarRespuestaSchema", () => {
+  it.each(["", "  ", "const x = 1;", "a".repeat(50_000)])("takes an answer, even an empty one that clears it (%#)", (contenido) => {
+    expect(registrarRespuestaSchema.parse({ contenido })).toEqual({ contenido });
+  });
+
+  it.each([{}, { contenido: null }, { contenido: "a".repeat(50_001) }])("refuses no answer or one too long (%#)", (entrada) => {
+    expect(registrarRespuestaSchema.safeParse(entrada).success).toBe(false);
+  });
+});
+
+describe("respuestaGuardadaSchema", () => {
+  it("tells when the answer was saved and the time left", () => {
+    const guardada = { fechaRespuesta: "2026-12-22T12:00:00.000Z", segundosRestantes: 0 };
+
+    expect(respuestaGuardadaSchema.parse(guardada)).toEqual(guardada);
   });
 });

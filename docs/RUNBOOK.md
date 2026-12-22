@@ -83,6 +83,10 @@ cp apps/api/.env.example apps/api/.env  # apps/api — used when running the API
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/api` | Points the API at the **dev** Postgres on `:5432`. |
 | `JWT_SECRET` | `change-me-to-a-long-random-secret` | Signs the session JWT. Required, at least 16 characters. |
 | `JWT_EXPIRES_IN` | `1d` | Lifetime of a session token — and of its `Sesion` row, whose expiry is the token's. |
+| `SMTP_HOST`, `SMTP_PORT` | `localhost`, `1025` | Mail server for the email copies of notifications. The defaults reach the development Mailpit: start it with `pnpm --filter api mail:up` and read the emails at http://localhost:8025. |
+| `SMTP_USER`, `SMTP_PASSWORD` | _(empty)_ | Credentials for a real mail server. |
+| `SMTP_FROM` | `JobBranch <no-reply@jobbranch.local>` | Sender of those emails. |
+| `WEB_URL` | `http://localhost:3000` | Address of the web app, for the link in each email. |
 | `ADMIN_EMAIL` | _(empty)_ | Email of the first Administrador. Read only by `db:seed`; see [Seed and the permission matrix](#seed-and-the-permission-matrix). |
 | `ADMIN_PASSWORD` | _(empty)_ | Password of the first Administrador. **There is no default password.** Read only by `db:seed`. |
 | `ADMIN_NOMBRE_COMPLETO` | `Administrador` | Optional display name of the first Administrador. Read only by `db:seed`. |
@@ -162,7 +166,14 @@ The security module added three more, all applied by `db:migrate` in order with 
 | `0004_permission_matrix` | Creates `componentes`, `formularios`, `modulos` and `persona_componentes` — the persisted permission matrix. The tables start empty: the matrix is filled by the boot sync (below). |
 | `0005_sesiones` | Creates `sesiones`, one row per login, holding the SHA-256 of the session token and its expiry. |
 
-After the first deploy of this change **every user signs in again**: a token issued before `0005` names no `Sesion`, and `JwtAuthGuard` rejects it.
+Publications and notifications (Iteration 2) added two:
+
+| Migration | What it does |
+|-----------|--------------|
+| `0008_publicaciones_y_notificaciones` | Gives `vacantes` its publishing recruiter, state and dates, adds `hitos.autor_id`, and creates `suscripciones`, `suscripcion_coincidencias`, `notificaciones` and `preferencias_notificacion`. Existing vacancies stay as external ones. |
+| `0009_otorgar_publicaciones_y_notificaciones` | Runs once: grants the new permission groups and default preferences to the accounts that already exist. They see the new sections from their next login. |
+
+After the first deploy of the security module **every user signs in again**: a token issued before `0005` names no `Sesion`, and `JwtAuthGuard` rejects it.
 
 ### Seed and the permission matrix
 
@@ -170,13 +181,14 @@ After the first deploy of this change **every user signs in again**: a token iss
 pnpm --filter api db:seed    # from the repo root; reads apps/api/.env
 ```
 
-The seed syncs the permission matrix, creates the demo Postulante with its sample data and — only when asked — the first Administrador.
+The seed syncs the permission matrix, creates the demo Postulante and the demo Recruiter with their sample data and — only when asked — the first Administrador.
 
 - **First Administrador.** It is created only when **both** `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set in `apps/api/.env`; `ADMIN_NOMBRE_COMPLETO` is optional. There is **no default password**, and no other path creates an Administrador — registration only offers `postulante` and `recruiter`. If a Usuario with `ADMIN_EMAIL` already exists the seed skips it: it does not promote that account or reset its password, so pick an unused email.
-- **The seed is destructive to job-search data.** Before re-inserting the demo data it empties `feedback`, `recordatorios`, `hitos`, `applications`, `vacantes`, `cv_versions` and `empresas` — for **every** user. Do not run it against a database holding data you want to keep. It leaves `usuarios`, `personas`, `sesiones` and the matrix alone.
-- **The matrix syncs at boot, too.** `SecurityModule` runs the same sync every time the API starts, so a fresh database needs no manual step beyond `db:migrate` (`0004` must be applied first). The sync is idempotent: it upserts the `modulos` and `formularios` catalog by fixed id, seeds each role's default groups when missing, refreshes the name and `Formulario` of each of the 35 `Accion`es, and hands any Persona found with no roots its role's defaults. It **never rewrites a group an Administrador edited** and never moves an `Accion` to a different group, so matrix edits survive restarts.
+- **The seed is destructive to job-search data.** Before re-inserting the demo data it empties `notificaciones`, `suscripciones`, `suscripcion_coincidencias`, the chat (`mensajes`, `conversaciones`), `feedback`, `recordatorios`, `hitos`, `applications`, `vacantes`, `cv_versions` and `empresas` — for **every** user. Do not run it against a database holding data you want to keep. It leaves `usuarios`, `personas`, `sesiones` and the matrix alone.
+- **The matrix syncs at boot, too.** `SecurityModule` runs the same sync every time the API starts, so a fresh database needs no manual step beyond `db:migrate` (`0004` must be applied first). The sync is idempotent: it upserts the `modulos` and `formularios` catalog by fixed id, seeds each role's default groups when missing, refreshes the name and `Formulario` of each of the 62 `Accion`es, and hands any Persona found with no roots its role's defaults. It **never rewrites a group an Administrador edited** and never moves an `Accion` to a different group, so matrix edits survive restarts.
 - **An Administrador created before the backup permissions existed** does not hold them, because the sync hands default roots only to a Persona with none. Assign the "Administración de respaldos" group from the matrix screen, then sign in again.
 - **Restart the API after restoring a backup.** A restore replaces the matrix with the one in the file; a backup older than a permission lacks it until the next boot sync.
+- **A backup also restores who holds what.** After restoring one made before publications and notifications, the accounts in it lack those groups: migration `0009` does not run again. Assign "Publicaciones", "Consulta de vacantes" and "Notificaciones" to each Recruiter, and "Consulta de vacantes", "Postulación", "Alertas" and "Notificaciones" to each Postulante, from the matrix screen.
 
 ### Test database
 
@@ -195,17 +207,17 @@ pnpm --filter api db:studio:test   # open Drizzle Studio against the test DB (vi
 
 ## 5. Running the full stack in Docker
 
-The root [`docker-compose.yml`](../docker-compose.yml) builds and runs the **whole stack together** — `postgres` + `api` (`:3001`) + `web` (`:3000`) — with the named volume `postgres-data`. Env comes from the **root [`.env`](../.env.example)**.
+The root [`docker-compose.yml`](../docker-compose.yml) builds and runs the **whole stack together** — `postgres` + `api` (`:3001`) + `web` (`:3000`) + `mailpit` (its inbox on `:8025`) — with the named volume `postgres-data`. Env comes from the **root [`.env`](../.env.example)**.
 
 ```sh
 # Build the images AND start the stack detached (one step)
 pnpm docker:init
 
 # — or, in two steps —
-pnpm docker:build   # build the postgres/api/web images
+pnpm docker:build   # build the api/web images
 pnpm docker:up      # start the stack from existing images (detached)
 
-pnpm docker:logs    # follow all three services' logs
+pnpm docker:logs    # follow every service's logs
 pnpm docker:down    # stop the stack (keeps the postgres-data volume)
 pnpm docker:reset   # stop AND wipe volumes (docker compose down -v — destructive)
 ```
@@ -353,6 +365,10 @@ The design assumes **one API instance**. Behind a load balancer with several, a 
 ### Permission changes do not show up until the next login
 
 An Administrador edits a group or a Persona's roots, but the affected user still sees the old menu or gets `403`. Permissions are resolved **once, when a `Sesion` starts**, and the change touches no live `Sesion`: the user signs out and in again (or waits for the token to expire).
+
+### Notifications arrive in the app but not by email
+
+Email is off until the user turns it on for that type, in Configuración. If it is on, check that the mail server answers (`pnpm --filter api mail:up` in development). A failed email is retried in the background and never affects the notification in the app.
 
 ### No Administrador exists
 

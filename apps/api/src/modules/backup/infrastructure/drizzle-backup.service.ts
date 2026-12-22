@@ -1,19 +1,48 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
+import { getTableColumns } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import * as schema from "../../../database/schema/index";
+import { uploadsDir } from "../../../shared/uploads/uploads-dir";
+
+/**
+ * Every table of the database, parents before children: a restore inserts in this order and deletes in the reverse one.
+ * The integration spec fails when the schema has a table this list lacks.
+ */
+const TABLAS = {
+  usuarios: schema.usuarios,
+  personas: schema.personas,
+  modulos: schema.modulos,
+  formularios: schema.formularios,
+  componentes: schema.componentes,
+  personaComponentes: schema.personaComponentes,
+  sesiones: schema.sesiones,
+  empresas: schema.empresas,
+  vacantes: schema.vacantes,
+  cvVersions: schema.cvVersions,
+  applications: schema.applications,
+  hitos: schema.hitos,
+  feedback: schema.feedback,
+  recordatorios: schema.recordatorios,
+  conversaciones: schema.conversaciones,
+  mensajes: schema.mensajes,
+  suscripciones: schema.suscripciones,
+  suscripcionCoincidencias: schema.suscripcionCoincidencias,
+  notificaciones: schema.notificaciones,
+  preferenciasNotificacion: schema.preferenciasNotificacion,
+} satisfies Record<string, PgTable>;
+
+type NombreTabla = keyof typeof TABLAS;
+type BackupData = Record<NombreTabla, unknown[]>;
+
+const NOMBRES_TABLAS = Object.keys(TABLAS) as NombreTabla[];
+/** PostgreSQL takes at most 65535 parameters in one statement. */
+const FILAS_POR_INSERT = 1000;
 
 export interface BackupSnapshotMetadata {
   id: string;
@@ -47,28 +76,46 @@ export interface RestoreResult {
 
 export interface BackupPayload {
   metadata: BackupSnapshotMetadata;
-  data: {
-    usuarios: unknown[];
-    personas: unknown[];
-    modulos: unknown[];
-    componentes: unknown[];
-    personaComponentes: unknown[];
-    formularios: unknown[];
-    sesiones: unknown[];
-    empresas: unknown[];
-    vacantes: unknown[];
-    cvVersions: unknown[];
-    applications: unknown[];
-    hitos: unknown[];
-    feedback: unknown[];
-    recordatorios: unknown[];
-    conversaciones: unknown[];
-    mensajes: unknown[];
-  };
+  data: BackupData;
   uploadsFiles?: Array<{
     relativePath: string;
     base64Content: string;
   }>;
+}
+
+type Fila = Record<string, unknown>;
+
+/** JSON turned dates and binary files into text and objects; the table's columns say which ones to turn back. */
+function revivirFilas(tabla: PgTable, filas: unknown[]): Fila[] {
+  const columnas = Object.entries(getTableColumns(tabla));
+
+  return (filas as Fila[]).map((fila) => {
+    const revivida = { ...fila };
+
+    for (const [nombre, columna] of columnas) {
+      const valor = fila[nombre];
+
+      if (columna.dataType === "date" && typeof valor === "string") {
+        revivida[nombre] = new Date(valor);
+      } else if (columna.getSQLType() === "bytea" && valor) {
+        revivida[nombre] = Buffer.from((valor as { data: number[] }).data);
+      }
+    }
+
+    return revivida;
+  });
+}
+
+/** A node of the permission tree references its parent, which has to be inserted first. */
+function ordenarPorPadre(filas: Fila[]): Fila[] {
+  const porId = new Map(filas.map((fila) => [fila.id, fila]));
+  const profundidad = (fila: Fila): number => {
+    const padre = fila.padreId ? porId.get(fila.padreId) : undefined;
+
+    return padre ? profundidad(padre) + 1 : 0;
+  };
+
+  return filas.some((fila) => fila.padreId) ? [...filas].sort((a, b) => profundidad(a) - profundidad(b)) : filas;
 }
 
 @Injectable()
@@ -82,10 +129,8 @@ export class DrizzleBackupService {
     @Inject(DRIZZLE)
     private readonly db: Database,
   ) {
-    this.backupRootDir = resolve(
-      process.env.BACKUP_DIR ?? join(process.cwd(), "backups"),
-    );
-    this.uploadsRootDir = resolve(join(process.cwd(), "uploads"));
+    this.backupRootDir = resolve(process.env.BACKUP_DIR ?? join(process.cwd(), "backups"));
+    this.uploadsRootDir = uploadsDir();
   }
 
   ensureBackupDir(): string {
@@ -111,9 +156,7 @@ export class DrizzleBackupService {
         if (entry.isDirectory()) {
           walk(fullPath);
         } else if (entry.isFile()) {
-          const relativePath = fullPath
-            .slice(this.uploadsRootDir.length)
-            .replace(/^[/\\]+/, "");
+          const relativePath = fullPath.slice(this.uploadsRootDir.length).replace(/^[/\\]+/, "");
           results.push({
             relativePath,
             base64Content: readFileSync(fullPath).toString("base64"),
@@ -126,9 +169,7 @@ export class DrizzleBackupService {
     return results;
   }
 
-  private restoreUploadsFiles(
-    files: Array<{ relativePath: string; base64Content: string }> = [],
-  ): boolean {
+  private restoreUploadsFiles(files: Array<{ relativePath: string; base64Content: string }> = []): boolean {
     if (!existsSync(this.uploadsRootDir)) {
       mkdirSync(this.uploadsRootDir, { recursive: true });
     }
@@ -152,71 +193,26 @@ export class DrizzleBackupService {
   async createBackup(includeUploads = true): Promise<BackupFileArtifact> {
     const dir = this.ensureBackupDir();
 
-    const [
-      usuarios,
-      personas,
-      modulos,
-      componentes,
-      personaComponentes,
-      formularios,
-      sesiones,
-      empresas,
-      vacantes,
-      cvVersions,
-      applications,
-      hitos,
-      feedback,
-      recordatorios,
-      conversaciones,
-      mensajes,
-    ] = await Promise.all([
-      this.db.select().from(schema.usuarios),
-      this.db.select().from(schema.personas),
-      this.db.select().from(schema.modulos),
-      this.db.select().from(schema.componentes),
-      this.db.select().from(schema.personaComponentes),
-      this.db.select().from(schema.formularios),
-      this.db.select().from(schema.sesiones),
-      this.db.select().from(schema.empresas),
-      this.db.select().from(schema.vacantes),
-      this.db.select().from(schema.cvVersions),
-      this.db.select().from(schema.applications),
-      this.db.select().from(schema.hitos),
-      this.db.select().from(schema.feedback),
-      this.db.select().from(schema.recordatorios),
-      this.db.select().from(schema.conversaciones),
-      this.db.select().from(schema.mensajes),
-    ]);
+    // One snapshot for every table: a row written meanwhile cannot appear without the row it references.
+    const data = await this.db.transaction(
+      async (tx) => {
+        const filas = {} as BackupData;
 
-    const data: BackupPayload["data"] = {
-      usuarios,
-      personas,
-      modulos,
-      componentes,
-      personaComponentes,
-      formularios,
-      sesiones,
-      empresas,
-      vacantes,
-      cvVersions,
-      applications,
-      hitos,
-      feedback,
-      recordatorios,
-      conversaciones,
-      mensajes,
-    };
+        for (const nombre of NOMBRES_TABLAS) {
+          filas[nombre] = await tx.select().from(TABLAS[nombre] as PgTable);
+        }
+
+        return filas;
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 
     const uploadsFiles = includeUploads ? this.collectUploadsFiles() : [];
 
-    const tables: Record<string, number> = Object.fromEntries(
-      Object.entries(data).map(([key, rows]) => [key, rows.length]),
-    );
+    const tables: Record<string, number> = Object.fromEntries(Object.entries(data).map(([key, rows]) => [key, rows.length]));
 
     const canonicalBody = JSON.stringify({ data, uploadsFiles });
-    const checksumSha256 = createHash("sha256")
-      .update(canonicalBody)
-      .digest("hex");
+    const checksumSha256 = createHash("sha256").update(canonicalBody).digest("hex");
 
     const now = new Date();
     const id = randomUUID();
@@ -270,9 +266,7 @@ export class DrizzleBackupService {
     }
 
     try {
-      const parsed = JSON.parse(
-        readFileSync(filePath, "utf8"),
-      ) as BackupPayload;
+      const parsed = JSON.parse(readFileSync(filePath, "utf8")) as BackupPayload;
       if (!parsed?.metadata || !parsed?.data) {
         return {
           valid: false,
@@ -285,16 +279,13 @@ export class DrizzleBackupService {
         data: parsed.data,
         uploadsFiles: parsed.uploadsFiles ?? [],
       });
-      const recomputedHash = createHash("sha256")
-        .update(canonicalBody)
-        .digest("hex");
+      const recomputedHash = createHash("sha256").update(canonicalBody).digest("hex");
 
       if (recomputedHash !== parsed.metadata.checksumSha256) {
         return {
           valid: false,
           fileName: safeName,
-          reason:
-            "El checksum SHA-256 no coincide: archivo alterado o corrupto.",
+          reason: "El checksum SHA-256 no coincide: archivo alterado o corrupto.",
           metadata: parsed.metadata,
         };
       }
@@ -335,9 +326,7 @@ export class DrizzleBackupService {
   async restoreBackup(fileNameOrPath: string): Promise<RestoreResult> {
     const verification = this.verifyBackup(fileNameOrPath);
     if (!verification.valid) {
-      throw new Error(
-        `No se puede restaurar el respaldo '${verification.fileName}': ${verification.reason}`,
-      );
+      throw new Error(`No se puede restaurar el respaldo '${verification.fileName}': ${verification.reason}`);
     }
 
     const safeName = basename(fileNameOrPath);
@@ -346,126 +335,21 @@ export class DrizzleBackupService {
     const d = payload.data;
 
     await this.db.transaction(async (tx) => {
-      // Borrado en orden inverso a dependencias (hijos -> padres)
-      await tx.delete(schema.mensajes);
-      await tx.delete(schema.conversaciones);
-      await tx.delete(schema.recordatorios);
-      await tx.delete(schema.feedback);
-      await tx.delete(schema.hitos);
-      await tx.delete(schema.applications);
-      await tx.delete(schema.cvVersions);
-      await tx.delete(schema.vacantes);
-      await tx.delete(schema.empresas);
-      await tx.delete(schema.sesiones);
-      await tx.delete(schema.formularios);
-      await tx.delete(schema.personaComponentes);
-      await tx.delete(schema.componentes);
-      await tx.delete(schema.modulos);
-      await tx.delete(schema.personas);
-      await tx.delete(schema.usuarios);
+      for (const nombre of [...NOMBRES_TABLAS].reverse()) {
+        await tx.delete(TABLAS[nombre]);
+      }
 
-      // Inserción en orden de dependencias (padres -> hijos)
-      if (d.usuarios.length > 0) {
-        await tx
-          .insert(schema.usuarios)
-          .values(d.usuarios as Array<typeof schema.usuarios.$inferInsert>);
-      }
-      if (d.personas.length > 0) {
-        await tx
-          .insert(schema.personas)
-          .values(d.personas as Array<typeof schema.personas.$inferInsert>);
-      }
-      if (d.modulos.length > 0) {
-        await tx
-          .insert(schema.modulos)
-          .values(d.modulos as Array<typeof schema.modulos.$inferInsert>);
-      }
-      if (d.componentes.length > 0) {
-        await tx
-          .insert(schema.componentes)
-          .values(
-            d.componentes as Array<typeof schema.componentes.$inferInsert>,
-          );
-      }
-      if (d.personaComponentes.length > 0) {
-        await tx
-          .insert(schema.personaComponentes)
-          .values(
-            d.personaComponentes as Array<
-              typeof schema.personaComponentes.$inferInsert
-            >,
-          );
-      }
-      if (d.formularios.length > 0) {
-        await tx
-          .insert(schema.formularios)
-          .values(
-            d.formularios as Array<typeof schema.formularios.$inferInsert>,
-          );
-      }
-      if (d.sesiones.length > 0) {
-        await tx
-          .insert(schema.sesiones)
-          .values(d.sesiones as Array<typeof schema.sesiones.$inferInsert>);
-      }
-      if (d.empresas.length > 0) {
-        await tx
-          .insert(schema.empresas)
-          .values(d.empresas as Array<typeof schema.empresas.$inferInsert>);
-      }
-      if (d.vacantes.length > 0) {
-        await tx
-          .insert(schema.vacantes)
-          .values(d.vacantes as Array<typeof schema.vacantes.$inferInsert>);
-      }
-      if (d.cvVersions.length > 0) {
-        await tx
-          .insert(schema.cvVersions)
-          .values(d.cvVersions as Array<typeof schema.cvVersions.$inferInsert>);
-      }
-      if (d.applications.length > 0) {
-        await tx
-          .insert(schema.applications)
-          .values(
-            d.applications as Array<typeof schema.applications.$inferInsert>,
-          );
-      }
-      if (d.hitos.length > 0) {
-        await tx
-          .insert(schema.hitos)
-          .values(d.hitos as Array<typeof schema.hitos.$inferInsert>);
-      }
-      if (d.feedback.length > 0) {
-        await tx
-          .insert(schema.feedback)
-          .values(d.feedback as Array<typeof schema.feedback.$inferInsert>);
-      }
-      if (d.recordatorios.length > 0) {
-        await tx
-          .insert(schema.recordatorios)
-          .values(
-            d.recordatorios as Array<typeof schema.recordatorios.$inferInsert>,
-          );
-      }
-      if (d.conversaciones.length > 0) {
-        await tx
-          .insert(schema.conversaciones)
-          .values(
-            d.conversaciones as Array<
-              typeof schema.conversaciones.$inferInsert
-            >,
-          );
-      }
-      if (d.mensajes.length > 0) {
-        await tx
-          .insert(schema.mensajes)
-          .values(d.mensajes as Array<typeof schema.mensajes.$inferInsert>);
+      for (const nombre of NOMBRES_TABLAS) {
+        // A backup older than a table simply does not have it.
+        const filas = ordenarPorPadre(revivirFilas(TABLAS[nombre], d[nombre] ?? []));
+
+        for (let i = 0; i < filas.length; i += FILAS_POR_INSERT) {
+          await tx.insert(TABLAS[nombre] as PgTable).values(filas.slice(i, i + FILAS_POR_INSERT));
+        }
       }
     });
 
-    const restoredUploads = payload.uploadsFiles
-      ? this.restoreUploadsFiles(payload.uploadsFiles)
-      : false;
+    const restoredUploads = payload.uploadsFiles ? this.restoreUploadsFiles(payload.uploadsFiles) : false;
 
     return {
       restoredFrom: safeName,
@@ -492,9 +376,7 @@ export class DrizzleBackupService {
     try {
       const artifact = await this.createBackup(true);
       const deletedCount = this.pruneOldBackups();
-      this.logger.log(
-        `Backup automático generado: ${artifact.fileName} (${artifact.sizeBytes} bytes). Eliminados por rotación: ${deletedCount}.`,
-      );
+      this.logger.log(`Backup automático generado: ${artifact.fileName} (${artifact.sizeBytes} bytes). Eliminados por rotación: ${deletedCount}.`);
     } catch (error) {
       this.logger.error("Error al ejecutar el backup automático", error);
     }

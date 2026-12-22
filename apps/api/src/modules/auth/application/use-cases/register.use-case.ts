@@ -3,6 +3,7 @@ import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { AuthResponse, RegisterInput } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { CreatePersonaUseCase } from "../../../persona/application/use-cases/create-persona.use-case";
+import { PERSONA_CREATED_EVENT, type PersonaCreatedEvent } from "../../../persona/domain/events/persona-created.event";
 import { MATRIZ_PERMISOS_FACTORIES, type MatrizPermisosFactories } from "../../../security/application/factories/matriz-permisos.factory";
 import { USER_CREATED_EVENT } from "../../../users/domain/events/user-created.event";
 import { LISTA_USUARIOS, type ListaUsuarios } from "../../../users/domain/lista-usuarios.repository";
@@ -69,6 +70,8 @@ export class RegisterUseCase {
             },
             raices,
           );
+
+    this.eventEmitter.emit(PERSONA_CREATED_EVENT, { usuarioId: usuario.id, tipo: persona.tipo } satisfies PersonaCreatedEvent);
 
     // The Persona and its roots exist by now, so the Sesion's ContextoSeguridad is resolved from them (invariant 13).
     const token = await this.iniciarSesionUseCase.execute(usuario.id, persona.tipo);

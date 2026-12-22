@@ -171,6 +171,21 @@ describe("ApiError", () => {
       expect(error.context.method).toBe("POST");
     });
 
+    it("shows the message of a broken business rule, and exposes its code and data", () => {
+      const error = new ApiError(axiosErr({ response: { status: 409, data: { codigo: "LIMITE_ALCANZADO", message: "Alcanzaste el máximo", maximo: 5 } } as never }));
+
+      expect(error.getUserMessage()).toBe("Alcanzaste el máximo");
+      expect(error.codigo).toBe("LIMITE_ALCANZADO");
+      expect(error.detalle.maximo).toBe(5);
+    });
+
+    it("keeps the generic message when the body names no rule", () => {
+      const error = new ApiError(axiosErr({ response: { status: 409, data: { message: "internal detail" } } as never }));
+
+      expect(error.codigo).toBeUndefined();
+      expect(error.getUserMessage()).toBe("Invalid request.");
+    });
+
     it("defaults retryCount to 0", () => {
       const error = new ApiError(axiosErr({}));
 

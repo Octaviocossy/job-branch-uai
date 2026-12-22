@@ -8,7 +8,10 @@ import {
   conversaciones,
   mensajes,
 } from "../../../database/schema/index";
-import type { ChatRepository } from "../domain/chat.repository";
+import type {
+  ChatRepository,
+  SendMessageResult,
+} from "../domain/chat.repository";
 
 @Injectable()
 export class DrizzleChatRepository implements ChatRepository {
@@ -72,10 +75,13 @@ export class DrizzleChatRepository implements ChatRepository {
     applicationId: string,
     userId: string,
     input: SendMessageInput,
-  ): Promise<Message | null> {
+  ): Promise<SendMessageResult | null> {
     return this.db.transaction(async (tx) => {
       const [application] = await tx
-        .select({ id: applications.id })
+        .select({
+          usuarioId: applications.usuarioId,
+          recruiterUsuarioId: applications.recruiterUsuarioId,
+        })
         .from(applications)
         .where(
           and(
@@ -126,7 +132,13 @@ export class DrizzleChatRepository implements ChatRepository {
         );
       }
 
-      return this.toMessage(created);
+      return {
+        message: this.toMessage(created),
+        destinatarioId:
+          application.usuarioId === userId
+            ? application.recruiterUsuarioId
+            : application.usuarioId,
+      };
     });
   }
 

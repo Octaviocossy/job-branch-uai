@@ -18,7 +18,7 @@ describe("ArchiveBranchUseCase", () => {
       findById: vi.fn(),
       create: vi.fn(),
       clone: vi.fn(),
-      archive: vi.fn().mockResolvedValue(branch),
+      archive: vi.fn().mockResolvedValue({ application: branch, usuarioId: "u1", recruiterUsuarioId: null }),
       addHito: vi.fn(),
       addFeedback: vi.fn(),
     } as unknown as BranchRepository;
@@ -28,7 +28,7 @@ describe("ArchiveBranchUseCase", () => {
     const result = await useCase.execute("b1", "u1");
 
     expect(repo.archive).toHaveBeenCalledWith("b1", "u1");
-    expect(eventEmitter.emit).toHaveBeenCalledWith(BRANCH_ARCHIVED_EVENT, { branch });
+    expect(eventEmitter.emit).toHaveBeenCalledWith(BRANCH_ARCHIVED_EVENT, { branch, autorId: "u1", usuarioId: "u1", recruiterUsuarioId: null });
     expect(result).toBe(branch);
   });
 

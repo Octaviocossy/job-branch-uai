@@ -5,7 +5,7 @@
 > and the invariants in `.agents/ubiquitous-language-invariants.md` and
 > `.agents/ubiquitous-language-invariants-scaffold.md` are what govern current code.
 >
-> **Last updated:** 2026-12-21
+> **Last updated:** 2026-12-22
 
 ---
 
@@ -62,3 +62,4 @@
 | 2026-10-13 | **MatrizPermisosFactory** defines a role's default roots — a set of shared groups, held by a Persona from the transaction that creates it — instead of a single root, because a group shared by two roles cannot sit under one per-role root group (a node has at most one parent); **Accion** is seeded ahead of the protected endpoints that do not exist yet, so "one per protected endpoint" no longer contradicts the catalog; the factory's `crear()` builds in-memory trees for tests only, so it is no longer described as building none | Epic #25 / issue #27 — persisted permission matrix, role factories and Administrador |
 | 2026-10-13 | **Sesion** is created at registration as well as at login, since both issue a token | Epic #25 / issue #28 — persisted Sesion with token hash, logout and per-session matrix: `RegisterUseCase` and `LoginUseCase` both start one through `IniciarSesionUseCase`, `POST /auth/logout` ends it by setting `fechaExpiracion` to now, and the Sesion initializes its ContextoSeguridad once, when it starts (invariants 13 and 14) |
 | 2026-12-21 | **Administrador** also holds the database backups | The chat and backup endpoints declared no Accion, against invariant 10: `chat.*` joined the Pipeline group and `backup.*` a new group only the Administrador holds |
+| 2026-12-22 | Added **Vacante externa**, **VacanteEstado**, **Tecnologia**, **Suscripcion**, **Coincidencia**, **Notificacion**, **NotificacionTipo**, **PreferenciaNotificacion**, **ServicioNotificaciones**, **EstrategiaNotificacion** and the events **persona.created**, **vacante.publicada**, **mensaje.enviado**, **recordatorio.pendiente**; **Vacante** has a publishing Recruiter and a lifecycle; **hito.created** and **branch.archived** now notify; invariant 1 gained four cardinalities and the Borrador exception; added invariants 16–21 | Iteration 2 of the deliverable (RF_Core_26–30, CU-26–30): spec and plan `2026-12-21-publications-and-notifications`, ADR-0102 |

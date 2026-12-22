@@ -1,3 +1,36 @@
 export function differenceInDays(a: Date, b: Date): number {
   return Math.abs(Math.floor((a.getTime() - b.getTime()) / (1000 * 60 * 60 * 24)));
 }
+
+/** `YYYY-MM-DD` of a moment, in the browser's own calendar. */
+export function diaLocal(fecha: Date): string {
+  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+  const dia = String(fecha.getDate()).padStart(2, "0");
+
+  return `${fecha.getFullYear()}-${mes}-${dia}`;
+}
+
+export function sumarDias(fecha: Date, dias: number): Date {
+  return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate() + dias);
+}
+
+/** Formats a calendar day (`YYYY-MM-DD`) without letting the time zone move it to the day before. */
+export function formatearDia(dia: string): string {
+  const fecha = new Date(`${dia}T00:00:00`);
+  const mes = fecha.toLocaleDateString("es-AR", { month: "short" });
+
+  return `${fecha.getDate()} ${mes} ${fecha.getFullYear()}`;
+}
+
+/** "hace 20 min" within the day, the date before that. */
+export function formatearMomento(momento: Date, ahora: Date): string {
+  if (diaLocal(momento) !== diaLocal(ahora)) {
+    return momento.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+  }
+
+  const minutos = Math.floor((ahora.getTime() - momento.getTime()) / 60_000);
+
+  if (minutos < 1) return "recién";
+
+  return minutos < 60 ? `hace ${minutos} min` : `hace ${Math.floor(minutos / 60)} h`;
+}

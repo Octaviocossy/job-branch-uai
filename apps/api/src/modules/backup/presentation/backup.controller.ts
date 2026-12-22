@@ -1,12 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  UseGuards,
-} from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
 import { RequiereAccion } from "../../../common/decorators/requiere-accion.decorator";
 import { PermissionsGuard } from "../../../common/guards/permissions.guard";
 import { JwtAuthGuard } from "../../../shared/auth/jwt-auth.guard";
@@ -41,9 +33,7 @@ export class BackupController {
     try {
       return await this.backupService.restoreBackup(fileName);
     } catch (error) {
-      throw new BadRequestException(
-        error instanceof Error ? error.message : "Error al restaurar respaldo.",
-      );
+      throw new BadRequestException(error instanceof Error ? error.message : "Error al restaurar respaldo.");
     }
   }
 }

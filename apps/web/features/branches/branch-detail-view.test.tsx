@@ -83,3 +83,19 @@ describe("BranchDetailView chat", () => {
     expect(chat_service.listMessages).not.toHaveBeenCalled();
   });
 });
+
+describe("BranchDetailView dates", () => {
+  isolateLocalStorage();
+
+  it("shows the day of the application whatever the time zone", async () => {
+    vi.mocked(applications_service.getById).mockReset().mockResolvedValue({ type: EResult.SUCCESS, value: MELI, status: 200 });
+    vi.mocked(chat_service.listMessages).mockReset().mockResolvedValue({ type: EResult.SUCCESS, value: [], status: 200 });
+    signInWith(ALL_POSTULANTE_CODES);
+    setAuthToken("test-token");
+
+    renderWithClient(<BranchDetailView id={MELI.id} />);
+
+    expect(await screen.findByText(/Aplicado el 1 de enero de 2024/)).toBeInTheDocument();
+    clearAuthToken();
+  });
+});

@@ -19,6 +19,7 @@ import { PermissionsGuard } from "../../../common/guards/permissions.guard";
 import { ZodValidationPipe } from "../../../common/pipes/zod-validation.pipe";
 import { CurrentUser } from "../../../shared/auth/current-user.decorator";
 import type { JwtPayload } from "../../../shared/auth/jwt.service";
+import { uploadsDir } from "../../../shared/uploads/uploads-dir";
 import { JwtAuthGuard } from "../../../shared/auth/jwt-auth.guard";
 import { ListMessagesUseCase } from "../application/use-cases/list-messages.use-case";
 import { SendMessageUseCase } from "../application/use-cases/send-message.use-case";
@@ -90,7 +91,7 @@ export class ChatController {
         throw new BadRequestException("El archivo supera el límite de 10 MB.");
       }
 
-      const uploadDir = join(process.cwd(), "uploads", "chat");
+      const uploadDir = join(uploadsDir(), "chat");
       if (!existsSync(uploadDir)) {
         mkdirSync(uploadDir, { recursive: true });
       }

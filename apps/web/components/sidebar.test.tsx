@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EResult } from "@/models";
 import { isolateLocalStorage } from "@/test/isolated-storage";
-import { ADMINISTRADOR_CODES, ALL_POSTULANTE_CODES, sessionWith } from "@/test/session-fixture";
+import { ADMINISTRADOR_CODES, ALL_POSTULANTE_CODES, RECRUITER_CODES, sessionWith } from "@/test/session-fixture";
 import { renderWithClient } from "@/test/test-utils";
 import { clearAuthToken, getAuthToken, setAuthToken } from "@/utilities/auth-token.utility";
 
@@ -18,19 +18,26 @@ vi.mock("@/services/auth.service", () => ({
   auth_service: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
 }));
 
-import { Sidebar } from "@/components/sidebar";
-import { auth_service } from "@/services/auth.service";
+vi.mock("@/hooks/use-notificaciones-socket", () => ({ useNotificacionesSocket: vi.fn() }));
+vi.mock("@/services/notificaciones.service", () => ({ notificaciones_service: { noLeidas: vi.fn() } }));
 
-const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Analítica", "Follow-up", "Perfiles CV"];
+import { Sidebar } from "@/components/sidebar";
+import { useNotificacionesSocket } from "@/hooks/use-notificaciones-socket";
+import { auth_service } from "@/services/auth.service";
+import { notificaciones_service } from "@/services/notificaciones.service";
+
+const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Analítica", "Follow-up", "Perfiles CV", "Alertas", "Configuración"];
 
 describe("Sidebar", () => {
   isolateLocalStorage();
 
   beforeEach(() => {
     push.mockReset();
+    vi.mocked(notificaciones_service.noLeidas).mockReset();
     vi.mocked(auth_service.me).mockReset();
     vi.mocked(auth_service.logout).mockReset();
     vi.mocked(auth_service.logout).mockResolvedValue({ type: EResult.SUCCESS, value: undefined, status: 204 });
+    vi.mocked(notificaciones_service.noLeidas).mockResolvedValue({ type: EResult.SUCCESS, value: { noLeidas: 0 }, status: 200 });
     setAuthToken("test-token");
   });
 
@@ -38,7 +45,7 @@ describe("Sidebar", () => {
     clearAuthToken();
   });
 
-  it("shows the five sections and no Administración to a Postulante", async () => {
+  it("shows a Postulante its sections, without Publicaciones or Administración", async () => {
     vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(ALL_POSTULANTE_CODES), status: 200 });
 
     renderWithClient(<Sidebar />);
@@ -47,6 +54,26 @@ describe("Sidebar", () => {
       expect(await screen.findByRole("link", { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole("link", { name: "Administración" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Publicaciones" })).not.toBeInTheDocument();
+  });
+
+  it("shows a Recruiter Publicaciones and no Alertas", async () => {
+    vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(RECRUITER_CODES), status: 200 });
+
+    renderWithClient(<Sidebar />);
+
+    expect(await screen.findByRole("link", { name: "Publicaciones" })).toHaveAttribute("href", "/publicaciones");
+    expect(screen.queryByRole("link", { name: "Alertas" })).not.toBeInTheDocument();
+  });
+
+  it("shows how many notifications are unread", async () => {
+    vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(ALL_POSTULANTE_CODES), status: 200 });
+    vi.mocked(notificaciones_service.noLeidas).mockResolvedValue({ type: EResult.SUCCESS, value: { noLeidas: 3 }, status: 200 });
+
+    renderWithClient(<Sidebar />);
+
+    expect(await screen.findByRole("link", { name: "Notificaciones 3 sin leer" })).toBeInTheDocument();
+    expect(useNotificacionesSocket).toHaveBeenLastCalledWith(true);
   });
 
   it("shows only Administración to an Administrador", async () => {
@@ -56,6 +83,8 @@ describe("Sidebar", () => {
 
     expect(await screen.findByRole("link", { name: "Administración" })).toHaveAttribute("href", "/admin/permisos");
     expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(useNotificacionesSocket).toHaveBeenLastCalledWith(false);
+    expect(notificaciones_service.noLeidas).not.toHaveBeenCalled();
   });
 
   it("renders no section while the session is loading", () => {
@@ -70,7 +99,8 @@ describe("Sidebar", () => {
     vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(ALL_POSTULANTE_CODES), status: 200 });
 
     const user = userEvent.setup();
-    renderWithClient(<Sidebar />);
+    const { queryClient } = renderWithClient(<Sidebar />);
+    queryClient.setQueryData(["applications"], "someone's");
 
     await user.click(await screen.findByRole("button", { name: /Cerrar sesión/i }));
 
@@ -79,5 +109,6 @@ describe("Sidebar", () => {
       expect(push).toHaveBeenCalledWith("/signin");
     });
     expect(getAuthToken()).toBeNull();
+    expect(queryClient.getQueryData(["applications"])).toBeUndefined();
   });
 });

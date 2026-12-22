@@ -9,9 +9,11 @@ import { crearFactories } from "../modules/security/application/factories/matriz
 import { SincronizarMatrizUseCase } from "../modules/security/application/use-cases/sincronizar-matriz.use-case";
 import { DrizzleComponentePermisoRepository } from "../modules/security/infrastructure/drizzle-componente-permiso.repository";
 import { AppLogger } from "../shared/logger/app.logger";
+import { hoyArgentina } from "../shared/time/fecha-argentina";
 import * as schema from "./schema/index";
 
 const DEMO_EMAIL = "demo@jobbranch.dev";
+const DEMO_RECRUITER_EMAIL = "recruiter@jobbranch.dev";
 const DEMO_PASSWORD = "JobBranch#2024";
 
 type Db = ReturnType<typeof drizzle<typeof schema>>;
@@ -220,8 +222,8 @@ const APPLICATIONS = [
   },
 ] as const;
 
-async function seedDemoUser(db: Executor) {
-  const [existing] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.email, DEMO_EMAIL));
+async function seedDemoUser(db: Executor, email: string, nombreCompleto: string) {
+  const [existing] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.email, email));
 
   if (existing) {
     return existing;
@@ -230,8 +232,8 @@ async function seedDemoUser(db: Executor) {
   const [created] = await db
     .insert(schema.usuarios)
     .values({
-      email: DEMO_EMAIL,
-      nombreCompleto: "Demo Postulante",
+      email,
+      nombreCompleto,
       passwordHash: await bcrypt.hash(DEMO_PASSWORD, 10),
     })
     .returning();
@@ -243,14 +245,20 @@ async function seedDemoUser(db: Executor) {
   return created;
 }
 
-async function seedDemoPersona(db: Executor, usuarioId: string, raices: readonly string[]) {
+async function seedDemoPersona(db: Executor, tipo: "postulante" | "recruiter", usuarioId: string, raices: readonly string[]) {
   const [existing] = await db.select().from(schema.personas).where(eq(schema.personas.usuarioId, usuarioId));
 
   if (existing) {
     return existing;
   }
 
-  return insertarPersonaConRaices(db, { tipo: "postulante", usuarioId, puestoCorporativo: null, habilidadesMaster: [] }, raices);
+  return insertarPersonaConRaices(
+    db,
+    tipo === "postulante"
+      ? { tipo, usuarioId, puestoCorporativo: null, habilidadesMaster: [] }
+      : { tipo, usuarioId, puestoCorporativo: null, perNombre: "Demo", perApellido: "Recruiter", fechaContratacion: hoyArgentina() },
+    raices,
+  );
 }
 
 /** The only way an Administrador comes to exist (invariant 2): from the environment, with no default password. */
@@ -419,6 +427,77 @@ async function seedApplications(db: Executor, usuarioId: string, cvVersionsByNam
   return { recordatorioCount, feedbackCount };
 }
 
+/** One vacancy per state, the demo Postulante's alert that matches them, and an Application between the two. */
+async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postulanteId: string, cvVersionId: string) {
+  const hoy = hoyArgentina();
+  const [empresa] = await db.insert(schema.empresas).values({ nombre: "JobBranch Demo", industria: "Tecnología" }).returning();
+
+  if (!empresa) {
+    throw new Error("Failed to seed the demo recruiter's empresa");
+  }
+
+  const publicadaEn = new Date(`${addDays(hoy, -40)}T12:00:00Z`);
+  const comunes = {
+    recruiterUsuarioId,
+    empresaId: empresa.id,
+    descripcion: "Buscamos una persona para sumarse al equipo de producto.",
+    rangoSalarial: "No especificado",
+    modalidad: "Remoto",
+    seniority: "Senior",
+    fechaPublicacion: publicadaEn,
+    fechaVencimiento: addDays(hoy, 30),
+    // Seeded as already announced: starting the API must not notify anyone about demo data.
+    suscriptoresNotificadosEn: publicadaEn,
+  } as const;
+  const [publicada] = await db
+    .insert(schema.vacantes)
+    .values([
+      { ...comunes, titulo: "Frontend Engineer", tecnologiasRequeridas: ["React", "TypeScript"], estado: "Publicada" },
+      { ...comunes, titulo: "Backend Engineer", tecnologiasRequeridas: ["Node.js", "PostgreSQL"], estado: "Pausada" },
+      { ...comunes, titulo: "Full Stack Developer", tecnologiasRequeridas: ["React", "Node.js"], estado: "Vencida", fechaVencimiento: addDays(hoy, -5) },
+      { ...comunes, titulo: "Java Developer", tecnologiasRequeridas: ["Java"], estado: "Cerrada", fechaCierre: new Date() },
+      {
+        ...comunes,
+        titulo: "DevOps Engineer",
+        tecnologiasRequeridas: ["Docker"],
+        estado: "Borrador",
+        fechaPublicacion: null,
+        fechaVencimiento: null,
+        suscriptoresNotificadosEn: null,
+      },
+    ])
+    .returning();
+
+  if (!publicada) {
+    throw new Error("Failed to seed the demo vacantes");
+  }
+
+  await db.insert(schema.suscripciones).values({ usuarioId: postulanteId, tecnologias: ["React", "TypeScript"], modalidad: "Remoto", estado: "Activa" });
+
+  const [rama] = await db
+    .insert(schema.applications)
+    .values({
+      usuarioId: postulanteId,
+      recruiterUsuarioId,
+      vacanteId: publicada.id,
+      cvVersionId,
+      status: "Enviado",
+      appliedDate: hoy,
+      lastUpdated: hoy,
+      recruiterName: "Demo Recruiter",
+      techStack: ["React", "TypeScript"],
+      location: "Remoto",
+      source: "JobBranch",
+    })
+    .returning();
+
+  if (!rama) {
+    throw new Error("Failed to seed the application to the demo vacante");
+  }
+
+  await db.insert(schema.hitos).values({ ramaId: rama.id, date: hoy, status: "Enviado", autorId: postulanteId });
+}
+
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const db = drizzle(pool, { schema });
@@ -433,19 +512,36 @@ async function main() {
   const { recordatorioCount, feedbackCount } = await db.transaction(async (tx) => {
     // Reverse FK order so re-running the seeder never duplicates rows; the demo user
     // itself stays stable via seedDemoUser's email guard.
+    await tx.delete(schema.notificaciones);
+    await tx.delete(schema.suscripcionCoincidencias);
+    await tx.delete(schema.suscripciones);
+    await tx.delete(schema.mensajes);
+    await tx.delete(schema.conversaciones);
     await tx.delete(schema.feedback);
     await tx.delete(schema.recordatorios);
     await tx.delete(schema.hitos);
     await tx.delete(schema.applications);
-    await tx.delete(schema.vacantes);
+    // A CvVersion can reference the vacante it was snapshotted for.
     await tx.delete(schema.cvVersions);
+    await tx.delete(schema.vacantes);
     await tx.delete(schema.empresas);
 
-    const demoUser = await seedDemoUser(tx);
-    await seedDemoPersona(tx, demoUser.id, factories.postulante.raicesPorDefecto());
+    const demoUser = await seedDemoUser(tx, DEMO_EMAIL, "Demo Postulante");
+    await seedDemoPersona(tx, "postulante", demoUser.id, factories.postulante.raicesPorDefecto());
+    const demoRecruiter = await seedDemoUser(tx, DEMO_RECRUITER_EMAIL, "Demo Recruiter");
+    await seedDemoPersona(tx, "recruiter", demoRecruiter.id, factories.recruiter.raicesPorDefecto());
     await seedAdministrador(tx, factories.administrador.raicesPorDefecto());
     const cvVersionsByName = await seedCvVersions(tx, demoUser.id);
-    return seedApplications(tx, demoUser.id, cvVersionsByName);
+    const cvVersionId = cvVersionsByName.get("v2.1 — React + TypeScript");
+
+    if (!cvVersionId) {
+      throw new Error("The demo CV version is missing");
+    }
+
+    const resumen = await seedApplications(tx, demoUser.id, cvVersionsByName);
+    await seedPublicaciones(tx, demoRecruiter.id, demoUser.id, cvVersionId);
+
+    return resumen;
   });
 
   await pool.end();
@@ -453,6 +549,7 @@ async function main() {
   console.log(
     `Seeded demo user ${DEMO_EMAIL} with ${CV_VERSIONS.length} CV versions, ${APPLICATIONS.length} applications, ${recordatorioCount} recordatorios, and ${feedbackCount} feedback entries.`,
   );
+  console.log(`Seeded demo recruiter ${DEMO_RECRUITER_EMAIL} with one vacante per state and an application of the demo user.`);
 }
 
 main().catch((error) => {

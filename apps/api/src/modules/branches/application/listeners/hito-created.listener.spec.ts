@@ -10,7 +10,7 @@ describe("HitoCreatedListener", () => {
     const listener = new HitoCreatedListener(logger);
     const hito: Hito = { id: "h1", ramaId: "b1", date: "2024-05-05", status: "RRHH" };
 
-    listener.handleHitoCreated({ branchId: "b1", hito } satisfies HitoCreatedEvent);
+    listener.handleHitoCreated({ branchId: "b1", hito, autorId: "u1", estadoAnterior: "Enviado", usuarioId: "u1", recruiterUsuarioId: null } satisfies HitoCreatedEvent);
 
     expect(logger.log).toHaveBeenCalledWith(expect.stringContaining("b1"));
   });

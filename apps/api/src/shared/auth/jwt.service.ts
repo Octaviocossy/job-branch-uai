@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService as NestJwtService } from "@nestjs/jwt";
+import type { PersonaTipo } from "@repo/models";
 import type { Env } from "../../config/env.validation";
 
 export interface JwtPayload {
   sub: string;
-  role: string;
+  role: PersonaTipo;
   /** Unique per token, so two logins in the same second never sign the same JWT (a Sesion's hash is unique). */
   jti?: string;
   /** Issued-at and expiry (epoch seconds), added by `jsonwebtoken` when the token is signed. */

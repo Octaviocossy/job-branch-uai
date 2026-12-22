@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Bell, FileText, GitBranch, LayoutDashboard, ShieldCheck } from "lucide-react";
+import { BarChart3, Bell, Briefcase, Clock, FileText, GitBranch, LayoutDashboard, ShieldCheck, SlidersHorizontal, Target } from "lucide-react";
 
 /** Every screen and the codigoAccion its data needs (decision 14). Dynamic segments use `[param]`. */
 export const ROUTE_PERMISSIONS = [
@@ -9,6 +9,13 @@ export const ROUTE_PERMISSIONS = [
   { route: "/analytics", codigoAccion: "analytics.overview" },
   { route: "/followup", codigoAccion: "followup.list" },
   { route: "/profiles", codigoAccion: "cv.list" },
+  { route: "/publicaciones", codigoAccion: "vacante.listOwn" },
+  { route: "/publicaciones/nueva", codigoAccion: "vacante.create" },
+  { route: "/publicaciones/[id]/editar", codigoAccion: "vacante.update" },
+  { route: "/vacantes/[id]", codigoAccion: "vacante.view" },
+  { route: "/alertas", codigoAccion: "suscripcion.list" },
+  { route: "/notificaciones", codigoAccion: "notificacion.list" },
+  { route: "/configuracion/notificaciones", codigoAccion: "preferencia.view" },
   { route: "/admin/permisos", codigoAccion: "security.listGroups" },
 ] as const;
 
@@ -24,17 +31,48 @@ export const ACTION_PERMISSIONS = {
   uploadCv: ["cv.upload"],
   setOutputProfile: ["cv.setOutput"],
   resolveFollowup: ["followup.resolve"],
+  createVacante: ["vacante.create"],
+  updateVacante: ["vacante.update"],
+  pauseVacante: ["vacante.pause"],
+  resumeVacante: ["vacante.resume"],
+  renewVacante: ["vacante.renew"],
+  closeVacante: ["vacante.close"],
+  discardVacante: ["vacante.discard"],
+  applyToVacante: ["vacante.apply", "cv.list"], // the dialog loads the CV versions it applies with
+  createSuscripcion: ["suscripcion.create"],
+  updateSuscripcion: ["suscripcion.update"],
+  pauseSuscripcion: ["suscripcion.pause"],
+  activateSuscripcion: ["suscripcion.activate"],
+  deleteSuscripcion: ["suscripcion.delete"],
+  markAllNotificacionesRead: ["notificacion.markAllRead"],
+  openNotificacion: ["notificacion.open"],
+  markNotificacionUnread: ["notificacion.markUnread"],
+  archiveNotificacion: ["notificacion.archive"],
+  updatePreferencias: ["preferencia.update"],
+  resetPreferencias: ["preferencia.reset"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ActionKey = keyof typeof ACTION_PERMISSIONS;
 
-export const NAV_ITEMS: ReadonlyArray<{ href: string; icon: LucideIcon; label: string }> = [
+export interface NavItem {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+  /** Shown at the foot of the sidebar instead of in the main list. */
+  footer?: boolean;
+}
+
+export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/branches", icon: GitBranch, label: "Ramas" },
+  { href: "/publicaciones", icon: Briefcase, label: "Publicaciones" },
   { href: "/analytics", icon: BarChart3, label: "Analítica" },
-  { href: "/followup", icon: Bell, label: "Follow-up" },
+  { href: "/followup", icon: Clock, label: "Follow-up" },
   { href: "/profiles", icon: FileText, label: "Perfiles CV" },
+  { href: "/alertas", icon: Target, label: "Alertas" },
+  { href: "/notificaciones", icon: Bell, label: "Notificaciones" },
   { href: "/admin/permisos", icon: ShieldCheck, label: "Administración" },
+  { href: "/configuracion/notificaciones", icon: SlidersHorizontal, label: "Configuración", footer: true },
 ];
 
 const DYNAMIC_SEGMENT = /^\[.+\]$/;

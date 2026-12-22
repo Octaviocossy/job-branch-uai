@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validateEnv } from "./env.validation";
 
 describe("validateEnv", () => {
-  it("applies defaults for NODE_ENV, PORT, CORS_ORIGIN, and JWT_EXPIRES_IN", () => {
+  it("applies a default to every variable but DATABASE_URL and JWT_SECRET", () => {
     const env = validateEnv({ DATABASE_URL: "postgres://x", JWT_SECRET: "a-very-long-secret-value" });
 
     expect(env).toEqual({
@@ -12,6 +12,10 @@ describe("validateEnv", () => {
       DATABASE_URL: "postgres://x",
       JWT_SECRET: "a-very-long-secret-value",
       JWT_EXPIRES_IN: "1d",
+      SMTP_HOST: "localhost",
+      SMTP_PORT: 1025,
+      SMTP_FROM: "JobBranch <no-reply@jobbranch.local>",
+      WEB_URL: "http://localhost:3000",
     });
   });
 
@@ -35,6 +39,12 @@ describe("validateEnv", () => {
       DATABASE_URL: "postgres://x",
       JWT_SECRET: "a-very-long-secret-value",
       JWT_EXPIRES_IN: "12h",
+      SMTP_HOST: "smtp.example.com",
+      SMTP_PORT: "587",
+      SMTP_USER: "user",
+      SMTP_PASSWORD: "test-only",
+      SMTP_FROM: "avisos@example.com",
+      WEB_URL: "https://example.com",
     };
 
     expect(validateEnv(input)).toEqual({
@@ -44,6 +54,12 @@ describe("validateEnv", () => {
       DATABASE_URL: "postgres://x",
       JWT_SECRET: "a-very-long-secret-value",
       JWT_EXPIRES_IN: "12h",
+      SMTP_HOST: "smtp.example.com",
+      SMTP_PORT: 587,
+      SMTP_USER: "user",
+      SMTP_PASSWORD: "test-only",
+      SMTP_FROM: "avisos@example.com",
+      WEB_URL: "https://example.com",
     });
   });
 });

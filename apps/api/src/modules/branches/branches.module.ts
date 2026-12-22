@@ -8,12 +8,14 @@ import { CloneBranchUseCase } from "./application/use-cases/clone-branch.use-cas
 import { CreateBranchUseCase } from "./application/use-cases/create-branch.use-case";
 import { GetBranchUseCase } from "./application/use-cases/get-branch.use-case";
 import { ListBranchesUseCase } from "./application/use-cases/list-branches.use-case";
+import { PostularseUseCase } from "./application/use-cases/postularse.use-case";
 import { BRANCH_REPOSITORY } from "./domain/branch.repository";
 import { DrizzleBranchRepository } from "./infrastructure/drizzle-branch.repository";
 import { BranchesController } from "./presentation/branches.controller";
+import { PostulacionesController } from "./presentation/postulaciones.controller";
 
 @Module({
-  controllers: [BranchesController],
+  controllers: [BranchesController, PostulacionesController],
   providers: [
     ListBranchesUseCase,
     GetBranchUseCase,
@@ -22,6 +24,7 @@ import { BranchesController } from "./presentation/branches.controller";
     ArchiveBranchUseCase,
     AddHitoUseCase,
     AddFeedbackUseCase,
+    PostularseUseCase,
     HitoCreatedListener,
     BranchArchivedListener,
     { provide: BRANCH_REPOSITORY, useClass: DrizzleBranchRepository },

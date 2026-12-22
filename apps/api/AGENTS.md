@@ -55,6 +55,11 @@ Feature modules live under `src/modules/`, one per bounded concern:
 - `security` — the persisted permission matrix: Composite (`ComponentePermiso`,
   `GrupoPermisos`, `Accion`), one `MatrizPermisosFactory` per role, the seed catalog
   `domain/catalogo-matriz.ts`, the boot/seed sync, and the Administrador's matrix endpoints.
+- `publicaciones` — a Recruiter's vacancies (`Vacante`, life cycle, daily expiry job) and a
+  Postulante's alerts (`Suscripcion`).
+- `notificaciones` — the notification center: listeners store one `Notificacion` per event and
+  recipient, `ServicioNotificaciones` delivers it through one `EstrategiaNotificacion` per channel
+  (in-app over Socket.IO, email over SMTP), and a job retries what is pending.
 - `chat` — the messages between the Postulante and the Recruiter of a branch.
 - `backup` — database backup and restore (Administrador only), plus a daily automatic backup.
 - `cv-versions`, `branches`, `analytics`, `followup`, `health`.

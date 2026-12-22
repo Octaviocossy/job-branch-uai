@@ -122,10 +122,10 @@ describe("DrizzleBranchRepository", () => {
 
     const archived = await repo.archive(branch.id, userId);
 
-    expect(archived?.archived).toBe(true);
-    expect(archived?.status).toBe("Archivado");
-    expect(archived?.timeline).toHaveLength(2);
-    expect(archived?.timeline.at(-1)?.status).toBe("Archivado");
+    expect(archived?.application.archived).toBe(true);
+    expect(archived?.application.status).toBe("Archivado");
+    expect(archived?.application.timeline).toHaveLength(2);
+    expect(archived?.application.timeline.at(-1)?.status).toBe("Archivado");
   });
 
   it("archive returns null for a branch that isn't the caller's", async () => {

@@ -18,6 +18,7 @@ function makeBranch(overrides: Partial<FollowupBranch> = {}): FollowupBranch {
   return {
     ramaId: "rama-1",
     usuarioId: "user-1",
+    recruiterUsuarioId: null,
     company: "Mercado Libre",
     role: "Senior Frontend Engineer",
     status: "RRHH",

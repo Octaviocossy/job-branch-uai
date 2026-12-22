@@ -14,11 +14,13 @@
 | Application | Job search |
 | ApplicationStatus | Job search |
 | Auth payloads | Identity and access |
+| Coincidencia | Job search |
 | ComponentePermiso | Permission matrix |
 | ContextoSeguridad | Permission matrix |
 | CreateCvVersionRequest | Job search |
 | CvVersion | Job search |
 | Empresa | Job search |
+| EstrategiaNotificacion | Notifications |
 | Feedback | Job search |
 | FollowupItem | Read models |
 | Formulario | Permission matrix |
@@ -28,20 +30,32 @@
 | MatrizPermisosFactory | Permission matrix |
 | Metrics | Read models |
 | Modulo | Permission matrix |
+| Notificacion | Notifications |
+| NotificacionTipo | Notifications |
 | Output Profile | Job search |
 | PIPELINE_STAGES | Job search |
 | PermissionMatrix | Permission matrix |
 | Persona | Identity and access |
 | PersonaRecruiter | Identity and access |
 | Postulante | Identity and access |
+| PreferenciaNotificacion | Notifications |
 | Recordatorio | Job search |
 | Recruiter contact | Job search |
+| ServicioNotificaciones | Notifications |
 | Sesion | Identity and access |
+| Suscripcion | Job search |
+| Tecnologia | Job search |
 | Usuario | Identity and access |
+| Vacante externa | Job search |
 | Vacante | Job search |
+| VacanteEstado | Job search |
 | branch.archived | Domain events |
 | hito.created | Domain events |
+| mensaje.enviado | Domain events |
+| persona.created | Domain events |
+| recordatorio.pendiente | Domain events |
 | user.created | Domain events |
+| vacante.publicada | Domain events |
 
 ## `.agents/ubiquitous-language-scaffold.md`
 

@@ -7,7 +7,7 @@
 > do not copy them here. Number product invariants plainly — `**1. …**`, `**2. …**` — and append,
 > never renumber, so a citation stays stable and never collides with an `S` identifier.
 >
-> **Last updated:** 2026-10-12
+> **Last updated:** 2026-12-22
 > **Budget:** notes 600 · warn 24576 · fail 32768 (bytes)
 
 ---
@@ -17,7 +17,10 @@
 - **1. Entity cardinalities.** `Empresa 1—0..* Vacante`; `Vacante 1—0..* Application`;
   `Usuario (Postulante) 1—0..* CvVersion`; `Usuario (Postulante) 1—0..* Application`;
   `CvVersion 1—0..* Application` (the version used at apply time); `Application 1—1..* Hito`
-  (its `timeline`); `Hito 1—0..1 Feedback`; `Application 1—0..* Recordatorio`.
+  (its `timeline`); `Hito 1—0..1 Feedback`; `Application 1—0..* Recordatorio`;
+  `Usuario (Recruiter) 1—0..* Vacante`; `Usuario (Postulante) 1—0..* Suscripcion`;
+  `Usuario 1—0..* Notificacion`; `Usuario 1—0..* PreferenciaNotificacion`. Only a `Borrador`
+  Vacante may have no Empresa.
 - **2. A Usuario's role — its Persona's `tipo` — never changes.** It is chosen at registration — `postulante` or
   `recruiter` (BR-3) — except `administrador`, which only the seed assigns; no registration may
   choose it.
@@ -51,3 +54,15 @@
 - **15. The matrix decides which action; the use case decides on which data.** Ownership — a
   Postulante's own Applications and CvVersions, the evaluations assigned to a Postulante — is
   enforced by the use case, never encoded in the Composite.
+- **16. Only a `Publicada`, unexpired Vacante admits a new Application,** whether applied to or
+  cloned into, and one Postulante holds at most one non-archived Application to it. A Vacante
+  externa is exempt.
+- **17. A Vacante notifies its subscribers once, on its first publication.** Resuming or renewing it
+  notifies nobody.
+- **18. A Postulante has at most 5 active Suscripciones, and no two with equal criteria.**
+- **19. In-app delivery is mandatory; email is an additional copy.** The outcome of the email never
+  changes a Notificacion's `estado`.
+- **20. One event gives one recipient at most one Notificacion,** guaranteed by the unique
+  `(usuario_id, tipo, clave_evento)`.
+- **21. A Recruiter never receives an Application's private data:** the Postulante's `notes` and
+  `salary`, and the `note` and `observaciones` of a Hito the Postulante wrote.

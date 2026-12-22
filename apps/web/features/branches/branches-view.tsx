@@ -221,7 +221,7 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
         )}
         <span className="flex items-center gap-1">
           <Calendar className="h-3 w-3" />
-          {new Date(app.appliedDate).toLocaleDateString("es-AR", { day: "numeric", month: "short" })}
+          {new Date(`${app.appliedDate}T00:00:00`).toLocaleDateString("es-AR", { day: "numeric", month: "short" })}
         </span>
         {app.salary && <span className="text-emerald-400/80">{app.salary}</span>}
         {isGhosting && <span className="font-medium text-red-400">{daysSince}d sin resp.</span>}

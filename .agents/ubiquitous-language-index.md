@@ -39,6 +39,7 @@
 | Modulo | Permission matrix |
 | Notificacion | Notifications |
 | NotificacionTipo | Notifications |
+| Open Application | Job search |
 | Output Profile | Job search |
 | PIPELINE_STAGES | Job search |
 | Parte | Identity and access |

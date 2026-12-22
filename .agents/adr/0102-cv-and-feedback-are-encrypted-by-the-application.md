@@ -11,4 +11,6 @@ key passed in SQL do not guarantee.
 - **Losing the key loses the data.** Neither the rows nor any backup taken with that key can be
   read again. The API refuses to start without one rather than fall back to plain text.
 - Feedback scores and missing skills stay in clear, because analytics reads them.
+- The observations of a CorreccionManual are encrypted too: they are a written opinion about a person,
+  like a Feedback. The candidate's answers and every score of an evaluation stay in clear.
 - Encrypted columns cannot be searched or filtered in SQL.

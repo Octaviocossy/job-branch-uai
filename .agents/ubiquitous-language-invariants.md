@@ -88,3 +88,6 @@
   it and chats. On an Application to a Vacante externa the Postulante does all of it.
 - **27. A CvVersion's name, cover letter and file are frozen from its first Application** (RF07).
   Changing them takes a new CvVersion.
+- **28. Only the documents under `docs/` may be written in Spanish.** The team and the course read them, so they
+  count as product content (ADR-0024, ADR-0105). Elsewhere S20 applies unchanged; the product's own text and the
+  spec's names (ADR-0101) are not documents and keep their language.

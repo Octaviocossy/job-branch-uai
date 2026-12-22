@@ -63,6 +63,8 @@
   wording is itself the subject. No bilingual exception. Generated files (corpus pack, glossary
   index, sync baseline, runner `.diff`) carry whatever their sources carry and are never
   translated.
+- One exception, this project's own: the documents under `docs/` may be written in Spanish, as
+  product content (invariant 28, ADR-0105). No other folder holds documents in Spanish.
 
 ## Workspace
 - Package manager: pnpm@9.0.0 (workspaces: `apps/*`, `packages/*`)

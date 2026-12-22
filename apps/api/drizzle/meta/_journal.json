@@ -176,6 +176,13 @@
       "when": 1797962689659,
       "tag": "0024_resultados_tecnologia",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797969909388,
+      "tag": "0025_descripciones_en_espanol",
+      "breakpoints": true
     }
   ]
 }

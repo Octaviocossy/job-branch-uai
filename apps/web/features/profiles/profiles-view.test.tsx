@@ -125,6 +125,13 @@ describe("ProfilesView", () => {
     });
   });
 
+  it("shows the day a version was created, not the one before it", async () => {
+    listar(disponible);
+    renderWithClient(<ProfilesView />);
+
+    expect((await tarjeta(disponible.name)).getByText("Creado 10 ene 2024")).toBeInTheDocument();
+  });
+
   it("sets the output profile and invalidates the cv-versions query", async () => {
     vi.mocked(cv_versions_service.list).mockResolvedValue({
       type: EResult.SUCCESS,

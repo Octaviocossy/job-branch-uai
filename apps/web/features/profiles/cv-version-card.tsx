@@ -12,6 +12,7 @@ import { useUnarchiveCvVersion } from "@/hooks/use-unarchive-cv-version";
 import { useUploadCv } from "@/hooks/use-upload-cv";
 import { type CvVersion, EResult, type TResult } from "@/models";
 import { esUtilizable } from "@/utilities/cv-version.utility";
+import { formatearDia } from "@/utilities/date.utility";
 import { saveAs } from "@/utilities/save-file.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
@@ -87,7 +88,7 @@ export function CvVersionCard({ version, isBest, onEdit, onArchive }: CvVersionC
                 {isBest && <span className="rounded bg-primary/20 px-1.5 py-0.5 font-semibold text-[10px] text-primary">BEST</span>}
                 {isOutputProfile && <span className="rounded bg-blue-400/20 px-1.5 py-0.5 font-semibold text-[10px] text-blue-400">SALIDA</span>}
               </div>
-              <p className="text-muted-foreground text-xs">Creado {new Date(version.createdAt).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" })}</p>
+              <p className="text-muted-foreground text-xs">Creado {formatearDia(version.createdAt)}</p>
             </div>
           </div>
           <span className="rounded bg-secondary px-2 py-1 font-mono text-muted-foreground text-xs">{version.focus}</span>

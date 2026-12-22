@@ -89,43 +89,43 @@ const PIPELINE_ID = "ad253ccd-56be-49d1-a9b2-f2eb40dfc02b";
  * these as roots (invariant 12), keyed by the symbolic names the factories use.
  */
 export const GRUPOS = {
-  CUENTA: { id: "3ac37d78-71f1-4007-98a0-2720c35c7bdf", nombre: "Cuenta", descripcion: "Own session and permissions (CU-14)", padreId: null },
-  PIPELINE: { id: PIPELINE_ID, nombre: "Pipeline", descripcion: "Application-branch management (CU-02, CU-06–CU-09)", padreId: null },
+  CUENTA: { id: "3ac37d78-71f1-4007-98a0-2720c35c7bdf", nombre: "Cuenta", descripcion: "Sesión y permisos propios (CU-14)", padreId: null },
+  PIPELINE: { id: PIPELINE_ID, nombre: "Pipeline", descripcion: "Gestión de ramas de aplicación (CU-02, CU-06–CU-09)", padreId: null },
   PIPELINE_TABLERO: { id: "0d8b0f29-0611-43fe-8f49-434c0ce4dcc9", nombre: "Tablero", descripcion: "CU-06", padreId: PIPELINE_ID },
   PIPELINE_CREAR: { id: "83119203-88f1-479c-8c36-dbbb51d3aa4a", nombre: "Crear rama", descripcion: "CU-02", padreId: PIPELINE_ID },
   PIPELINE_CLONAR: { id: "8fcd1205-d917-4e0f-b627-74b64805af48", nombre: "Clonar rama", descripcion: "CU-07", padreId: PIPELINE_ID },
   PIPELINE_HITOS: { id: "73f661dc-d2aa-4960-85c8-a332e591bb69", nombre: "Hitos y feedback", descripcion: "CU-08", padreId: PIPELINE_ID },
   PIPELINE_ARCHIVAR: { id: "f7879bb9-3eab-4300-8794-6407e3c84de5", nombre: "Archivar rama", descripcion: "CU-09", padreId: PIPELINE_ID },
   // Under Pipeline so every Persona that already holds that root gets the chat.
-  PIPELINE_CHAT: { id: "8f35393c-2f72-4b12-81c3-13b511464e90", nombre: "Mensajes", descripcion: "Chat of an application branch", padreId: PIPELINE_ID },
+  PIPELINE_CHAT: { id: "8f35393c-2f72-4b12-81c3-13b511464e90", nombre: "Mensajes", descripcion: "Chat de una rama de aplicación", padreId: PIPELINE_ID },
   // Under Pipeline too: both parties of a branch read its evaluations.
   PIPELINE_EVALUACIONES: {
     id: "fc9ad591-9ec8-4bd0-b971-2319020f4bcc",
     nombre: "Evaluaciones",
-    descripcion: "Evaluations of an application branch (CU-22–CU-24)",
+    descripcion: "Evaluaciones de una rama de aplicación (CU-22–CU-24)",
     padreId: PIPELINE_ID,
   },
   PERFILES: { id: "2ca7ffcb-a3c5-416a-975b-1639f66e7fd2", nombre: "Perfiles CV", descripcion: "CU-16", padreId: null },
   ANALITICA: { id: "8bc531b5-160d-48e2-96c6-9ffe202a2d8d", nombre: "Analítica", descripcion: "CU-10, CU-11", padreId: null },
   SEGUIMIENTO: { id: "90c270d4-827c-40f2-8641-bc4de0bfb298", nombre: "Seguimiento", descripcion: "CU-13", padreId: null },
-  PUBLICACIONES: { id: "280e7c15-7797-4d33-9af7-f1cb3e2d34d4", nombre: "Publicaciones", descripcion: "A Recruiter's own vacancies (CU-26)", padreId: null },
-  CONSULTA_VACANTES: { id: "836c36d9-8d6d-4f85-9240-faa266b17a4b", nombre: "Consulta de vacantes", descripcion: "A published vacancy's detail (CU-26, CU-29)", padreId: null },
-  POSTULACION: { id: "903c4ad2-9ecc-4a57-902e-304f0eabad22", nombre: "Postulación", descripcion: "Finding a published vacancy and applying to it (CU-02)", padreId: null },
+  PUBLICACIONES: { id: "280e7c15-7797-4d33-9af7-f1cb3e2d34d4", nombre: "Publicaciones", descripcion: "Vacantes propias de un Recruiter (CU-26)", padreId: null },
+  CONSULTA_VACANTES: { id: "836c36d9-8d6d-4f85-9240-faa266b17a4b", nombre: "Consulta de vacantes", descripcion: "Detalle de una vacante publicada (CU-26, CU-29)", padreId: null },
+  POSTULACION: { id: "903c4ad2-9ecc-4a57-902e-304f0eabad22", nombre: "Postulación", descripcion: "Búsqueda de vacantes publicadas y postulación (CU-02)", padreId: null },
   ALERTAS: { id: "6bbaa340-1ba5-4e39-b0b1-76428cfa751e", nombre: "Alertas", descripcion: "CU-27", padreId: null },
   NOTIFICACIONES: { id: "155fd3a1-730e-40cc-b190-b34c6a796c00", nombre: "Notificaciones", descripcion: "CU-29, CU-30", padreId: null },
   ADMIN_PERMISOS: { id: "39103bbc-c87a-4f84-bf0d-a555df7764d3", nombre: "Administración de permisos", descripcion: "CU-15", padreId: null },
-  ADMIN_USUARIOS: { id: "198429e6-de1e-4cc8-8edb-2cc12dcc6f3a", nombre: "Administración de usuarios", descripcion: "Administration of ListaUsuarios (CU-15)", padreId: null },
-  ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
-  CONTACTO: { id: "d4105d16-7615-4a01-b3ee-5a6bd0dda3bd", nombre: "Datos de contacto", descripcion: "A Recruiter's own contact (CU-12)", padreId: null },
-  ADMIN_RAMAS: { id: "cf30bf87-b5e9-4ab9-8c08-9ec92c860eb8", nombre: "Administración de ramas", descripcion: "Reassignment and reactivation (CU-09, CU-12)", padreId: null },
+  ADMIN_USUARIOS: { id: "198429e6-de1e-4cc8-8edb-2cc12dcc6f3a", nombre: "Administración de usuarios", descripcion: "Administración de ListaUsuarios (CU-15)", padreId: null },
+  ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Copia y restauración de la base de datos", padreId: null },
+  CONTACTO: { id: "d4105d16-7615-4a01-b3ee-5a6bd0dda3bd", nombre: "Datos de contacto", descripcion: "Contacto propio de un Recruiter (CU-12)", padreId: null },
+  ADMIN_RAMAS: { id: "cf30bf87-b5e9-4ab9-8c08-9ec92c860eb8", nombre: "Administración de ramas", descripcion: "Reasignación y reactivación (CU-09, CU-12)", padreId: null },
   EVALUACIONES: {
     id: "a7774703-cf9a-4d44-bebc-05e9168df97a",
     nombre: "Evaluaciones técnicas",
-    descripcion: "Test bank, assignment and correction (CU-21, CU-22, CU-24)",
+    descripcion: "Banco de tests, asignación y corrección (CU-21, CU-22, CU-24)",
     padreId: null,
   },
   // A root of its own: only Postulantes take a test.
-  RENDICION: { id: "fae5c6d8-3c8e-4808-9597-6e153ba10034", nombre: "Rendición de evaluaciones", descripcion: "Take an assigned test (CU-23)", padreId: null },
+  RENDICION: { id: "fae5c6d8-3c8e-4808-9597-6e153ba10034", nombre: "Rendición de evaluaciones", descripcion: "Rendir un test asignado (CU-23)", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
 /** One Accion per protected endpoint, 97 in all. */

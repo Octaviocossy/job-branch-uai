@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { administradorSchema, createPersonaSchema, personaRecruiterSchema, personaSchema, personaTipoSchema, postulanteSchema } from "./persona.schema";
+import {
+  administradorSchema,
+  createPersonaSchema,
+  personaRecruiterSchema,
+  personaSchema,
+  personaTipoSchema,
+  postulanteConPerfilSchema,
+  postulanteSchema,
+  postulantesConPerfilSchema,
+} from "./persona.schema";
 
 const validRecruiter = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -92,5 +101,23 @@ describe("createPersonaSchema", () => {
     const { id: _id, ...input } = validAdministrador;
 
     expect(createPersonaSchema.parse(input)).toEqual(input);
+  });
+});
+
+describe("postulanteConPerfilSchema", () => {
+  const candidata = {
+    usuarioId: "5b1e2f1a-9c1a-4c3b-8f3a-2a1b3c4d5e6f",
+    nombre: "Ana Pérez",
+    perfil: { nombre: "v2.0 — Frontend", enfoque: "Frontend", tecnologias: ["React"] },
+  };
+
+  it("carries the Output Profile and drops any contact data", () => {
+    const parsed = postulanteConPerfilSchema.parse({ ...candidata, email: "ana@example.com" });
+
+    expect(parsed).toEqual(candidata);
+  });
+
+  it("wraps the list in items", () => {
+    expect(postulantesConPerfilSchema.parse({ items: [candidata] })).toEqual({ items: [candidata] });
   });
 });

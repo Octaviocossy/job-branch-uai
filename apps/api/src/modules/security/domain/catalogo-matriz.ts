@@ -59,6 +59,7 @@ const formulariosPorClave = {
   FORMULARIO_VACANTE: new Formulario("1308b06f-d75b-4d5d-9371-7a3f7c4ad309", "Formulario de vacante", modulosPorClave.PUBLICACIONES.id),
   DETALLE_VACANTE: new Formulario("23b7f1c2-3cab-471a-b8dc-73d9b4c9e13c", "Detalle de vacante", modulosPorClave.PUBLICACIONES.id),
   VACANTES: new Formulario("242d527b-7696-43dc-80f9-b2c2cb44171d", "Vacantes", modulosPorClave.PUBLICACIONES.id),
+  CANDIDATOS: new Formulario("5b0a4e0e-3d5b-4f0f-9a51-6f0b8f3a7c21", "Candidatos", modulosPorClave.PUBLICACIONES.id),
   MIS_ALERTAS: new Formulario("e56d21b0-be46-40cc-b00c-b3724193dbe0", "Mis alertas", modulosPorClave.ALERTAS.id),
   CENTRO_NOTIFICACIONES: new Formulario("9ea0d239-df09-435d-8500-4c92add34ec1", "Centro de notificaciones", modulosPorClave.NOTIFICACIONES.id),
   PREFERENCIAS_NOTIFICACION: new Formulario("ace5a4f0-e54b-4b05-8d4c-0ecd6e8ced89", "Preferencias de notificación", modulosPorClave.NOTIFICACIONES.id),
@@ -85,8 +86,7 @@ export const GRUPOS = {
   PIPELINE_CLONAR: { id: "8fcd1205-d917-4e0f-b627-74b64805af48", nombre: "Clonar rama", descripcion: "CU-07", padreId: PIPELINE_ID },
   PIPELINE_HITOS: { id: "73f661dc-d2aa-4960-85c8-a332e591bb69", nombre: "Hitos y feedback", descripcion: "CU-08", padreId: PIPELINE_ID },
   PIPELINE_ARCHIVAR: { id: "f7879bb9-3eab-4300-8794-6407e3c84de5", nombre: "Archivar rama", descripcion: "CU-09", padreId: PIPELINE_ID },
-  // Under Pipeline so every Persona that already holds that root gets the chat. When the Postulante's interim
-  // Pipeline grant is removed, give this group its own root first: the Postulante must keep the chat.
+  // Under Pipeline so every Persona that already holds that root gets the chat.
   PIPELINE_CHAT: { id: "8f35393c-2f72-4b12-81c3-13b511464e90", nombre: "Mensajes", descripcion: "Chat of an application branch", padreId: PIPELINE_ID },
   PERFILES: { id: "2ca7ffcb-a3c5-416a-975b-1639f66e7fd2", nombre: "Perfiles CV", descripcion: "CU-16", padreId: null },
   ANALITICA: { id: "8bc531b5-160d-48e2-96c6-9ffe202a2d8d", nombre: "Analítica", descripcion: "CU-10, CU-11", padreId: null },
@@ -101,7 +101,7 @@ export const GRUPOS = {
   ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 64 in all. */
+/** One Accion per protected endpoint, 66 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -176,6 +176,8 @@ export const ACCIONES: readonly AccionDefinicion[] = [
     grupoPorDefecto: GRUPOS.PUBLICACIONES.id,
     cu: ["CU-26"],
   },
+  { codigoAccion: "postulante.list", nombre: "Listar postulantes", formularioId: formulariosPorClave.CANDIDATOS.id, grupoPorDefecto: GRUPOS.PUBLICACIONES.id, cu: ["CU-02"] },
+  { codigoAccion: "vacante.addCandidate", nombre: "Agregar candidato", formularioId: formulariosPorClave.CANDIDATOS.id, grupoPorDefecto: GRUPOS.PUBLICACIONES.id, cu: ["CU-02"] },
   {
     codigoAccion: "vacante.view",
     nombre: "Ver vacante publicada",

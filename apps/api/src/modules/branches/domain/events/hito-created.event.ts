@@ -9,5 +9,6 @@ export interface HitoCreatedEvent extends Participantes {
   branchId: string;
   hito: Hito;
   autorId: string;
-  estadoAnterior: ApplicationStatus;
+  /** The branch's status before this hito; null when the process has just started. */
+  estadoAnterior: ApplicationStatus | null;
 }

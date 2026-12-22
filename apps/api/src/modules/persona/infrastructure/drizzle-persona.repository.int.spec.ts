@@ -2,7 +2,7 @@ import type { CreatePersonaInput } from "@repo/models";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { componentes, personaComponentes, personas } from "../../../database/schema/index";
+import { componentes, cvVersions, personaComponentes, personas } from "../../../database/schema/index";
 import { DrizzleListaUsuarios } from "../../users/infrastructure/drizzle-lista-usuarios.repository";
 import { DrizzlePersonaRepository } from "./drizzle-persona.repository";
 
@@ -133,5 +133,36 @@ describe("DrizzlePersonaRepository", () => {
     const found = await repo.findByUsuarioId("00000000-0000-0000-0000-000000000000");
 
     expect(found).toBeNull();
+  });
+
+  it("lists the Postulantes that have an Output Profile, ordered by name, with that profile only", async () => {
+    async function crearPersona(tipo: "postulante" | "recruiter", email: string, nombreCompleto: string) {
+      const usuario = await listaUsuarios.agregarUsuario({ email, nombreCompleto, passwordHash: null });
+      const base = { usuarioId: usuario.id, puestoCorporativo: null };
+
+      await repo.create(
+        tipo === "postulante" ? { ...base, tipo, habilidadesMaster: [] } : { ...base, tipo, perNombre: nombreCompleto, perApellido: "Recruiter", fechaContratacion: "2026-07-13" },
+        RAICES,
+      );
+
+      return usuario.id;
+    }
+
+    const zoe = await crearPersona("postulante", "zoe@example.com", "Zoe Zárate");
+    const ana = await crearPersona("postulante", "ana@example.com", "Ana Álvarez");
+    const sinPerfil = await crearPersona("postulante", "sin@example.com", "Sin Perfil");
+    const recruiter = await crearPersona("recruiter", "rita@example.com", "Rita");
+    await db.insert(cvVersions).values([
+      { usuarioId: zoe, name: "v1 — Backend", focus: "Backend", tags: ["node"], estado: "seleccionado_salida", esPerfilSalida: true },
+      { usuarioId: ana, name: "v1 — Viejo", focus: "General", tags: [], estado: "disponible" },
+      { usuarioId: ana, name: "v2 — Frontend", focus: "Frontend", tags: ["react"], estado: "seleccionado_salida", esPerfilSalida: true },
+      { usuarioId: sinPerfil, name: "v1", focus: "General", tags: [], estado: "disponible" },
+      { usuarioId: recruiter, name: "v1", focus: "General", tags: [], estado: "seleccionado_salida", esPerfilSalida: true },
+    ]);
+
+    await expect(repo.listarPostulantesConPerfil()).resolves.toEqual([
+      { usuarioId: ana, nombre: "Ana Álvarez", perfil: { nombre: "v2 — Frontend", enfoque: "Frontend", tecnologias: ["react"] } },
+      { usuarioId: zoe, nombre: "Zoe Zárate", perfil: { nombre: "v1 — Backend", enfoque: "Backend", tecnologias: ["node"] } },
+    ]);
   });
 });

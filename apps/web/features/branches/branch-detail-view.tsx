@@ -6,11 +6,11 @@ import { useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { STATUS_CONFIG } from "@/config/status.config";
+import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
 import { ApplicationChat } from "@/features/chat/application-chat";
 import { useAddHito } from "@/hooks/use-add-hito";
 import { useApplication } from "@/hooks/use-application";
 import { useArchiveApplication } from "@/hooks/use-archive-application";
-import { useCloneApplication } from "@/hooks/use-clone-application";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
 import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
@@ -51,9 +51,10 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
 function BranchDetail({ app }: { app: Application }) {
   const daysSinceUpdate = differenceInDays(new Date(), new Date(app.lastUpdated));
 
-  const cloneApplication = useCloneApplication();
   const archiveApplication = useArchiveApplication();
   const { canDo } = usePermissions();
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const persona = personaDe(app);
 
   const { user, isPending: isSessionPending, isError: isSessionError } = useSession();
 
@@ -110,14 +111,14 @@ function BranchDetail({ app }: { app: Application }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {canDo("cloneBranch") && (
-              <Button variant="outline" size="sm" className="gap-1.5" disabled={cloneApplication.isPending} onClick={() => cloneApplication.mutate(app.id)}>
-                {cloneApplication.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}
+            {app.puedeGestionar && canDo("cloneBranch") && (
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setCloneOpen(true)}>
+                <Copy className="h-3.5 w-3.5" />
                 Clonar
               </Button>
             )}
 
-            {canDo("archiveBranch") && (
+            {app.puedeGestionar && canDo("archiveBranch") && (
               <Button variant="outline" size="sm" className="gap-1.5" disabled={archiveApplication.isPending || app.archived} onClick={() => archiveApplication.mutate(app.id)}>
                 {archiveApplication.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
                 Archivar
@@ -239,20 +240,20 @@ function BranchDetail({ app }: { app: Application }) {
             </div>
           </div>
 
-          {app.recruiter && (
+          {persona && (
             <div className="rounded-lg border border-border bg-card p-4">
-              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Reclutador</h3>
+              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">{persona.titulo}</h3>
 
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2">
                   <User className="h-3.5 w-3.5 text-muted-foreground" />
 
-                  <span className="text-foreground text-sm">{app.recruiter.name}</span>
+                  <span className="text-foreground text-sm">{persona.nombre}</span>
                 </div>
 
-                {app.recruiter.linkedin && (
+                {persona.linkedin && (
                   <a
-                    href={`https://${app.recruiter.linkedin}`}
+                    href={`https://${persona.linkedin}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-2 text-blue-400 text-xs transition-colors hover:text-blue-300"
@@ -262,10 +263,10 @@ function BranchDetail({ app }: { app: Application }) {
                   </a>
                 )}
 
-                {app.recruiter.email && (
-                  <a href={`mailto:${app.recruiter.email}`} className="flex items-center gap-2 text-muted-foreground text-xs transition-colors hover:text-foreground">
+                {persona.email && (
+                  <a href={`mailto:${persona.email}`} className="flex items-center gap-2 text-muted-foreground text-xs transition-colors hover:text-foreground">
                     <Mail className="h-3.5 w-3.5" />
-                    {app.recruiter.email}
+                    {persona.email}
                   </a>
                 )}
               </div>
@@ -286,7 +287,7 @@ function BranchDetail({ app }: { app: Application }) {
               applicationId={app.id}
               canCompose={canDo("sendMessage")}
               currentUserId={user.id}
-              otherPartyName={app.recruiter?.name ?? app.company}
+              otherPartyName={persona?.nombre ?? app.company}
               otherPartySubtitle={`${app.role} · ${app.company}`}
               defaultMinimized={false}
             />
@@ -324,8 +325,21 @@ function BranchDetail({ app }: { app: Application }) {
           </div>
         </div>
       </div>
+
+      {cloneOpen && <CloneBranchDialog app={app} onClose={() => setCloneOpen(false)} />}
     </div>
   );
+}
+
+/** Who the caller deals with: the other party of a published branch, or the typed contact of an external one. */
+function personaDe({ responsable, puedeGestionar, postulante, recruiter }: Application) {
+  if (responsable) {
+    const { nombre, email } = puedeGestionar ? postulante : responsable;
+
+    return { titulo: puedeGestionar ? "Postulante" : "Reclutador", nombre, email, linkedin: undefined };
+  }
+
+  return recruiter && { titulo: "Reclutador", nombre: recruiter.name, email: recruiter.email, linkedin: recruiter.linkedin };
 }
 
 function AddHitoForm({ app }: { app: Application }) {
@@ -340,7 +354,7 @@ function AddHitoForm({ app }: { app: Application }) {
 
   const isTerminal = TERMINAL_STATUSES.includes(app.status);
 
-  if (isTerminal || !canDo("addHito")) {
+  if (isTerminal || !app.puedeGestionar || !canDo("addHito")) {
     return null;
   }
 

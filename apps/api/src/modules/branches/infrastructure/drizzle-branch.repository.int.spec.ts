@@ -1,28 +1,18 @@
-import type { CreateApplicationInput, CreateFeedbackInput, CreateHitoInput } from "@repo/models";
+import type { CreateApplicationInput, CreateFeedbackInput, CreateHitoInput, CvVersionEstado } from "@repo/models";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { cvVersions, usuarios } from "../../../database/schema/index";
-import { CvVersionNotFoundError } from "../domain/errors/cv-version-not-found.error";
+import { applications, cvVersions, empresas, usuarios, vacantes } from "../../../database/schema/index";
+import { CvNoDisponibleError, DestinoDeClonInvalidoError } from "../domain/errors/postulacion.errors";
 import { DrizzleBranchRepository } from "./drizzle-branch.repository";
 
 const CV_VERSION_NAME = "v1.0 — Fullstack General";
-
-function baseInput(overrides: Partial<CreateApplicationInput> = {}): CreateApplicationInput {
-  return {
-    company: "Acme",
-    role: "Backend Engineer",
-    status: "Enviado",
-    cvVersion: CV_VERSION_NAME,
-    appliedDate: "2024-05-01",
-    techStack: ["Node.js"],
-    ...overrides,
-  };
-}
 
 describe("DrizzleBranchRepository", () => {
   const { pool, db } = makeTestDb();
   const repo = new DrizzleBranchRepository(db);
   let userId: string;
+  let cvVersionId: string;
 
   beforeAll(async () => {
     await truncateAll(db);
@@ -35,19 +25,12 @@ describe("DrizzleBranchRepository", () => {
   beforeEach(async () => {
     await truncateAll(db);
 
-    const [user] = await db.insert(usuarios).values({ email: "demo@jobbranch.dev", nombreCompleto: "Demo" }).returning();
-
-    if (!user) {
-      throw new Error("Failed to seed the demo user");
-    }
-
-    userId = user.id;
-
-    await db.insert(cvVersions).values({ usuarioId: userId, name: CV_VERSION_NAME, focus: "General", estado: "disponible" });
+    userId = await seedUsuario("demo@jobbranch.dev", "Demo");
+    cvVersionId = await seedCv(userId, { name: CV_VERSION_NAME });
   });
 
-  async function seedOtherUser(email: string) {
-    const [user] = await db.insert(usuarios).values({ email, nombreCompleto: "Other" }).returning();
+  async function seedUsuario(email: string, nombreCompleto = "Other") {
+    const [user] = await db.insert(usuarios).values({ email, nombreCompleto }).returning();
 
     if (!user) {
       throw new Error(`Failed to seed user ${email}`);
@@ -56,150 +39,323 @@ describe("DrizzleBranchRepository", () => {
     return user.id;
   }
 
-  it("creates a branch with an initial hito that mirrors the given status", async () => {
-    const branch = await repo.create(userId, baseInput({ status: "RRHH" }));
+  async function seedCv(usuarioId: string, { name = "v1", estado = "disponible" as CvVersionEstado, esPerfilSalida = false } = {}) {
+    const [cv] = await db.insert(cvVersions).values({ usuarioId, name, focus: "General", estado, esPerfilSalida }).returning();
 
-    expect(branch.company).toBe("Acme");
-    expect(branch.role).toBe("Backend Engineer");
-    expect(branch.cvVersion).toBe(CV_VERSION_NAME);
-    expect(branch.status).toBe("RRHH");
-    expect(branch.timeline).toHaveLength(1);
-    expect(branch.timeline[0]?.status).toBe("RRHH");
-  });
-
-  it("reuses an existing empresa/vacante across branches instead of duplicating them", async () => {
-    const first = await repo.create(userId, baseInput());
-    const second = await repo.create(userId, baseInput({ status: "RRHH" }));
-
-    expect(second.company).toBe(first.company);
-    expect(await repo.findAllByUser(userId)).toHaveLength(2);
-  });
-
-  it("throws CvVersionNotFoundError when the cv version does not exist for the user", async () => {
-    await expect(repo.create(userId, baseInput({ cvVersion: "does-not-exist" }))).rejects.toThrow(CvVersionNotFoundError);
-  });
-
-  it("findById returns null for a branch owned by a different user", async () => {
-    const branch = await repo.create(userId, baseInput());
-    const otherUserId = await seedOtherUser("other1@jobbranch.dev");
-
-    expect(await repo.findById(branch.id, otherUserId)).toBeNull();
-  });
-
-  it("findAllByUser filters by archived", async () => {
-    const active = await repo.create(userId, baseInput());
-    const toArchive = await repo.create(userId, baseInput({ role: "Frontend Engineer" }));
-    await repo.archive(toArchive.id, userId);
-
-    expect((await repo.findAllByUser(userId, { archived: false })).map((b) => b.id)).toEqual([active.id]);
-    expect((await repo.findAllByUser(userId, { archived: true })).map((b) => b.id)).toEqual([toArchive.id]);
-  });
-
-  it("clone copies company/vacante/cvVersion/notes and resets status + timeline", async () => {
-    const original = await repo.create(userId, baseInput({ notes: "Some notes" }));
-    await repo.addHito(original.id, userId, { ramaId: original.id, date: "2024-05-05", status: "RRHH" } as CreateHitoInput);
-
-    const clone = await repo.clone(original.id, userId);
-
-    expect(clone?.id).not.toBe(original.id);
-    expect(clone?.company).toBe(original.company);
-    expect(clone?.role).toBe(original.role);
-    expect(clone?.cvVersion).toBe(original.cvVersion);
-    expect(clone?.notes).toBe("Some notes");
-    expect(clone?.status).toBe("Enviado");
-    expect(clone?.timeline).toHaveLength(1);
-  });
-
-  it("clone returns null for a branch that isn't the caller's", async () => {
-    const branch = await repo.create(userId, baseInput());
-    const otherUserId = await seedOtherUser("other2@jobbranch.dev");
-
-    expect(await repo.clone(branch.id, otherUserId)).toBeNull();
-  });
-
-  it("archive sets archived + Archivado status and appends a hito", async () => {
-    const branch = await repo.create(userId, baseInput());
-
-    const archived = await repo.archive(branch.id, userId);
-
-    expect(archived?.application.archived).toBe(true);
-    expect(archived?.application.status).toBe("Archivado");
-    expect(archived?.application.timeline).toHaveLength(2);
-    expect(archived?.application.timeline.at(-1)?.status).toBe("Archivado");
-  });
-
-  it("archive returns null for a branch that isn't the caller's", async () => {
-    const branch = await repo.create(userId, baseInput());
-    const otherUserId = await seedOtherUser("other3@jobbranch.dev");
-
-    expect(await repo.archive(branch.id, otherUserId)).toBeNull();
-  });
-
-  it("addHito appends exactly the created hito and updates the branch's status/lastUpdated", async () => {
-    const branch = await repo.create(userId, baseInput());
-
-    const result = await repo.addHito(branch.id, userId, { ramaId: branch.id, date: "2024-05-05", status: "RRHH", note: "Llamada" } as CreateHitoInput);
-
-    expect(result?.hito.status).toBe("RRHH");
-    expect(result?.hito.note).toBe("Llamada");
-    expect(result?.application.status).toBe("RRHH");
-    expect(result?.application.lastUpdated).toBe("2024-05-05");
-    expect(result?.application.timeline).toHaveLength(2);
-  });
-
-  it("addHito returns null when the branch isn't the caller's", async () => {
-    const branch = await repo.create(userId, baseInput());
-    const otherUserId = await seedOtherUser("other4@jobbranch.dev");
-
-    const result = await repo.addHito(branch.id, otherUserId, { ramaId: branch.id, date: "2024-05-05", status: "RRHH" } as CreateHitoInput);
-
-    expect(result).toBeNull();
-  });
-
-  it("addFeedback attaches feedback to an owned hito", async () => {
-    const branch = await repo.create(userId, baseInput());
-    const hitoId = branch.timeline[0]?.id;
-
-    if (!hitoId) {
-      throw new Error("Missing seeded hito");
+    if (!cv) {
+      throw new Error(`Failed to seed the CvVersion ${name}`);
     }
 
-    const input: CreateFeedbackInput = {
-      hitoId,
-      fechaEntrevista: "2024-05-05",
-      tipoEntrevista: "Técnica",
-      scoreTecnico: 8,
-      scoreCultura: 7,
-      comentarios: "Buen desempeño",
-      habilidadesFaltantes: [],
-    };
+    return cv.id;
+  }
 
-    const feedback = await repo.addFeedback(branch.id, hitoId, userId, input);
+  async function seedPublicada(recruiterUsuarioId: string, titulo = "Backend Engineer") {
+    const [empresa] = await db
+      .insert(empresas)
+      .values({ nombre: `Publicadora ${titulo}`, industria: "Software" })
+      .returning();
 
-    expect(feedback?.hitoId).toBe(hitoId);
-    expect(feedback?.scoreTecnico).toBe(8);
-  });
-
-  it("addFeedback returns null for a hito that doesn't belong to the caller's branch", async () => {
-    const branch = await repo.create(userId, baseInput());
-    const hitoId = branch.timeline[0]?.id;
-
-    if (!hitoId) {
-      throw new Error("Missing seeded hito");
+    if (!empresa) {
+      throw new Error("Failed to seed the empresa");
     }
 
-    const otherUserId = await seedOtherUser("other5@jobbranch.dev");
+    const [vacante] = await db
+      .insert(vacantes)
+      .values({
+        titulo,
+        descripcion: `Vacante de ${titulo}.`,
+        tecnologiasRequeridas: ["Node.js"],
+        rangoSalarial: "No especificado",
+        empresaId: empresa.id,
+        recruiterUsuarioId,
+        estado: "Publicada",
+        modalidad: "Remoto",
+        seniority: "Senior",
+        fechaPublicacion: new Date(),
+        fechaVencimiento: "2099-01-01",
+      })
+      .returning();
 
-    const input: CreateFeedbackInput = {
-      hitoId,
-      fechaEntrevista: "2024-05-05",
-      tipoEntrevista: "Técnica",
-      scoreTecnico: 8,
-      scoreCultura: 7,
-      comentarios: "Buen desempeño",
-      habilidadesFaltantes: [],
+    if (!vacante) {
+      throw new Error(`Failed to seed the vacancy ${titulo}`);
+    }
+
+    return vacante.id;
+  }
+
+  function baseInput(overrides: Partial<CreateApplicationInput> = {}): CreateApplicationInput {
+    return {
+      company: "Acme",
+      role: "Backend Engineer",
+      status: "Enviado",
+      cvVersionId,
+      appliedDate: "2024-05-01",
+      techStack: ["Node.js"],
+      ...overrides,
     };
+  }
 
-    expect(await repo.addFeedback(branch.id, hitoId, otherUserId, input)).toBeNull();
+  const hitoRrhh = (ramaId: string) => ({ ramaId, date: "2024-05-05", status: "RRHH", note: "Llamada" }) as CreateHitoInput;
+
+  const feedbackDe = (hitoId: string): CreateFeedbackInput => ({
+    hitoId,
+    fechaEntrevista: "2024-05-05",
+    tipoEntrevista: "Técnica",
+    scoreTecnico: 8,
+    scoreCultura: 7,
+    comentarios: "Buen desempeño",
+    habilidadesFaltantes: [],
+  });
+
+  function primerHito(timeline: { id: string }[]) {
+    const id = timeline[0]?.id;
+
+    if (!id) {
+      throw new Error("Missing the first hito");
+    }
+
+    return id;
+  }
+
+  describe("external branch", () => {
+    it("is created with an initial hito that mirrors the given status, and is its Postulante's to manage", async () => {
+      const branch = await repo.create(userId, baseInput({ status: "RRHH" }));
+
+      expect(branch).toMatchObject({
+        company: "Acme",
+        role: "Backend Engineer",
+        cvVersion: CV_VERSION_NAME,
+        status: "RRHH",
+        postulante: { usuarioId: userId, nombre: "Demo", email: "demo@jobbranch.dev" },
+        responsable: null,
+        puedeGestionar: true,
+      });
+      expect(branch.timeline).toHaveLength(1);
+      expect(branch.timeline[0]?.status).toBe("RRHH");
+    });
+
+    it("reuses the Empresa but gives each branch a Vacante externa of its own", async () => {
+      await repo.create(userId, baseInput());
+      await repo.create(userId, baseInput());
+
+      const filas = await db.select().from(vacantes);
+
+      expect(filas).toHaveLength(2);
+      expect(new Set(filas.map((fila) => fila.empresaId)).size).toBe(1);
+      expect(await db.select().from(empresas)).toHaveLength(1);
+    });
+
+    it.each(["borrador", "archivado"] as const)("is not created with a %s CvVersion, and nothing is written", async (estado) => {
+      const inutilizable = await seedCv(userId, { estado });
+
+      await expect(repo.create(userId, baseInput({ cvVersionId: inutilizable }))).rejects.toThrow(CvNoDisponibleError);
+      expect(await db.select().from(applications)).toEqual([]);
+      expect(await db.select().from(vacantes)).toEqual([]);
+    });
+
+    it("is not created with someone else's CvVersion", async () => {
+      const ajena = await seedCv(await seedUsuario("other0@jobbranch.dev"));
+
+      await expect(repo.create(userId, baseInput({ cvVersionId: ajena }))).rejects.toThrow(CvNoDisponibleError);
+    });
+
+    it("findById returns null for a stranger", async () => {
+      const branch = await repo.create(userId, baseInput());
+
+      expect(await repo.findById(branch.id, await seedUsuario("other1@jobbranch.dev"))).toBeNull();
+    });
+
+    it("findAllByUser filters by archived", async () => {
+      const active = await repo.create(userId, baseInput());
+      const toArchive = await repo.create(userId, baseInput({ role: "Frontend Engineer" }));
+      await repo.archive(toArchive.id, userId);
+
+      expect((await repo.findAllByUser(userId, { archived: false })).map((b) => b.id)).toEqual([active.id]);
+      expect((await repo.findAllByUser(userId, { archived: true })).map((b) => b.id)).toEqual([toArchive.id]);
+    });
+
+    it("clones into another posting, keeping the CvVersion and leaving notes, salary, contact and hitos behind", async () => {
+      const original = await repo.create(userId, baseInput({ notes: "Some notes", salary: "USD 4.000", source: "LinkedIn", recruiter: { name: "Laura" } }));
+      await repo.addHito(original.id, userId, hitoRrhh(original.id));
+
+      const result = await repo.clone(original.id, userId, { destino: "externa", company: "Globant", role: "SRE" });
+
+      expect(result?.application).toMatchObject({
+        company: "Globant",
+        role: "SRE",
+        cvVersion: CV_VERSION_NAME,
+        techStack: ["Node.js"],
+        source: "LinkedIn",
+        status: "Enviado",
+        responsable: null,
+      });
+      expect(result?.application.id).not.toBe(original.id);
+      expect(result?.application.notes).toBeUndefined();
+      expect(result?.application.salary).toBeUndefined();
+      expect(result?.application.recruiter).toBeUndefined();
+      expect(result?.application.timeline).toHaveLength(1);
+      expect(result?.application.timeline[0]?.note).toBeUndefined();
+    });
+
+    it("does not clone into a published vacancy", async () => {
+      const original = await repo.create(userId, baseInput());
+      const publicada = await seedPublicada(await seedUsuario("recruiter0@jobbranch.dev"));
+
+      await expect(repo.clone(original.id, userId, { destino: "publicada", vacanteId: publicada })).rejects.toThrow(DestinoDeClonInvalidoError);
+    });
+
+    it("does not clone once its CvVersion is archived", async () => {
+      const original = await repo.create(userId, baseInput());
+      await db.update(cvVersions).set({ estado: "archivado" }).where(eq(cvVersions.id, cvVersionId));
+
+      await expect(repo.clone(original.id, userId, { destino: "externa", company: "Globant", role: "SRE" })).rejects.toThrow(CvNoDisponibleError);
+    });
+
+    it("archive sets archived + Archivado status and appends a hito", async () => {
+      const branch = await repo.create(userId, baseInput());
+
+      const archived = await repo.archive(branch.id, userId);
+
+      expect(archived?.application.archived).toBe(true);
+      expect(archived?.application.status).toBe("Archivado");
+      expect(archived?.application.timeline).toHaveLength(2);
+      expect(archived?.application.timeline.at(-1)?.status).toBe("Archivado");
+    });
+
+    it("addHito appends exactly the created hito and updates the branch's status/lastUpdated", async () => {
+      const branch = await repo.create(userId, baseInput());
+
+      const result = await repo.addHito(branch.id, userId, hitoRrhh(branch.id));
+
+      expect(result?.hito.status).toBe("RRHH");
+      expect(result?.hito.note).toBe("Llamada");
+      expect(result?.application.status).toBe("RRHH");
+      expect(result?.application.lastUpdated).toBe("2024-05-05");
+      expect(result?.application.timeline).toHaveLength(2);
+    });
+
+    it("addFeedback attaches feedback to a hito of the branch", async () => {
+      const branch = await repo.create(userId, baseInput());
+      const hitoId = primerHito(branch.timeline);
+
+      const feedback = await repo.addFeedback(branch.id, hitoId, userId, feedbackDe(hitoId));
+
+      expect(feedback?.hitoId).toBe(hitoId);
+      expect(feedback?.scoreTecnico).toBe(8);
+    });
+
+    it("refuses every write to a stranger", async () => {
+      const branch = await repo.create(userId, baseInput());
+      const hitoId = primerHito(branch.timeline);
+      const stranger = await seedUsuario("other2@jobbranch.dev");
+
+      await expect(repo.clone(branch.id, stranger, { destino: "externa", company: "Globant", role: "SRE" })).resolves.toBeNull();
+      await expect(repo.archive(branch.id, stranger)).resolves.toBeNull();
+      await expect(repo.addHito(branch.id, stranger, hitoRrhh(branch.id))).resolves.toBeNull();
+      await expect(repo.addFeedback(branch.id, hitoId, stranger, feedbackDe(hitoId))).resolves.toBeNull();
+    });
+  });
+
+  describe("published branch", () => {
+    let recruiterId: string;
+    let ramaId: string;
+    let hitoId: string;
+
+    beforeEach(async () => {
+      recruiterId = await seedUsuario("recruiter@jobbranch.dev", "Rita Recruiter");
+      const branch = await repo.crearDesdeVacante(userId, await seedPublicada(recruiterId), cvVersionId);
+      ramaId = branch.id;
+      hitoId = primerHito(branch.timeline);
+    });
+
+    it("shows each party the other's account", async () => {
+      const comoPostulante = await repo.findById(ramaId, userId);
+      const comoRecruiter = await repo.findById(ramaId, recruiterId);
+
+      expect(comoPostulante).toMatchObject({ responsable: { usuarioId: recruiterId, nombre: "Rita Recruiter", email: "recruiter@jobbranch.dev" }, puedeGestionar: false });
+      expect(comoPostulante?.recruiter).toBeUndefined();
+      expect(comoRecruiter).toMatchObject({ postulante: { usuarioId: userId, nombre: "Demo", email: "demo@jobbranch.dev" }, puedeGestionar: true });
+    });
+
+    it("lets its Postulante read it but not write on it", async () => {
+      const otra = await seedPublicada(recruiterId, "SRE");
+
+      await expect(repo.archive(ramaId, userId)).resolves.toBeNull();
+      await expect(repo.addHito(ramaId, userId, hitoRrhh(ramaId))).resolves.toBeNull();
+      await expect(repo.addFeedback(ramaId, hitoId, userId, feedbackDe(hitoId))).resolves.toBeNull();
+      await expect(repo.clone(ramaId, userId, { destino: "publicada", vacanteId: otra })).resolves.toBeNull();
+      await expect(repo.findById(ramaId, userId)).resolves.toMatchObject({ id: ramaId, status: "Enviado", archived: false });
+    });
+
+    it("lets the responsible Recruiter add a hito and its feedback, and archive", async () => {
+      await expect(repo.addHito(ramaId, recruiterId, hitoRrhh(ramaId))).resolves.toMatchObject({ application: { status: "RRHH" } });
+      await expect(repo.addFeedback(ramaId, hitoId, recruiterId, feedbackDe(hitoId))).resolves.toMatchObject({ hitoId });
+      await expect(repo.archive(ramaId, recruiterId)).resolves.toMatchObject({ application: { archived: true } });
+    });
+
+    it("clones into another of the Recruiter's vacancies with the same Postulante and CvVersion", async () => {
+      const otra = await seedPublicada(recruiterId, "SRE");
+
+      const result = await repo.clone(ramaId, recruiterId, { destino: "publicada", vacanteId: otra });
+
+      expect(result).toMatchObject({ usuarioId: userId, recruiterUsuarioId: recruiterId });
+      expect(result?.application).toMatchObject({ role: "SRE", cvVersion: CV_VERSION_NAME, status: "Enviado", source: "JobBranch" });
+      expect(result?.application.id).not.toBe(ramaId);
+      expect(result?.application.timeline).toHaveLength(1);
+    });
+
+    it("does not clone into a typed posting, nor into the vacancy it is already active on", async () => {
+      const actual = (await repo.findById(ramaId, recruiterId))?.vacanteId ?? "";
+
+      await expect(repo.clone(ramaId, recruiterId, { destino: "externa", company: "Globant", role: "SRE" })).rejects.toThrow(DestinoDeClonInvalidoError);
+      await expect(repo.clone(ramaId, recruiterId, { destino: "publicada", vacanteId: actual })).rejects.toMatchObject({ codigo: "YA_POSTULADO" });
+    });
+
+    it("does not clone into another Recruiter's vacancy", async () => {
+      const ajena = await seedPublicada(await seedUsuario("recruiter2@jobbranch.dev"), "SRE");
+
+      await expect(repo.clone(ramaId, recruiterId, { destino: "publicada", vacanteId: ajena })).rejects.toMatchObject({ codigo: "VACANTE_NO_ENCONTRADA" });
+    });
+  });
+
+  describe("agregarCandidato", () => {
+    let recruiterId: string;
+    let vacanteId: string;
+
+    beforeEach(async () => {
+      recruiterId = await seedUsuario("recruiter@jobbranch.dev", "Rita Recruiter");
+      vacanteId = await seedPublicada(recruiterId);
+    });
+
+    const conPerfilDeSalida = () => seedCv(userId, { name: "Perfil de salida", estado: "seleccionado_salida", esPerfilSalida: true });
+
+    it("opens a branch with the Postulante's Output Profile", async () => {
+      await conPerfilDeSalida();
+
+      const result = await repo.agregarCandidato(recruiterId, vacanteId, userId);
+
+      expect(result).toMatchObject({ usuarioId: userId, recruiterUsuarioId: recruiterId });
+      expect(result.application).toMatchObject({ cvVersion: "Perfil de salida", status: "Enviado", puedeGestionar: true });
+      expect(result.application.timeline).toEqual([result.hito]);
+    });
+
+    it("refuses a Postulante without an Output Profile", async () => {
+      await expect(repo.agregarCandidato(recruiterId, vacanteId, userId)).rejects.toMatchObject({ codigo: "SIN_PERFIL_SALIDA" });
+    });
+
+    it("refuses the same Postulante twice", async () => {
+      await conPerfilDeSalida();
+      await repo.agregarCandidato(recruiterId, vacanteId, userId);
+
+      await expect(repo.agregarCandidato(recruiterId, vacanteId, userId)).rejects.toMatchObject({ codigo: "YA_POSTULADO" });
+    });
+
+    it("answers for another Recruiter's vacancy as if it did not exist, even with an application on it", async () => {
+      await conPerfilDeSalida();
+      await repo.agregarCandidato(recruiterId, vacanteId, userId);
+      const intruder = await seedUsuario("recruiter2@jobbranch.dev");
+
+      await expect(repo.agregarCandidato(intruder, vacanteId, userId)).rejects.toMatchObject({ codigo: "VACANTE_NO_ENCONTRADA" });
+    });
   });
 });

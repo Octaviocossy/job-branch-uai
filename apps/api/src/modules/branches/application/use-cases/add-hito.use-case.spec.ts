@@ -14,12 +14,16 @@ function makeLogger(): AppLogger {
 function makeBranch(overrides: Partial<Application> = {}): Application {
   return {
     id: "b1",
+    vacanteId: "v1",
     company: "Acme",
     role: "Backend Engineer",
     status: "Enviado",
     cvVersion: "v1.0",
     appliedDate: "2024-05-01",
     lastUpdated: "2024-05-01",
+    postulante: { usuarioId: "u1", nombre: "Ana Pérez", email: "ana@example.com" },
+    responsable: null,
+    puedeGestionar: true,
     techStack: [],
     timeline: [{ id: "h1", ramaId: "b1", date: "2024-05-01", status: "Enviado" }],
     ...overrides,

@@ -32,7 +32,10 @@ export class CambioEstadoRamaListener {
         tipoOrigen: "Rama",
         claveEvento: hito.id,
         destinatarios: [usuarioId, recruiterUsuarioId].filter((id) => id !== autorId),
-        redactar: ({ puesto, empresa }) => ({ titulo: `Cambio de estado: ${puesto}`, mensaje: `La postulación a ${empresa} pasó de ${estadoAnterior} a ${hito.status}.` }),
+        redactar: ({ puesto, empresa }) =>
+          estadoAnterior === null
+            ? { titulo: `Nueva postulación: ${puesto}`, mensaje: `Un reclutador inició un proceso tuyo en ${empresa}.` }
+            : { titulo: `Cambio de estado: ${puesto}`, mensaje: `La postulación a ${empresa} pasó de ${estadoAnterior} a ${hito.status}.` },
       });
     } catch (error) {
       this.logger.error(`Failed to notify hito id=${hito.id}`, error);

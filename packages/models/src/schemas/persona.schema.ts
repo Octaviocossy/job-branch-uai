@@ -37,6 +37,21 @@ export const createPersonaSchema = z.discriminatedUnion("tipo", [
   administradorSchema.omit({ id: true }),
 ]);
 
+/** What a Recruiter reads of a Postulante they can add to a vacancy: the Output Profile and no contact data. */
+export const postulanteConPerfilSchema = z.object({
+  usuarioId: z.uuid(),
+  nombre: z.string().min(1),
+  perfil: z.object({
+    nombre: z.string(),
+    enfoque: z.string(),
+    tecnologias: z.array(z.string()),
+  }),
+});
+
+export const postulantesConPerfilSchema = z.object({ items: z.array(postulanteConPerfilSchema) });
+
+export type PostulanteConPerfil = z.infer<typeof postulanteConPerfilSchema>;
+export type PostulantesConPerfil = z.infer<typeof postulantesConPerfilSchema>;
 export type PersonaTipo = z.infer<typeof personaTipoSchema>;
 export type PersonaRecruiter = z.infer<typeof personaRecruiterSchema>;
 export type Postulante = z.infer<typeof postulanteSchema>;

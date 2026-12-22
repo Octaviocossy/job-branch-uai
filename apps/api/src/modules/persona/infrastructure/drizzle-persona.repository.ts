@@ -1,9 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { CreatePersonaInput, Persona } from "@repo/models";
-import { eq } from "drizzle-orm";
+import type { CreatePersonaInput, Persona, PostulanteConPerfil } from "@repo/models";
+import { and, asc, eq } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import { personaComponentes, personas } from "../../../database/schema/index";
+import { cvVersions, personaComponentes, personas, usuarios } from "../../../database/schema/index";
 import type { PersonaRepository } from "../domain/persona.repository";
 
 type PersonaRow = typeof personas.$inferSelect;
@@ -57,6 +57,18 @@ export class DrizzlePersonaRepository implements PersonaRepository {
     const [row] = await this.db.select().from(personas).where(eq(personas.usuarioId, usuarioId));
 
     return row ? this.toDomain(row) : null;
+  }
+
+  async listarPostulantesConPerfil(): Promise<PostulanteConPerfil[]> {
+    const rows = await this.db
+      .select({ usuarioId: personas.usuarioId, nombre: usuarios.nombreCompleto, perfil: cvVersions.name, enfoque: cvVersions.focus, tecnologias: cvVersions.tags })
+      .from(personas)
+      .innerJoin(usuarios, eq(personas.usuarioId, usuarios.id))
+      .innerJoin(cvVersions, and(eq(cvVersions.usuarioId, personas.usuarioId), eq(cvVersions.esPerfilSalida, true)))
+      .where(eq(personas.tipo, "postulante"))
+      .orderBy(asc(usuarios.nombreCompleto));
+
+    return rows.map(({ usuarioId, nombre, perfil, enfoque, tecnologias }) => ({ usuarioId, nombre, perfil: { nombre: perfil, enfoque, tecnologias } }));
   }
 
   private toDomain(row: PersonaRow): Persona {

@@ -41,6 +41,7 @@ export const ACTION_PERMISSIONS = {
   closeVacante: ["vacante.close"],
   discardVacante: ["vacante.discard"],
   applyToVacante: ["vacante.apply", "cv.list"], // the dialog loads the CV versions it applies with
+  addCandidate: ["vacante.addCandidate", "postulante.list"], // the dialog lists the candidates it adds
   createSuscripcion: ["suscripcion.create"],
   updateSuscripcion: ["suscripcion.update"],
   pauseSuscripcion: ["suscripcion.pause"],

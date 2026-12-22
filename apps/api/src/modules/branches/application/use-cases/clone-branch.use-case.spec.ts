@@ -1,47 +1,56 @@
-import type { Application } from "@repo/models";
+import type { EventEmitter2 } from "@nestjs/event-emitter";
+import type { Application, CloneApplicationInput, Hito } from "@repo/models";
 import { describe, expect, it, vi } from "vitest";
-import type { AppLogger } from "../../../../shared/logger/app.logger";
+import { makeLogger } from "../../../../../test/setup/doubles";
 import type { BranchRepository } from "../../domain/branch.repository";
+import { DestinoDeClonInvalidoError } from "../../domain/errors/postulacion.errors";
+import { HITO_CREATED_EVENT } from "../../domain/events/hito-created.event";
 import { CloneBranchUseCase } from "./clone-branch.use-case";
 
-function makeLogger(): AppLogger {
-  return { setContext: vi.fn(), log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+const destino: CloneApplicationInput = { destino: "publicada", vacanteId: "v2" };
+
+function setup(clone: BranchRepository["clone"]) {
+  const repo = { clone } as unknown as BranchRepository;
+  const eventEmitter = { emit: vi.fn() } as unknown as EventEmitter2;
+
+  return { repo, eventEmitter, useCase: new CloneBranchUseCase(repo, makeLogger(), eventEmitter) };
 }
 
 describe("CloneBranchUseCase", () => {
-  it("returns null when the source branch does not belong to the user", async () => {
-    const repo = {
-      findAllByUser: vi.fn(),
-      findById: vi.fn(),
-      create: vi.fn(),
-      clone: vi.fn().mockResolvedValue(null),
-      archive: vi.fn(),
-      addHito: vi.fn(),
-      addFeedback: vi.fn(),
-    } as unknown as BranchRepository;
-    const useCase = new CloneBranchUseCase(repo, makeLogger());
+  it("returns null and announces nothing when the caller does not manage the branch", async () => {
+    const { repo, eventEmitter, useCase } = setup(vi.fn().mockResolvedValue(null));
 
-    const result = await useCase.execute("b1", "u1");
+    const result = await useCase.execute("b1", "u1", destino);
 
-    expect(repo.clone).toHaveBeenCalledWith("b1", "u1");
+    expect(repo.clone).toHaveBeenCalledWith("b1", "u1", destino);
     expect(result).toBeNull();
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
-  it("returns the freshly cloned branch with status/timeline reset", async () => {
-    const clone = { id: "b2", status: "Enviado", timeline: [{ status: "Enviado" }] } as unknown as Application;
-    const repo = {
-      findAllByUser: vi.fn(),
-      findById: vi.fn(),
-      create: vi.fn(),
-      clone: vi.fn().mockResolvedValue(clone),
-      archive: vi.fn(),
-      addHito: vi.fn(),
-      addFeedback: vi.fn(),
-    } as unknown as BranchRepository;
-    const useCase = new CloneBranchUseCase(repo, makeLogger());
+  it("returns the new branch and announces that a process started, after persisting it", async () => {
+    const application = { id: "b2", status: "Enviado" } as Application;
+    const hito: Hito = { id: "h9", ramaId: "b2", date: "2024-05-05", status: "Enviado" };
+    const clone = vi.fn().mockResolvedValue({ application, hito, usuarioId: "p1", recruiterUsuarioId: "r1" });
+    const { eventEmitter, useCase } = setup(clone);
 
-    const result = await useCase.execute("b1", "u1");
+    const result = await useCase.execute("b1", "r1", destino);
 
-    expect(result).toBe(clone);
+    expect(result).toBe(application);
+    expect(eventEmitter.emit).toHaveBeenCalledWith(HITO_CREATED_EVENT, {
+      branchId: "b2",
+      hito,
+      autorId: "r1",
+      estadoAnterior: null,
+      usuarioId: "p1",
+      recruiterUsuarioId: "r1",
+    });
+    expect(clone.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(eventEmitter.emit).mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("lets the repository's refusal through and announces nothing", async () => {
+    const { eventEmitter, useCase } = setup(vi.fn().mockRejectedValue(new DestinoDeClonInvalidoError()));
+
+    await expect(useCase.execute("b1", "u1", destino)).rejects.toMatchObject({ codigo: "DESTINO_DE_CLON_INVALIDO" });
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 });

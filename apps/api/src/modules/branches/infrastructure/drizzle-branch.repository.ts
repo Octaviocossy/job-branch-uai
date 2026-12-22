@@ -1,8 +1,20 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Application, ApplicationStatus, CreateApplicationInput, CreateFeedbackInput, CreateHitoInput, Feedback, Hito, Recruiter } from "@repo/models";
+import type {
+  Application,
+  ApplicationStatus,
+  CloneApplicationInput,
+  CreateApplicationInput,
+  CreateFeedbackInput,
+  CreateHitoInput,
+  CvVersionEstado,
+  Feedback,
+  Hito,
+  Parte,
+  Recruiter,
+} from "@repo/models";
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
-import type { PgDatabase } from "drizzle-orm/pg-core";
+import { alias, type PgDatabase } from "drizzle-orm/pg-core";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import type * as schema from "../../../database/schema/index";
@@ -11,12 +23,15 @@ import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { Vacante } from "../../publicaciones/domain/vacante";
 import { vacanteDesdeFila } from "../../publicaciones/infrastructure/vacante.mapper";
 import type { AddHitoResult, ArchiveResult, BranchRepository, FindAllByUserOptions } from "../domain/branch.repository";
-import { CvVersionNotFoundError } from "../domain/errors/cv-version-not-found.error";
-import { VacanteInexistenteError } from "../domain/errors/postulacion.errors";
-import { validarPostulacion } from "../domain/postulacion";
+import { CvNoDisponibleError, DestinoDeClonInvalidoError, SinPerfilSalidaError, VacanteInexistenteError } from "../domain/errors/postulacion.errors";
+import { esCvUtilizable, validarPostulacion } from "../domain/postulacion";
 
 /** Accepted by both `this.db` and a `db.transaction(tx => ...)` callback's `tx`, so writes that must be atomic can share one client. */
 type DbClient = PgDatabase<NodePgQueryResultHKT, typeof schema>;
+
+// An Application joins `usuarios` twice: once for each of its parties.
+const postulantes = alias(usuarios, "postulante");
+const responsables = alias(usuarios, "responsable");
 
 const branchColumns = {
   id: applications.id,
@@ -26,6 +41,11 @@ const branchColumns = {
   status: applications.status,
   appliedDate: applications.appliedDate,
   lastUpdated: applications.lastUpdated,
+  postulanteNombre: postulantes.nombreCompleto,
+  postulanteEmail: postulantes.email,
+  recruiterUsuarioId: applications.recruiterUsuarioId,
+  responsableNombre: responsables.nombreCompleto,
+  responsableEmail: responsables.email,
   recruiterName: applications.recruiterName,
   recruiterLinkedin: applications.recruiterLinkedin,
   recruiterEmail: applications.recruiterEmail,
@@ -48,6 +68,11 @@ interface BranchRow {
   status: string;
   appliedDate: string;
   lastUpdated: string;
+  postulanteNombre: string;
+  postulanteEmail: string;
+  recruiterUsuarioId: string | null;
+  responsableNombre: string | null;
+  responsableEmail: string | null;
   recruiterName: string | null;
   recruiterLinkedin: string | null;
   recruiterEmail: string | null;
@@ -62,6 +87,20 @@ interface BranchRow {
   cvVersionName: string;
 }
 
+interface NuevaRamaPublicada {
+  postulanteId: string;
+  vacanteId: string;
+  cvVersionId: string;
+  autorId: string;
+  /** When a Recruiter opens the branch, the account that has to have published the vacancy. */
+  exigirPublicador?: string;
+}
+
+interface RamaAbierta {
+  rama: typeof applications.$inferSelect;
+  hito: typeof hitos.$inferSelect;
+}
+
 function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -69,17 +108,29 @@ function today(): string {
 @Injectable()
 export class DrizzleBranchRepository implements BranchRepository {
   constructor(@Inject(DRIZZLE) private readonly db: Database) {}
+  /** Who may read: both parties of the branch. */
   private visibleTo(userId: string) {
     return or(eq(applications.usuarioId, userId), eq(applications.recruiterUsuarioId, userId));
   }
 
-  async findAllByUser(userId: string, options?: FindAllByUserOptions): Promise<Application[]> {
-    const rows = await this.db
+  /** Who may write: the responsible Recruiter, or the Postulante of a branch that has none (invariant 26). */
+  private gestionadaPor(userId: string) {
+    return or(eq(applications.recruiterUsuarioId, userId), and(isNull(applications.recruiterUsuarioId), eq(applications.usuarioId, userId)));
+  }
+
+  private branchQuery(db: DbClient) {
+    return db
       .select(branchColumns)
       .from(applications)
       .innerJoin(vacantes, eq(applications.vacanteId, vacantes.id))
       .innerJoin(empresas, eq(vacantes.empresaId, empresas.id))
       .innerJoin(cvVersions, eq(applications.cvVersionId, cvVersions.id))
+      .innerJoin(postulantes, eq(applications.usuarioId, postulantes.id))
+      .leftJoin(responsables, eq(applications.recruiterUsuarioId, responsables.id));
+  }
+
+  async findAllByUser(userId: string, options?: FindAllByUserOptions): Promise<Application[]> {
+    const rows = await this.branchQuery(this.db)
       .where(and(this.visibleTo(userId), options?.archived === undefined ? undefined : eq(applications.archived, options.archived)))
       .orderBy(desc(applications.lastUpdated));
 
@@ -94,16 +145,23 @@ export class DrizzleBranchRepository implements BranchRepository {
 
   async create(userId: string, input: CreateApplicationInput): Promise<Application> {
     return this.db.transaction(async (tx) => {
-      const empresa = await this.findOrCreateEmpresa(tx, input.company);
-      const vacante = await this.findOrCreateVacante(tx, empresa.id, input.company, input.role, input);
-      const cvVersion = await this.findCvVersionByName(tx, userId, input.cvVersion);
+      await this.exigirCvUtilizable(tx, userId, input.cvVersionId);
 
-      const [created] = await tx
-        .insert(applications)
-        .values({
+      const empresa = await this.findOrCreateEmpresa(tx, input.company);
+      const vacante = await this.crearVacanteExterna(tx, {
+        empresaId: empresa.id,
+        company: input.company,
+        role: input.role,
+        techStack: input.techStack,
+        salary: input.salary,
+      });
+
+      const { rama } = await this.insertarRama(
+        tx,
+        {
           usuarioId: userId,
           vacanteId: vacante.id,
-          cvVersionId: cvVersion.id,
+          cvVersionId: input.cvVersionId,
           status: input.status,
           appliedDate: input.appliedDate,
           lastUpdated: input.appliedDate,
@@ -115,131 +173,74 @@ export class DrizzleBranchRepository implements BranchRepository {
           salary: input.salary,
           location: input.location,
           source: input.source,
-          archived: input.archived ?? false,
-        })
-        .returning();
+        },
+        userId,
+      );
 
-      if (!created) {
-        throw new Error("Failed to create branch");
-      }
-
-      // The initial hito mirrors the branch's starting status, so the timeline and the
-      // branch's own `status` never disagree.
-      await tx.insert(hitos).values({
-        ramaId: created.id,
-        date: input.appliedDate,
-        status: input.status,
-        autorId: userId,
-      });
-
-      const branch = await this.loadById(tx, created.id, userId);
-
-      if (!branch) {
-        throw new Error("Failed to load branch after creation");
-      }
-
-      return branch;
+      return this.exigirRama(tx, rama.id, userId);
     });
   }
 
   async crearDesdeVacante(userId: string, vacanteId: string, cvVersionId: string): Promise<Application> {
     return this.db.transaction(async (tx) => {
-      const { vacante, recruiterNombre } = await this.bloquearParaPostular(tx, userId, vacanteId, cvVersionId);
-      const appliedDate = hoyArgentina();
+      const { rama } = await this.insertarPublicada(tx, { postulanteId: userId, vacanteId, cvVersionId, autorId: userId });
 
-      const [created] = await tx
-        .insert(applications)
-        .values({
-          usuarioId: userId,
-          recruiterUsuarioId: vacante.datos.recruiterUsuarioId,
-          vacanteId,
-          cvVersionId,
-          status: "Enviado",
-          appliedDate,
-          lastUpdated: appliedDate,
-          recruiterName: recruiterNombre,
-          techStack: [...vacante.datos.tecnologias],
-          location: vacante.datos.modalidad,
-          source: "JobBranch",
-        })
-        .returning();
-
-      if (!created) {
-        throw new Error(`Failed to apply to vacante ${vacanteId}`);
-      }
-
-      await tx.insert(hitos).values({
-        ramaId: created.id,
-        date: appliedDate,
-        status: "Enviado",
-        autorId: userId,
-      });
-
-      const branch = await this.loadById(tx, created.id, userId);
-
-      if (!branch) {
-        throw new Error("Failed to load branch after applying");
-      }
-
-      return branch;
+      return this.exigirRama(tx, rama.id, userId);
     });
   }
 
-  async clone(id: string, userId: string): Promise<Application | null> {
+  async agregarCandidato(recruiterId: string, vacanteId: string, postulanteId: string): Promise<AddHitoResult> {
+    return this.db.transaction(async (tx) => {
+      // The Output Profile is how a Postulante presents themselves: nobody picks another CvVersion for them.
+      const [perfil] = await tx
+        .select({ id: cvVersions.id })
+        .from(cvVersions)
+        .where(and(eq(cvVersions.usuarioId, postulanteId), eq(cvVersions.esPerfilSalida, true)));
+
+      if (!perfil) {
+        throw new SinPerfilSalidaError();
+      }
+
+      const abierta = await this.insertarPublicada(tx, {
+        postulanteId,
+        vacanteId,
+        cvVersionId: perfil.id,
+        autorId: recruiterId,
+        exigirPublicador: recruiterId,
+      });
+
+      return this.resultadoDeApertura(tx, abierta, recruiterId);
+    });
+  }
+
+  async clone(id: string, userId: string, destino: CloneApplicationInput): Promise<AddHitoResult | null> {
     return this.db.transaction(async (tx) => {
       const [original] = await tx
         .select()
         .from(applications)
-        .where(and(eq(applications.id, id), eq(applications.usuarioId, userId)));
+        .where(and(eq(applications.id, id), this.gestionadaPor(userId)));
 
       if (!original) {
         return null;
       }
 
-      const [vacante] = await tx.select({ recruiterUsuarioId: vacantes.recruiterUsuarioId }).from(vacantes).where(eq(vacantes.id, original.vacanteId));
-
-      // Cloning an Application to a published vacancy is applying to it again, under the same rules.
-      if (vacante?.recruiterUsuarioId) {
-        await this.bloquearParaPostular(tx, userId, original.vacanteId, original.cvVersionId);
+      // A published branch stays published, and an external one stays external.
+      if ((destino.destino === "publicada") !== (original.recruiterUsuarioId !== null)) {
+        throw new DestinoDeClonInvalidoError();
       }
 
-      const appliedDate = today();
+      const abierta =
+        destino.destino === "publicada"
+          ? await this.insertarPublicada(tx, {
+              postulanteId: original.usuarioId,
+              vacanteId: destino.vacanteId,
+              cvVersionId: original.cvVersionId,
+              autorId: userId,
+              exigirPublicador: userId,
+            })
+          : await this.insertarClonExterno(tx, original, destino, userId);
 
-      const [created] = await tx
-        .insert(applications)
-        .values({
-          usuarioId: userId,
-          recruiterUsuarioId: original.recruiterUsuarioId,
-          vacanteId: original.vacanteId,
-          cvVersionId: original.cvVersionId,
-          status: "Enviado",
-          appliedDate,
-          lastUpdated: appliedDate,
-          recruiterName: original.recruiterName,
-          recruiterLinkedin: original.recruiterLinkedin,
-          recruiterEmail: original.recruiterEmail,
-          techStack: [...original.techStack],
-          notes: original.notes,
-          salary: original.salary,
-          location: original.location,
-          source: original.source,
-          archived: false,
-        })
-        .returning();
-
-      if (!created) {
-        throw new Error(`Failed to clone branch ${id}`);
-      }
-
-      await tx.insert(hitos).values({
-        ramaId: created.id,
-        date: appliedDate,
-        status: "Enviado",
-        note: `Clonado de la rama ${id}`,
-        autorId: userId,
-      });
-
-      return this.loadById(tx, created.id, userId);
+      return this.resultadoDeApertura(tx, abierta, userId);
     });
   }
 
@@ -248,7 +249,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       const [updated] = await tx
         .update(applications)
         .set({ status: "Archivado", archived: true, lastUpdated: today() })
-        .where(and(eq(applications.id, id), this.visibleTo(userId)))
+        .where(and(eq(applications.id, id), this.gestionadaPor(userId)))
         .returning();
 
       if (!updated) {
@@ -285,7 +286,7 @@ export class DrizzleBranchRepository implements BranchRepository {
           recruiterUsuarioId: applications.recruiterUsuarioId,
         })
         .from(applications)
-        .where(and(eq(applications.id, id), this.visibleTo(userId)));
+        .where(and(eq(applications.id, id), this.gestionadaPor(userId)));
 
       if (!owned) {
         return null;
@@ -313,7 +314,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       await tx
         .update(applications)
         .set({ status: input.status, lastUpdated: input.date })
-        .where(and(eq(applications.id, id), this.visibleTo(userId)));
+        .where(and(eq(applications.id, id), this.gestionadaPor(userId)));
 
       const application = await this.loadById(tx, id, userId);
 
@@ -331,7 +332,7 @@ export class DrizzleBranchRepository implements BranchRepository {
         .select({ id: hitos.id })
         .from(hitos)
         .innerJoin(applications, eq(hitos.ramaId, applications.id))
-        .where(and(eq(hitos.id, hitoId), eq(applications.id, branchId), this.visibleTo(userId)));
+        .where(and(eq(hitos.id, hitoId), eq(applications.id, branchId), this.gestionadaPor(userId)));
 
       if (!owned) {
         return null;
@@ -359,13 +360,7 @@ export class DrizzleBranchRepository implements BranchRepository {
   }
 
   private async loadById(db: DbClient, id: string, userId: string): Promise<Application | null> {
-    const [row] = await db
-      .select(branchColumns)
-      .from(applications)
-      .innerJoin(vacantes, eq(applications.vacanteId, vacantes.id))
-      .innerJoin(empresas, eq(vacantes.empresaId, empresas.id))
-      .innerJoin(cvVersions, eq(applications.cvVersionId, cvVersions.id))
-      .where(and(eq(applications.id, id), this.visibleTo(userId)));
+    const [row] = await this.branchQuery(db).where(and(eq(applications.id, id), this.visibleTo(userId)));
 
     if (!row) {
       return null;
@@ -376,8 +371,103 @@ export class DrizzleBranchRepository implements BranchRepository {
     return this.toApplication(row, timelines.get(id) ?? [], userId);
   }
 
+  /** A branch just written in this transaction, as `userId` reads it. */
+  private async exigirRama(db: DbClient, id: string, userId: string): Promise<Application> {
+    const branch = await this.loadById(db, id, userId);
+
+    if (!branch) {
+      throw new Error(`Failed to load branch ${id} after opening it`);
+    }
+
+    return branch;
+  }
+
+  /** What a use case needs to announce a process that has just started. */
+  private async resultadoDeApertura(db: DbClient, { rama, hito }: RamaAbierta, userId: string): Promise<AddHitoResult> {
+    return {
+      application: await this.exigirRama(db, rama.id, userId),
+      hito: this.toHito(hito),
+      usuarioId: rama.usuarioId,
+      recruiterUsuarioId: rama.recruiterUsuarioId,
+    };
+  }
+
+  /** A branch and its first Hito go in together, so the timeline and the branch's own `status` never disagree. */
+  private async insertarRama(db: DbClient, valores: typeof applications.$inferInsert, autorId: string): Promise<RamaAbierta> {
+    const [rama] = await db.insert(applications).values(valores).returning();
+
+    if (!rama) {
+      throw new Error(`Failed to create a branch on vacante ${valores.vacanteId}`);
+    }
+
+    const [hito] = await db.insert(hitos).values({ ramaId: rama.id, date: rama.appliedDate, status: rama.status, autorId }).returning();
+
+    if (!hito) {
+      throw new Error(`Failed to add the first hito to branch ${rama.id}`);
+    }
+
+    return { rama, hito };
+  }
+
+  /** Opens a branch on a published vacancy, under the rules of applying to it. */
+  private async insertarPublicada(db: DbClient, nueva: NuevaRamaPublicada): Promise<RamaAbierta> {
+    const { postulanteId, vacanteId, cvVersionId, autorId } = nueva;
+    const { vacante, recruiterNombre } = await this.bloquearParaPostular(db, nueva);
+    const appliedDate = hoyArgentina();
+
+    return this.insertarRama(
+      db,
+      {
+        usuarioId: postulanteId,
+        recruiterUsuarioId: vacante.datos.recruiterUsuarioId,
+        vacanteId,
+        cvVersionId,
+        status: "Enviado",
+        appliedDate,
+        lastUpdated: appliedDate,
+        recruiterName: recruiterNombre,
+        techStack: [...vacante.datos.tecnologias],
+        location: vacante.datos.modalidad,
+        source: "JobBranch",
+      },
+      autorId,
+    );
+  }
+
+  /** The same CvVersion sent to another posting: notes, salary, contact and Hitos stay with the original. */
+  private async insertarClonExterno(
+    db: DbClient,
+    original: typeof applications.$inferSelect,
+    { company, role }: Extract<CloneApplicationInput, { destino: "externa" }>,
+    autorId: string,
+  ): Promise<RamaAbierta> {
+    await this.exigirCvUtilizable(db, original.usuarioId, original.cvVersionId);
+
+    const empresa = await this.findOrCreateEmpresa(db, company);
+    const vacante = await this.crearVacanteExterna(db, { empresaId: empresa.id, company, role, techStack: original.techStack });
+    const appliedDate = hoyArgentina();
+
+    return this.insertarRama(
+      db,
+      {
+        usuarioId: original.usuarioId,
+        vacanteId: vacante.id,
+        cvVersionId: original.cvVersionId,
+        status: "Enviado",
+        appliedDate,
+        lastUpdated: appliedDate,
+        techStack: [...original.techStack],
+        source: original.source,
+      },
+      autorId,
+    );
+  }
+
   /** Locks the vacancy so it cannot close, nor be applied to twice, between the check and the insert. */
-  private async bloquearParaPostular(db: DbClient, userId: string, vacanteId: string, cvVersionId: string): Promise<{ vacante: Vacante; recruiterNombre: string }> {
+  private async bloquearParaPostular(
+    db: DbClient,
+    { postulanteId, vacanteId, cvVersionId, exigirPublicador }: NuevaRamaPublicada,
+  ): Promise<{ vacante: Vacante; recruiterNombre: string }> {
     const [fila] = await db
       .select({ vacante: vacantes, recruiterNombre: usuarios.nombreCompleto })
       .from(vacantes)
@@ -385,8 +475,10 @@ export class DrizzleBranchRepository implements BranchRepository {
       .where(eq(vacantes.id, vacanteId))
       .for("update", { of: vacantes });
 
-    // A draft is not announced to anyone: to a Postulante it does not exist.
-    if (!fila || fila.vacante.estado === "Borrador") {
+    // A draft is not announced to anyone, and a Recruiter fills only their own vacancies: either way it does not exist.
+    const ajena = exigirPublicador !== undefined && fila?.vacante.recruiterUsuarioId !== exigirPublicador;
+
+    if (!fila || fila.vacante.estado === "Borrador" || ajena) {
       throw new VacanteInexistenteError();
     }
 
@@ -394,19 +486,31 @@ export class DrizzleBranchRepository implements BranchRepository {
     const [vigente] = await db
       .select({ id: applications.id })
       .from(applications)
-      .where(and(eq(applications.usuarioId, userId), eq(applications.vacanteId, vacanteId), eq(applications.archived, false)));
-    const [cv] = await db
-      .select({ estado: cvVersions.estado })
-      .from(cvVersions)
-      .where(and(eq(cvVersions.id, cvVersionId), eq(cvVersions.usuarioId, userId)));
+      .where(and(eq(applications.usuarioId, postulanteId), eq(applications.vacanteId, vacanteId), eq(applications.archived, false)));
 
     validarPostulacion({
       vacante,
       ramaVigenteId: vigente?.id ?? null,
-      estadoCv: cv?.estado ?? null,
+      estadoCv: await this.estadoDelCv(db, postulanteId, cvVersionId),
     });
 
     return { vacante, recruiterNombre: fila.recruiterNombre };
+  }
+
+  /** Null when the CvVersion is not one of the Postulante's. */
+  private async estadoDelCv(db: DbClient, postulanteId: string, cvVersionId: string): Promise<CvVersionEstado | null> {
+    const [cv] = await db
+      .select({ estado: cvVersions.estado })
+      .from(cvVersions)
+      .where(and(eq(cvVersions.id, cvVersionId), eq(cvVersions.usuarioId, postulanteId)));
+
+    return (cv?.estado as CvVersionEstado | undefined) ?? null;
+  }
+
+  private async exigirCvUtilizable(db: DbClient, postulanteId: string, cvVersionId: string): Promise<void> {
+    if (!esCvUtilizable(await this.estadoDelCv(db, postulanteId, cvVersionId))) {
+      throw new CvNoDisponibleError();
+    }
   }
 
   private async findOrCreateEmpresa(db: DbClient, nombre: string) {
@@ -425,30 +529,18 @@ export class DrizzleBranchRepository implements BranchRepository {
     return created;
   }
 
-  private async findOrCreateVacante(db: DbClient, empresaId: string, company: string, role: string, input: CreateApplicationInput) {
-    const [existing] = await db
-      .select()
-      .from(vacantes)
-      .where(
-        and(
-          eq(vacantes.empresaId, empresaId),
-          eq(vacantes.titulo, role),
-          // Never a Recruiter's vacancy with the same title: joining one means applying to it, with its rules.
-          isNull(vacantes.recruiterUsuarioId),
-        ),
-      );
-
-    if (existing) {
-      return existing;
-    }
-
+  /** A hand-typed Application hangs from a Vacante externa of its own, never from one someone else typed (ADR-0104). */
+  private async crearVacanteExterna(
+    db: DbClient,
+    { empresaId, company, role, techStack, salary }: { empresaId: string; company: string; role: string; techStack: string[]; salary?: string },
+  ) {
     const [created] = await db
       .insert(vacantes)
       .values({
         titulo: role,
         descripcion: `Vacante de ${role} en ${company}.`,
-        tecnologiasRequeridas: [...input.techStack],
-        rangoSalarial: input.salary ?? "No especificado",
+        tecnologiasRequeridas: [...techStack],
+        rangoSalarial: salary ?? "No especificado",
         empresaId,
       })
       .returning();
@@ -458,19 +550,6 @@ export class DrizzleBranchRepository implements BranchRepository {
     }
 
     return created;
-  }
-
-  private async findCvVersionByName(db: DbClient, userId: string, name: string) {
-    const [cvVersion] = await db
-      .select()
-      .from(cvVersions)
-      .where(and(eq(cvVersions.usuarioId, userId), eq(cvVersions.name, name)));
-
-    if (!cvVersion) {
-      throw new CvVersionNotFoundError(name);
-    }
-
-    return cvVersion;
   }
 
   private async timelinesByBranchId(db: DbClient, ramas: Pick<BranchRow, "id" | "usuarioId">[], viewerId: string): Promise<Map<string, Hito[]>> {
@@ -540,16 +619,23 @@ export class DrizzleBranchRepository implements BranchRepository {
   private toApplication(row: BranchRow, timeline: Hito[], viewerId: string): Application {
     // Private to the Postulante: their notes and salary expectations never reach the Recruiter (invariant 25).
     const esDueno = row.usuarioId === viewerId;
-    const recruiter: Recruiter | undefined = row.recruiterName
-      ? {
-          name: row.recruiterName,
-          linkedin: row.recruiterLinkedin ?? undefined,
-          email: row.recruiterEmail ?? undefined,
-        }
-      : undefined;
+    const responsable: Parte | null =
+      row.recruiterUsuarioId && row.responsableNombre && row.responsableEmail
+        ? { usuarioId: row.recruiterUsuarioId, nombre: row.responsableNombre, email: row.responsableEmail }
+        : null;
+    // The typed contact is an external branch's only one; a published branch shows the Recruiter's account.
+    const recruiter: Recruiter | undefined =
+      !responsable && row.recruiterName
+        ? {
+            name: row.recruiterName,
+            linkedin: row.recruiterLinkedin ?? undefined,
+            email: row.recruiterEmail ?? undefined,
+          }
+        : undefined;
 
     return {
       id: row.id,
+      vacanteId: row.vacanteId,
       company: row.company,
       role: row.role,
       status: row.status as ApplicationStatus,
@@ -557,6 +643,9 @@ export class DrizzleBranchRepository implements BranchRepository {
       appliedDate: row.appliedDate,
       lastUpdated: row.lastUpdated,
       recruiter,
+      postulante: { usuarioId: row.usuarioId, nombre: row.postulanteNombre, email: row.postulanteEmail },
+      responsable,
+      puedeGestionar: (row.recruiterUsuarioId ?? row.usuarioId) === viewerId,
       techStack: row.techStack,
       notes: (esDueno && row.notes) || undefined,
       salary: (esDueno && row.salary) || undefined,

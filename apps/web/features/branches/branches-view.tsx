@@ -1,14 +1,14 @@
 "use client";
 
-import { Archive, Building2, Calendar, ChevronDown, Copy, GitBranch, MapPin, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Archive, Building2, Calendar, ChevronDown, Copy, GitBranch, MapPin, Plus, Search, SlidersHorizontal, User } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { STATUS_CONFIG } from "@/config/status.config";
+import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
 import { CreateBranchDialog } from "@/features/branches/create-branch-dialog";
 import { useApplications } from "@/hooks/use-applications";
 import { useArchiveApplication } from "@/hooks/use-archive-application";
-import { useCloneApplication } from "@/hooks/use-clone-application";
 import { usePermissions } from "@/hooks/use-permissions";
 import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
@@ -37,8 +37,8 @@ function BranchesList({ applications }: { applications: Application[] }) {
   const [statusFilter, setStatusFilter] = useState<ApplicationStatus | "Todas">("Todas");
   const [showArchived, setShowArchived] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [aClonar, setAClonar] = useState<Application | null>(null);
 
-  const cloneApplication = useCloneApplication();
   const archiveApplication = useArchiveApplication();
   const { canDo } = usePermissions();
 
@@ -154,13 +154,15 @@ function BranchesList({ applications }: { applications: Application[] }) {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filtered.map((app) => (
-            <BranchCard key={app.id} app={app} onClone={() => cloneApplication.mutate(app.id)} onArchive={() => archiveApplication.mutate(app.id)} />
+            <BranchCard key={app.id} app={app} onClone={() => setAClonar(app)} onArchive={() => archiveApplication.mutate(app.id)} />
           ))}
         </div>
       )}
 
       {/* Mounted only for who may open it: the dialog loads the CV versions on mount. */}
       {canDo("createBranch") && <CreateBranchDialog open={createOpen} onOpenChange={setCreateOpen} />}
+
+      {aClonar && <CloneBranchDialog app={aClonar} onClose={() => setAClonar(null)} />}
     </div>
   );
 }
@@ -188,6 +190,13 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-foreground">{app.company}</p>
             <p className="truncate text-xs text-muted-foreground">{app.role}</p>
+            {/* Only the responsible Recruiter needs to tell the branches apart by candidate. */}
+            {app.responsable && app.puedeGestionar && (
+              <p className="flex items-center gap-1 truncate text-xs text-foreground">
+                <User className="h-3 w-3 shrink-0" />
+                {app.postulante.nombre}
+              </p>
+            )}
           </div>
         </div>
         <StatusBadge status={app.status} size="sm" />
@@ -239,7 +248,7 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
       <div className="mt-3 flex items-center justify-between border-border/50 border-t pt-3">
         <span className="rounded bg-secondary px-2 py-0.5 font-mono text-[11px] text-muted-foreground/70">{app.cvVersion.split(" — ")[0]}</span>
         <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-          {canDo("cloneBranch") && (
+          {app.puedeGestionar && canDo("cloneBranch") && (
             <button
               type="button"
               onClick={(e) => {
@@ -248,11 +257,12 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
               }}
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               title="Clonar rama"
+              aria-label={`Clonar rama de ${app.company}`}
             >
               <Copy className="h-3.5 w-3.5" />
             </button>
           )}
-          {canDo("archiveBranch") && (
+          {app.puedeGestionar && canDo("archiveBranch") && (
             <button
               type="button"
               onClick={(e) => {
@@ -261,6 +271,7 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
               }}
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               title="Archivar"
+              aria-label={`Archivar rama de ${app.company}`}
             >
               <Archive className="h-3.5 w-3.5" />
             </button>

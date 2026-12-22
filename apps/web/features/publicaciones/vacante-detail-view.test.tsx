@@ -69,6 +69,19 @@ describe("VacanteDetailView", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Te postulaste a esta vacante");
   });
 
+  it("sends the Postulante to Perfiles CV when no version can back an application", async () => {
+    const user = userEvent.setup();
+    vi.mocked(cv_versions_service.list).mockResolvedValue(okResult([cv({ estado: "borrador" }), ARCHIVADO]));
+    renderWithClient(<VacanteDetailView id={VACANTE.id} />);
+
+    await user.click(await screen.findByRole("button", { name: "Postularme" }));
+
+    const link = await screen.findByRole("link", { name: "Perfiles CV" });
+    expect(link).toHaveAttribute("href", "/profiles");
+    expect(link.closest("p")).toHaveTextContent("Subí un CV en Perfiles CV para poder postularte");
+    expect(screen.getByRole("button", { name: "Enviar postulación" })).toBeDisabled();
+  });
+
   it("shows why an application was refused", async () => {
     const user = userEvent.setup();
     vi.mocked(vacantes_service.postularse).mockResolvedValue(errorResult(409, { codigo: "VACANTE_NO_ADMITE_POSTULACIONES", message: "La vacante ya no admite postulaciones" }));

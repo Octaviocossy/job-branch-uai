@@ -79,3 +79,6 @@
   `(usuario_id, tipo, clave_evento)`.
 - **25. A Recruiter never receives an Application's private data:** the Postulante's `notes` and
   `salary`, and the `note` and `observaciones` of a Hito the Postulante wrote.
+- **26. Each kind of Application is worked on by one party.** Only the responsible Recruiter records
+  Hitos and Feedback on, clones or archives an Application to a published Vacante; its Postulante reads
+  it and chats. On an Application to a Vacante externa the Postulante does all of it.

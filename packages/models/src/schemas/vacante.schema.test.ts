@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { criteriosQuerySchema, guardarVacanteSchema, vacantePublicadaSchema, vacanteSchema, vacantesPublicadasSchema } from "./vacante.schema";
+import { agregarCandidatoSchema, criteriosQuerySchema, guardarVacanteSchema, vacantePublicadaSchema, vacanteSchema, vacantesPublicadasSchema } from "./vacante.schema";
 
 const externa = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -116,5 +116,12 @@ describe("vacantePublicadaSchema", () => {
 
   it("rejects a ramaPropiaId that is not a UUID", () => {
     expect(vacantePublicadaSchema.safeParse({ ...publicada, ramaPropiaId: "rama-1" }).success).toBe(false);
+  });
+});
+
+describe("agregarCandidatoSchema", () => {
+  it("names the Postulante by id", () => {
+    expect(agregarCandidatoSchema.safeParse({ postulanteId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301" }).success).toBe(true);
+    expect(agregarCandidatoSchema.safeParse({ postulanteId: "ana@example.com" }).success).toBe(false);
   });
 });

@@ -23,6 +23,7 @@ export * from "./recordatorios.schema";
 export * from "./respuestas-candidato.schema";
 export * from "./resultados-tecnologia.schema";
 export * from "./sesiones.schema";
+export * from "./session-audit.schema";
 export * from "./suscripcion-coincidencias.schema";
 export * from "./suscripciones.schema";
 export * from "./usuarios.schema";

@@ -83,14 +83,15 @@ describe("Sidebar", () => {
     expect(useNotificacionesSocket).toHaveBeenLastCalledWith(true);
   });
 
-  it("shows only Administración and Ramas (admin) to an Administrador", async () => {
+  it("shows only its three sections to an Administrador", async () => {
     vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(ADMINISTRADOR_CODES), status: 200 });
 
     renderWithClient(<Sidebar />);
 
     expect(await screen.findByRole("link", { name: "Administración" })).toHaveAttribute("href", "/admin/permisos");
     expect(screen.getByRole("link", { name: "Ramas (admin)" })).toHaveAttribute("href", "/admin/ramas");
-    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Auditoría" })).toHaveAttribute("href", "/admin/auditoria");
+    expect(screen.getAllByRole("link")).toHaveLength(3);
     expect(useNotificacionesSocket).toHaveBeenLastCalledWith(false);
     expect(notificaciones_service.noLeidas).not.toHaveBeenCalled();
   });

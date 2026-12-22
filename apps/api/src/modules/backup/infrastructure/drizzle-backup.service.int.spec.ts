@@ -177,6 +177,7 @@ describe("DrizzleBackupService", () => {
       beforeSnapshot: { status: "Enviado", lastUpdated: "2026-12-01", techStack: ["Node.js"], location: null },
       afterSnapshot: { status: "RRHH", lastUpdated: "2026-12-02" },
     });
+    await db.insert(schema.sessionAudit).values({ usuarioId: usuario.id, email: usuario.email, action: "LOGIN" });
     await db.insert(schema.chatAudit).values({ branchId: application.id, actorUserId: usuario.id, action: "MESSAGE_SENT", messageCount: 1 });
 
     mkdirSync(join(uploads, "chat", application.id), { recursive: true });

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { sesiones } from "../../../database/schema/index";
+import { sesiones, sessionAudit } from "../../../database/schema/index";
 import { DrizzleListaUsuarios } from "../../users/infrastructure/drizzle-lista-usuarios.repository";
 import { DrizzleSesionRepository } from "./drizzle-sesion.repository";
 
@@ -108,5 +108,26 @@ describe("DrizzleSesionRepository", () => {
 
   it("rejects a Sesion for a Usuario that does not exist", async () => {
     await expect(repo.crear({ usuarioId: "00000000-0000-0000-0000-000000000000", tokenJWT: HASH, fechaEmision: EMISION, fechaExpiracion: EXPIRACION })).rejects.toThrow();
+  });
+
+  it("records a login, and one logout however many times it is closed", async () => {
+    const usuario = await crearUsuario();
+    const sesion = await repo.crear({ usuarioId: usuario.id, tokenJWT: HASH, fechaEmision: EMISION, fechaExpiracion: EXPIRACION });
+
+    sesion.cerrar(new Date("2026-10-13T10:20:00.000Z"));
+    await repo.guardar(sesion);
+    await repo.guardar(sesion);
+
+    const registros = await db.select().from(sessionAudit).orderBy(sessionAudit.occurredAt);
+    expect(registros.map(({ action, usuarioId, email, sesionId }) => [action, usuarioId, email, sesionId])).toEqual([
+      ["LOGIN", usuario.id, "alice@example.com", sesion.id],
+      ["LOGOUT", usuario.id, "alice@example.com", sesion.id],
+    ]);
+  });
+
+  it("records no login when the Sesion cannot be stored", async () => {
+    await expect(repo.crear({ usuarioId: "00000000-0000-0000-0000-000000000000", tokenJWT: HASH, fechaEmision: EMISION, fechaExpiracion: EXPIRACION })).rejects.toThrow();
+
+    expect(await db.select().from(sessionAudit)).toEqual([]);
   });
 });

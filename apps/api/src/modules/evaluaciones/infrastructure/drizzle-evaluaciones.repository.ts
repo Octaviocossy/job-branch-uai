@@ -1,12 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { type ApplicationStatus, evaluacionEstadoSchema, TERMINAL_STATUSES, type Tecnologia } from "@repo/models";
 import { and, count, desc, eq, exists, getTableColumns, gt, inArray, isNotNull, lt, lte, max, not, or, type SQL, sql } from "drizzle-orm";
+import { leerRamaAntes, registrarCambioDeRama } from "../../../database/branch-audit-trail";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { entrevistaObtenida } from "../../../database/entrevista-obtenida";
 import {
   applications,
-  branchAudit,
   correccionesManuales,
   cvVersions,
   empresas,
@@ -156,6 +156,7 @@ async function conSusRamas(db: Conexion, cipher: Cipher, filas: readonly FilaEva
 async function guardarHitos(tx: Transaccion, evaluacion: EvaluacionTecnica, rama: RamaDeEvaluacion): Promise<void> {
   for (const { tipo, observaciones, autorId, momento } of evaluacion.tomarHitos()) {
     const fecha = hoyArgentina(momento);
+    const before = await leerRamaAntes(tx, rama.id);
     const [hito] = await tx.insert(hitos).values({ ramaId: rama.id, date: fecha, status: rama.status, tipo, observaciones, autorId }).returning({ id: hitos.id });
 
     if (tipo !== "Evaluación vencida") {
@@ -165,14 +166,7 @@ async function guardarHitos(tx: Transaccion, evaluacion: EvaluacionTecnica, rama
         .where(and(eq(applications.id, rama.id), lt(applications.lastUpdated, fecha)));
     }
 
-    await tx.insert(branchAudit).values({
-      branchId: rama.id,
-      actorUserId: autorId,
-      action: "EVALUATION_HITO_ADDED",
-      beforeSnapshot: { status: rama.status },
-      afterSnapshot: { status: rama.status, lastUpdated: fecha },
-      hitoId: hito?.id ?? null,
-    });
+    await registrarCambioDeRama(tx, { branchId: rama.id, actorUserId: autorId, action: "EVALUATION_HITO_ADDED", before, hitoId: hito?.id ?? null });
   }
 }
 

@@ -10,6 +10,7 @@ describe("codigoParaRuta", () => {
     expect(codigoParaRuta("/branches")).toBe("branch.list");
     expect(codigoParaRuta("/admin/permisos")).toBe("security.listGroups");
     expect(codigoParaRuta("/admin/ramas")).toBe("branch.listAll");
+    expect(codigoParaRuta("/admin/auditoria")).toBe("auditReport.viewBranches");
     expect(codigoParaRuta("/configuracion/datos")).toBe("persona.viewOwn");
   });
 

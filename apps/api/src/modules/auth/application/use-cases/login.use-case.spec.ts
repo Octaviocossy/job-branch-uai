@@ -1,5 +1,6 @@
 import { UnauthorizedException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
+import { makeSesionRepository } from "../../../../../test/setup/sesion-doubles";
 import type { AppLogger } from "../../../../shared/logger/app.logger";
 import type { ListaUsuarios } from "../../../users/domain/lista-usuarios.repository";
 import { Usuario } from "../../../users/domain/usuario";
@@ -45,7 +46,7 @@ describe("LoginUseCase", () => {
     const passwordService = { hash: vi.fn(), compare: vi.fn().mockResolvedValue(true) } as unknown as PasswordService;
     const logger = makeLogger();
     const iniciarSesion = makeIniciarSesion();
-    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion);
+    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion, makeSesionRepository());
 
     const result = await useCase.execute({ email: "a@b.com", password: "supersecret" });
 
@@ -64,12 +65,14 @@ describe("LoginUseCase", () => {
     const passwordService = { hash: vi.fn(), compare: vi.fn().mockResolvedValue(false) } as unknown as PasswordService;
     const logger = makeLogger();
     const iniciarSesion = makeIniciarSesion();
-    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion);
+    const sesiones = makeSesionRepository();
+    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion, sesiones);
 
     await expect(useCase.execute({ email: "a@b.com", password: "wrong" })).rejects.toThrow(new UnauthorizedException("Email o contraseña incorrectos"));
     expect(usuario.intentosFallidos).toBe(1);
     expect(lista.guardar).toHaveBeenCalledWith(usuario);
     expect(iniciarSesion.execute).not.toHaveBeenCalled();
+    expect(sesiones.registrarIntentoFallido).toHaveBeenCalledExactlyOnceWith({ usuarioId: "u1", email: "a@b.com" });
   });
 
   it("counts a failed attempt for a Usuario with no stored hash, without calling compare", async () => {
@@ -78,7 +81,7 @@ describe("LoginUseCase", () => {
     const passwordService = { hash: vi.fn(), compare: vi.fn() } as unknown as PasswordService;
     const logger = makeLogger();
     const iniciarSesion = makeIniciarSesion();
-    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion);
+    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion, makeSesionRepository());
 
     await expect(useCase.execute({ email: "a@b.com", password: "whatever" })).rejects.toThrow(new UnauthorizedException("Email o contraseña incorrectos"));
     expect(usuario.intentosFallidos).toBe(1);
@@ -91,11 +94,13 @@ describe("LoginUseCase", () => {
     const passwordService = { hash: vi.fn(), compare: vi.fn() } as unknown as PasswordService;
     const logger = makeLogger();
     const iniciarSesion = makeIniciarSesion();
-    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion);
+    const sesiones = makeSesionRepository();
+    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion, sesiones);
 
     await expect(useCase.execute({ email: "missing@b.com", password: "whatever" })).rejects.toThrow(new UnauthorizedException("Email o contraseña incorrectos"));
     expect(lista.guardar).not.toHaveBeenCalled();
     expect(passwordService.compare).not.toHaveBeenCalled();
+    expect(sesiones.registrarIntentoFallido).toHaveBeenCalledExactlyOnceWith({ usuarioId: null, email: "missing@b.com" });
   });
 
   it("throws the generic error, starting no Sesion, when the Usuario has no Persona", async () => {
@@ -103,7 +108,7 @@ describe("LoginUseCase", () => {
     const passwordService = { hash: vi.fn(), compare: vi.fn().mockResolvedValue(true) } as unknown as PasswordService;
     const logger = makeLogger();
     const iniciarSesion = makeIniciarSesion();
-    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion);
+    const useCase = new LoginUseCase(lista, passwordService, logger, iniciarSesion, makeSesionRepository());
 
     await expect(useCase.execute({ email: "a@b.com", password: "supersecret" })).rejects.toThrow(new UnauthorizedException("Email o contraseña incorrectos"));
     expect(iniciarSesion.execute).not.toHaveBeenCalled();
@@ -114,7 +119,7 @@ describe("LoginUseCase", () => {
     const lista = makeLista({ buscarPorEmail: vi.fn().mockResolvedValue(makeUsuario()) });
     const passwordService = { hash: vi.fn(), compare: vi.fn().mockResolvedValue(true) } as unknown as PasswordService;
     const iniciarSesion = { execute: vi.fn().mockRejectedValue(new Error("db down")) } as unknown as IniciarSesionUseCase;
-    const useCase = new LoginUseCase(lista, passwordService, makeLogger(), iniciarSesion);
+    const useCase = new LoginUseCase(lista, passwordService, makeLogger(), iniciarSesion, makeSesionRepository());
 
     await expect(useCase.execute({ email: "a@b.com", password: "supersecret" })).rejects.toThrow("db down");
   });

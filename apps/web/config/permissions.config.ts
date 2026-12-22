@@ -9,6 +9,7 @@ import {
   FileText,
   FolderKanban,
   GitBranch,
+  History,
   LayoutDashboard,
   Search,
   ShieldCheck,
@@ -44,6 +45,7 @@ export const ROUTE_PERMISSIONS = [
   { route: "/configuracion/datos", codigoAccion: "persona.viewOwn" },
   { route: "/admin/permisos", codigoAccion: "security.listGroups" },
   { route: "/admin/ramas", codigoAccion: "branch.listAll" },
+  { route: "/admin/auditoria", codigoAccion: "auditReport.viewBranches" },
 ] as const;
 
 /** Buttons and the codigoAccion each one needs. */
@@ -88,6 +90,7 @@ export const ACTION_PERMISSIONS = {
   resetPreferencias: ["preferencia.reset"],
   reassignBranch: ["branch.reassign", "recruiter.list"], // the dialog lists who it can be assigned to
   reactivateBranch: ["branch.reactivate"],
+  viewSessionAudit: ["auditReport.viewSessions"],
   editMisDatos: ["persona.updateOwn"],
   createPlantilla: ["plantilla.create"],
   updatePlantilla: ["plantilla.update"],
@@ -130,6 +133,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin/permisos", icon: ShieldCheck, label: "Administración" },
   // After "Administración", which is where an Administrador lands.
   { href: "/admin/ramas", icon: FolderKanban, label: "Ramas (admin)" },
+  { href: "/admin/auditoria", icon: History, label: "Auditoría" },
   { href: "/configuracion/notificaciones", icon: SlidersHorizontal, label: "Configuración", footer: true },
   { href: "/configuracion/datos", icon: UserRound, label: "Mis datos", footer: true },
 ];

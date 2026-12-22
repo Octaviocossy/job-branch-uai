@@ -34,6 +34,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-JobBranch <no-reply@jobbranch.local>}
       WEB_URL: ${WEB_URL:-http://localhost:3000}
+      FOLLOWUP_WARN_DAYS: ${FOLLOWUP_WARN_DAYS:-7}
+      FOLLOWUP_CRITICAL_DAYS: ${FOLLOWUP_CRITICAL_DAYS:-15}
     ports:
       - "${API_PORT:-3001}:${API_PORT:-3001}"
     depends_on:

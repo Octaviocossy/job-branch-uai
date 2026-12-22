@@ -20,6 +20,8 @@ describe("validateEnv", () => {
       SMTP_PORT: 1025,
       SMTP_FROM: "JobBranch <no-reply@jobbranch.local>",
       WEB_URL: "http://localhost:3000",
+      FOLLOWUP_WARN_DAYS: 7,
+      FOLLOWUP_CRITICAL_DAYS: 15,
     });
   });
 
@@ -74,6 +76,23 @@ describe("validateEnv", () => {
       SMTP_PASSWORD: "test-only",
       SMTP_FROM: "avisos@example.com",
       WEB_URL: "https://example.com",
+      FOLLOWUP_WARN_DAYS: 7,
+      FOLLOWUP_CRITICAL_DAYS: 15,
     });
+  });
+
+  it("reads the follow-up thresholds as numbers", () => {
+    const env = validateEnv({ DATABASE_URL: "postgres://x", JWT_SECRET: "a-very-long-secret-value", ENCRYPTION_KEY, FOLLOWUP_WARN_DAYS: "3", FOLLOWUP_CRITICAL_DAYS: "10" });
+
+    expect(env).toMatchObject({ FOLLOWUP_WARN_DAYS: 3, FOLLOWUP_CRITICAL_DAYS: 10 });
+  });
+
+  it.each([
+    ["equals the critical one", "15", "15"],
+    ["is past the critical one", "20", "15"],
+  ])("throws when the warning threshold %s", (_caso, warn, critical) => {
+    const config = { DATABASE_URL: "postgres://x", JWT_SECRET: "a-very-long-secret-value", ENCRYPTION_KEY, FOLLOWUP_WARN_DAYS: warn, FOLLOWUP_CRITICAL_DAYS: critical };
+
+    expect(() => validateEnv(config)).toThrow("FOLLOWUP_CRITICAL_DAYS");
   });
 });

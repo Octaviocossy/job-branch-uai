@@ -1,78 +1,64 @@
-import { describe, expect, it, vi } from "vitest";
-import type { AppLogger } from "../../../../shared/logger/app.logger";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeLogger } from "../../../../../test/setup/doubles";
 import type { FollowupBranch, FollowupRepository } from "../../domain/followup.repository";
 import { MarkFollowupDoneUseCase } from "./mark-followup-done.use-case";
 
-function makeLogger(): AppLogger {
-  return { setContext: vi.fn(), log: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
-}
+const EXTERNA: FollowupBranch = {
+  ramaId: "rama-1",
+  usuarioId: "p1",
+  recruiterUsuarioId: null,
+  company: "Mercado Libre",
+  role: "Senior Frontend Engineer",
+  status: "RRHH",
+  lastUpdated: "2024-01-01",
+  contacto: null,
+};
 
-function makeBranch(overrides: Partial<FollowupBranch> = {}): FollowupBranch {
-  return {
-    ramaId: "rama-1",
-    usuarioId: "user-1",
-    recruiterUsuarioId: null,
-    company: "Mercado Libre",
-    role: "Senior Frontend Engineer",
-    status: "RRHH",
-    lastUpdated: "2024-01-01",
-    ...overrides,
+const PUBLICADA: FollowupBranch = { ...EXTERNA, recruiterUsuarioId: "r1" };
+
+function setup(branch: FollowupBranch | null) {
+  const repo: FollowupRepository = {
+    findActiveBranches: vi.fn(),
+    findAllActiveBranches: vi.fn(),
+    findBranchById: vi.fn().mockResolvedValue(branch),
+    findRecordatorios: vi.fn(),
+    upsertRecordatorio: vi.fn(async (input) => ({ id: "rec-1", ...input })),
   };
+
+  return { repo, useCase: new MarkFollowupDoneUseCase(repo, makeLogger()) };
 }
 
 describe("MarkFollowupDoneUseCase", () => {
-  it("resolves the reminder for a branch owned by the current user", async () => {
-    const now = new Date("2024-01-20T00:00:00.000Z");
-    vi.useFakeTimers().setSystemTime(now);
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2024-01-20T11:00:00Z") });
+  });
 
-    const resolved = { id: "r1", ramaId: "rama-1", fechaVencimiento: "2024-01-20", diasInactividad: 19, estado: "resuelto" as const };
-    const repo = {
-      findActiveBranches: vi.fn(),
-      findBranchById: vi.fn().mockResolvedValue(makeBranch()),
-      findRecordatorioByRamaId: vi.fn(),
-      upsertRecordatorio: vi.fn().mockResolvedValue(resolved),
-    } as unknown as FollowupRepository;
-    const useCase = new MarkFollowupDoneUseCase(repo, makeLogger());
-
-    const result = await useCase.execute("user-1", "rama-1");
-
-    expect(repo.upsertRecordatorio).toHaveBeenCalledWith({
-      ramaId: "rama-1",
-      fechaVencimiento: "2024-01-20",
-      diasInactividad: 19,
-      estado: "resuelto",
-    });
-    expect(result).toEqual(resolved);
+  afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("returns null when the branch does not exist", async () => {
-    const repo = {
-      findActiveBranches: vi.fn(),
-      findBranchById: vi.fn().mockResolvedValue(null),
-      findRecordatorioByRamaId: vi.fn(),
-      upsertRecordatorio: vi.fn(),
-    } as unknown as FollowupRepository;
-    const useCase = new MarkFollowupDoneUseCase(repo, makeLogger());
+  it.each([
+    ["the Postulante of an external branch", EXTERNA, "p1"],
+    ["the responsible Recruiter of a published branch", PUBLICADA, "r1"],
+  ])("resolves the reminder for %s, with today and the days it had waited", async (_quien, branch, usuarioId) => {
+    const { repo, useCase } = setup(branch);
 
-    const result = await useCase.execute("user-1", "rama-1");
+    const result = await useCase.execute(usuarioId, "rama-1");
 
-    expect(result).toBeNull();
-    expect(repo.upsertRecordatorio).not.toHaveBeenCalled();
+    const resuelto = { ramaId: "rama-1", fechaVencimiento: "2024-01-20", diasInactividad: 19, estado: "resuelto" };
+    expect(repo.upsertRecordatorio).toHaveBeenCalledExactlyOnceWith(resuelto);
+    expect(result).toEqual({ id: "rec-1", ...resuelto });
   });
 
-  it("returns null when the branch belongs to another user", async () => {
-    const repo = {
-      findActiveBranches: vi.fn(),
-      findBranchById: vi.fn().mockResolvedValue(makeBranch({ usuarioId: "someone-else" })),
-      findRecordatorioByRamaId: vi.fn(),
-      upsertRecordatorio: vi.fn(),
-    } as unknown as FollowupRepository;
-    const useCase = new MarkFollowupDoneUseCase(repo, makeLogger());
+  it.each([
+    ["the Postulante of a published branch", PUBLICADA, "p1"],
+    ["a stranger to an external branch", EXTERNA, "r1"],
+    ["a Recruiter who is not the responsible one", PUBLICADA, "r2"],
+    ["a branch that does not exist", null, "p1"],
+  ])("returns null and writes nothing for %s", async (_quien, branch, usuarioId) => {
+    const { repo, useCase } = setup(branch);
 
-    const result = await useCase.execute("user-1", "rama-1");
-
-    expect(result).toBeNull();
+    await expect(useCase.execute(usuarioId, "rama-1")).resolves.toBeNull();
     expect(repo.upsertRecordatorio).not.toHaveBeenCalled();
   });
 });

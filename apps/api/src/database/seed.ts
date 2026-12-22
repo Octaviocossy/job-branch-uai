@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { envSchema } from "../config/env.validation";
+import { calculateDaysSince } from "../modules/followup/domain/followup.utils";
 import { insertarPersonaConRaices } from "../modules/persona/infrastructure/drizzle-persona.repository";
 import { crearFactories } from "../modules/security/application/factories/matriz-permisos.factory";
 import { SincronizarMatrizUseCase } from "../modules/security/application/use-cases/sincronizar-matriz.use-case";
@@ -25,8 +26,8 @@ type Db = ReturnType<typeof drizzle<typeof schema>>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Executor = Db | Tx;
 
+/** The default warning period: a branch that has waited this long has a reminder. */
 const FOLLOWUP_DUE_DAYS = 7;
-const FOLLOWUP_DAYS_INACTIVE = 7;
 
 function addDays(dateStr: string, days: number): string {
   const date = new Date(`${dateStr}T00:00:00Z`);
@@ -412,7 +413,6 @@ async function seedFeedback(db: Executor, cipher: Cipher, hito: typeof schema.hi
 }
 
 async function seedApplications(db: Executor, cipher: Cipher, usuarioId: string, cvVersionsByName: Map<string, string>) {
-  let recordatorioCount = 0;
   let feedbackCount = 0;
 
   for (const application of APPLICATIONS) {
@@ -497,19 +497,28 @@ async function seedApplications(db: Executor, cipher: Cipher, usuarioId: string,
         feedbackCount += 1;
       }
     }
-
-    if (!rama.archived && !TERMINAL_STATUSES.includes(rama.status as ApplicationStatus)) {
-      await db.insert(schema.recordatorios).values({
-        ramaId: rama.id,
-        fechaVencimiento: addDays(application.lastUpdated, FOLLOWUP_DUE_DAYS),
-        diasInactividad: FOLLOWUP_DAYS_INACTIVE,
-        estado: "pendiente",
-      });
-      recordatorioCount += 1;
-    }
   }
 
-  return { recordatorioCount, feedbackCount };
+  return feedbackCount;
+}
+
+/** A pending reminder for each active branch past the warning period, as the daily job would have left it: one per branch. */
+async function seedRecordatorios(db: Executor): Promise<number> {
+  const ramas = await db.select().from(schema.applications);
+  const enEspera = ramas.filter(
+    (rama) => !rama.archived && !TERMINAL_STATUSES.includes(rama.status as ApplicationStatus) && calculateDaysSince(rama.lastUpdated) >= FOLLOWUP_DUE_DAYS,
+  );
+
+  await db.insert(schema.recordatorios).values(
+    enEspera.map((rama) => ({
+      ramaId: rama.id,
+      fechaVencimiento: addDays(rama.lastUpdated, FOLLOWUP_DUE_DAYS),
+      diasInactividad: FOLLOWUP_DUE_DAYS,
+      estado: "pendiente",
+    })),
+  );
+
+  return enEspera.length;
 }
 
 type PasoDelRecruiter = Pick<typeof schema.hitos.$inferInsert, "tipo" | "status" | "date" | "daysInStage" | "observaciones">;
@@ -537,7 +546,6 @@ async function seedRamaPublicada(db: Executor, { vacante, postulanteId, recruite
       status: ultimo?.status ?? "Enviado",
       appliedDate: aplicadaEl,
       lastUpdated: ultimo?.date ?? aplicadaEl,
-      recruiterName: "Demo Recruiter",
       techStack: vacante.tecnologiasRequeridas,
       location: "Remoto",
       source: "JobBranch",
@@ -714,10 +722,12 @@ async function main() {
       throw new Error("The demo CV version is missing");
     }
 
-    const resumen = await seedApplications(tx, cipher, demoUser.id, cvVersionsByName);
+    const delPostulante = await seedApplications(tx, cipher, demoUser.id, cvVersionsByName);
     const delRecruiter = await seedPublicaciones(tx, cipher, demoRecruiter.id, demoUser.id, cvVersionId);
+    // Last, once every demo branch of both kinds is in.
+    const recordatorios = await seedRecordatorios(tx);
 
-    return { ...resumen, feedbackCount: resumen.feedbackCount + delRecruiter };
+    return { recordatorioCount: recordatorios, feedbackCount: delPostulante + delRecruiter };
   });
 
   await pool.end();

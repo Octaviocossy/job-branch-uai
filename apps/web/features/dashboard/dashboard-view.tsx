@@ -6,12 +6,17 @@ import { useMemo, useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { STATUS_CONFIG } from "@/config/status.config";
 import { useApplications } from "@/hooks/use-applications";
+import { useInactiveBranches } from "@/hooks/use-inactive-branches";
+import { usePermissions } from "@/hooks/use-permissions";
 import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES, TERMINAL_STATUSES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 
-function isGhosting(app: Application): boolean {
-  const days = differenceInDays(new Date(), new Date(app.lastUpdated));
-  return days >= 7 && !TERMINAL_STATUSES.includes(app.status);
+/** When the branch last moved: the server's time of its last Hito. */
+const lastMovement = (app: Application): string => app.timeline.at(-1)?.registradoEn ?? app.lastUpdated;
+
+/** The longest wait first (CU-06). A process that is over waits for nothing, so it goes after the rest. */
+function byLongestWait(a: Application, b: Application): number {
+  return Number(TERMINAL_STATUSES.includes(a.status)) - Number(TERMINAL_STATUSES.includes(b.status)) || lastMovement(a).localeCompare(lastMovement(b));
 }
 
 export function DashboardView() {
@@ -32,18 +37,20 @@ export function DashboardView() {
 
 function Dashboard({ applications }: { applications: Application[] }) {
   const [activeStage, setActiveStage] = useState<ApplicationStatus | null>(null);
+  const inactive = useInactiveBranches();
+  const { canDo, isLoaded } = usePermissions();
 
-  const activeApps = useMemo(() => applications.filter((a) => !a.archived), [applications]);
+  const activeApps = useMemo(() => applications.filter((a) => !a.archived).sort(byLongestWait), [applications]);
 
   const kpis = useMemo(() => {
     const totalActive = activeApps.length;
     const offers = activeApps.filter((a) => a.status === "Oferta").length;
     const interviews = activeApps.filter((a) => a.status === "Entrevista Técnica" || a.status === "RRHH").length;
-    const ghostingApps = activeApps.filter(isGhosting);
+    const ghostingApps = activeApps.filter((a) => inactive.has(a.id));
     const conversionRate = totalActive > 0 ? Math.round((offers / totalActive) * 100) : 0;
 
     return { totalActive, offers, interviews, ghostingRisk: ghostingApps.length, ghostingApps, conversionRate };
-  }, [activeApps]);
+  }, [activeApps, inactive]);
 
   const filteredApps = activeStage ? activeApps.filter((a) => a.status === activeStage) : activeApps;
 
@@ -57,12 +64,12 @@ function Dashboard({ applications }: { applications: Application[] }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Procesos Activos" value={kpis.totalActive} icon={<GitBranch className="h-4 w-4" />} sub="aplicaciones en curso" color="text-blue-400" />
         <StatCard label="En Entrevistas" value={kpis.interviews} icon={<Clock className="h-4 w-4" />} sub="técnica + RRHH" color="text-amber-400" />
-        <StatCard label="Ofertas Recibidas" value={kpis.offers} icon={<TrendingUp className="h-4 w-4" />} sub={`${kpis.conversionRate}% conversión`} color="text-emerald-400" />
+        <StatCard label="Ofertas" value={kpis.offers} icon={<TrendingUp className="h-4 w-4" />} sub={`${kpis.conversionRate}% conversión`} color="text-emerald-400" />
         <StatCard
           label="Riesgo Ghosting"
           value={kpis.ghostingRisk}
           icon={<AlertTriangle className="h-4 w-4" />}
-          sub="sin actividad +7 días"
+          sub="requieren seguimiento"
           color="text-red-400"
           alert={kpis.ghostingRisk > 0}
         />
@@ -118,9 +125,24 @@ function Dashboard({ applications }: { applications: Application[] }) {
           </Link>
         </div>
         <div className="space-y-2">
+          {/* Not before the session says which of the two is reading. */}
+          {isLoaded && activeApps.length === 0 && (
+            <p className="rounded-lg border border-border bg-card p-3.5 text-muted-foreground text-sm">
+              {canDo("createVacante") ? (
+                "No tenés procesos activos a tu cargo."
+              ) : (
+                <>
+                  Todavía no tenés procesos activos.{" "}
+                  <Link href="/vacantes" className="text-primary hover:text-primary/80">
+                    Buscá una vacante y postulate.
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
           {filteredApps.slice(0, 6).map((app) => {
             const daysSince = differenceInDays(new Date(), new Date(app.lastUpdated));
-            const ghosting = isGhosting(app);
+            const ghosting = inactive.has(app.id);
             return (
               <Link
                 key={app.id}

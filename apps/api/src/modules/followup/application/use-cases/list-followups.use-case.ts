@@ -1,32 +1,31 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { FollowupItem, FollowupListResponse, FollowupThresholds } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
-import { FOLLOWUP_REPOSITORY, type FollowupRepository } from "../../domain/followup.repository";
-import { calculateDaysSince, calculateUrgency } from "../../domain/followup.utils";
-import { GenerateRemindersUseCase } from "./generate-reminders.use-case";
+import { FOLLOWUP_REPOSITORY, FOLLOWUP_THRESHOLDS, type FollowupRepository } from "../../domain/followup.repository";
+import { calculateDaysSince, calculateUrgency, estaSilenciada } from "../../domain/followup.utils";
 
+/** The branches the caller works on, ordered by how long they have waited. It only reads. */
 @Injectable()
 export class ListFollowupsUseCase {
   constructor(
     @Inject(FOLLOWUP_REPOSITORY) private readonly followupRepository: FollowupRepository,
-    private readonly generateRemindersUseCase: GenerateRemindersUseCase,
+    @Inject(FOLLOWUP_THRESHOLDS) private readonly thresholds: FollowupThresholds,
     private readonly logger: AppLogger,
   ) {
     this.logger.setContext(ListFollowupsUseCase.name);
   }
 
-  async execute(usuarioId: string, thresholds: FollowupThresholds): Promise<FollowupListResponse> {
+  async execute(usuarioId: string): Promise<FollowupListResponse> {
     this.logger.debug(`Listing followups for user=${usuarioId}`);
-    await this.generateRemindersUseCase.execute(usuarioId, thresholds);
 
     const branches = await this.followupRepository.findActiveBranches(usuarioId);
+    const recordatorios = await this.followupRepository.findRecordatorios(branches.map((branch) => branch.ramaId));
     const items: FollowupItem[] = [];
 
     for (const branch of branches) {
       const daysSince = calculateDaysSince(branch.lastUpdated);
-      const recordatorio = await this.followupRepository.findRecordatorioByRamaId(branch.ramaId);
 
-      if (recordatorio?.estado === "resuelto" && recordatorio.diasInactividad >= daysSince) {
+      if (estaSilenciada(recordatorios.get(branch.ramaId) ?? null, branch.lastUpdated, daysSince, this.thresholds.warn)) {
         continue;
       }
 
@@ -37,8 +36,8 @@ export class ListFollowupsUseCase {
         status: branch.status,
         lastUpdated: branch.lastUpdated,
         daysSince,
-        urgency: calculateUrgency(daysSince, thresholds),
-        recruiter: branch.recruiter,
+        urgency: calculateUrgency(daysSince, this.thresholds),
+        contacto: branch.contacto,
       });
     }
 
@@ -52,6 +51,6 @@ export class ListFollowupsUseCase {
 
     this.logger.log(`Listed ${items.length} active followup(s) for user=${usuarioId}`);
 
-    return { items, summary, thresholds };
+    return { items, summary, thresholds: this.thresholds };
   }
 }

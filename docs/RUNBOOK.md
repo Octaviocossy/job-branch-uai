@@ -71,6 +71,7 @@ cp apps/api/.env.example apps/api/.env  # apps/api — used when running the API
 | `API_PORT` | `3001` | Host port the `api` container listens on and publishes. |
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/api` | Connection string the API uses. In Docker, the compose file overrides the host to the internal `postgres` service. |
 | `ENCRYPTION_KEY` | _(none; the example value is for development)_ | Encrypts CV files and cover letters. Base64 of 32 bytes (`openssl rand -base64 32`). Compose refuses to start the `api` container without it. |
+| `FOLLOWUP_WARN_DAYS`, `FOLLOWUP_CRITICAL_DAYS` | `7`, `15` | Days without activity after which an application asks for a follow-up, and after which it is critical. The first has to be the smaller one, or the `api` container does not start. |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | Browser-facing API base URL for `apps/web`. **Inlined into the web bundle at build time** (see the callout below). |
 | `WEB_PORT` | `3000` | Host port the `web` container publishes. |
 
@@ -89,6 +90,7 @@ cp apps/api/.env.example apps/api/.env  # apps/api — used when running the API
 | `SMTP_USER`, `SMTP_PASSWORD` | _(empty)_ | Credentials for a real mail server. |
 | `SMTP_FROM` | `JobBranch <no-reply@jobbranch.local>` | Sender of those emails. |
 | `WEB_URL` | `http://localhost:3000` | Address of the web app, for the link in each email. |
+| `FOLLOWUP_WARN_DAYS`, `FOLLOWUP_CRITICAL_DAYS` | `7`, `15` | Days without activity after which an application asks for a follow-up, and after which it is critical. The daily job, the follow-up list, the dashboard and the branch cards share them. The first has to be the smaller one, or the API does not start. |
 | `ADMIN_EMAIL` | _(empty)_ | Email of the first Administrador. Read only by `db:seed`; see [Seed and the permission matrix](#seed-and-the-permission-matrix). |
 | `ADMIN_PASSWORD` | _(empty)_ | Password of the first Administrador. **There is no default password.** Read only by `db:seed`. |
 | `ADMIN_NOMBRE_COMPLETO` | `Administrador` | Optional display name of the first Administrador. Read only by `db:seed`. |

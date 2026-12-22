@@ -369,6 +369,12 @@ describe("DrizzleBranchRepository", () => {
       await expect(repo.archive(ramaId, recruiterId, "Motivo")).resolves.toMatchObject({ application: { status: "RRHH", archived: true } });
     });
 
+    it("keeps no copy of the publisher's name on the branch", async () => {
+      const [fila] = await db.select().from(applications).where(eq(applications.id, ramaId));
+
+      expect(fila).toMatchObject({ recruiterUsuarioId: recruiterId, recruiterName: null });
+    });
+
     it("records the application and the assignment as two hitos, in that order", async () => {
       const branch = await repo.findById(ramaId, userId);
 
@@ -564,8 +570,9 @@ describe("DrizzleBranchRepository", () => {
       expect(comoPostulante?.timeline.at(-1)?.observaciones).toBe("De Ana Ruiz a Bruno Sosa");
       expect(comoPostulante?.timeline.map(({ tipo }) => tipo)).toEqual(["Postulación", "Asignación de responsable", "Asignación de responsable"]);
 
+      // The Recruiter's account is what a published branch shows: no name is copied onto it.
       const [fila] = await db.select().from(applications).where(eq(applications.id, ramaId));
-      expect(fila?.recruiterName).toBe("Bruno Sosa");
+      expect(fila?.recruiterName).toBeNull();
     });
 
     it("does not reassign an external branch, nor an archived one", async () => {

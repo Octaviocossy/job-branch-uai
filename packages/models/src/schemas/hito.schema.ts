@@ -45,6 +45,8 @@ export const hitoSchema = z.object({
   observaciones: z.string().optional(),
   daysInStage: z.number().int().nonnegative().optional(),
   fechaRecordatorioFollowUp: z.iso.date().optional(),
+  /** Always false for who may not read it: on a published branch the Postulante never learns a Feedback exists. */
+  tieneFeedback: z.boolean(),
 });
 
 /** `POST /branches/:id/hitos`. Status, issuer and server time are the API's. */

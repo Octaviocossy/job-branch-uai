@@ -45,15 +45,17 @@ describe("toSourceSlices", () => {
 });
 
 describe("toCvRoiBars", () => {
-  it("sorts by roi descending and derives a short label + whole-number pct", () => {
-    const bars = toCvRoiBars([
-      { cvVersionId: "11111111-aaaa-bbbb-cccc-111111111111", applications: 4, interviews: 1, roi: 0.25 },
-      { cvVersionId: "22222222-aaaa-bbbb-cccc-222222222222", applications: 2, interviews: 2, roi: 1 },
-    ]);
+  const frontend = { cvVersionId: "11111111-aaaa-bbbb-cccc-111111111111", cvVersion: "v2.0 — Frontend", postulante: "Ada Lovelace", applications: 4, interviews: 1, roi: 0.25 };
+  const senior = { cvVersionId: "22222222-aaaa-bbbb-cccc-222222222222", cvVersion: "v3.0 — Senior", postulante: "Alan Turing", applications: 2, interviews: 2, roi: 1 };
 
-    expect(bars).toEqual([
-      { cvVersionId: "22222222-aaaa-bbbb-cccc-222222222222", label: "CV 22222222", applications: 2, interviews: 2, pct: 100 },
-      { cvVersionId: "11111111-aaaa-bbbb-cccc-111111111111", label: "CV 11111111", applications: 4, interviews: 1, pct: 25 },
+  it("sorts by roi descending, names each version and rounds the pct", () => {
+    expect(toCvRoiBars([frontend, senior], false)).toEqual([
+      { cvVersionId: senior.cvVersionId, label: "v3.0 — Senior", applications: 2, interviews: 2, pct: 100 },
+      { cvVersionId: frontend.cvVersionId, label: "v2.0 — Frontend", applications: 4, interviews: 1, pct: 25 },
     ]);
+  });
+
+  it("also says whose version it is when asked to", () => {
+    expect(toCvRoiBars([frontend, senior], true).map(({ label }) => label)).toEqual(["v3.0 — Senior — Alan Turing", "v2.0 — Frontend — Ada Lovelace"]);
   });
 });

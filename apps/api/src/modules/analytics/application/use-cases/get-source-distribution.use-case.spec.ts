@@ -10,12 +10,11 @@ function makeLogger(): AppLogger {
 describe("GetSourceDistributionUseCase", () => {
   it("counts applications per source", async () => {
     const rows: AnalyticsApplicationRow[] = [
-      { id: "a", cvVersionId: "cv-1", status: "Enviado", techStack: [], source: "LinkedIn", hitoStatuses: [] },
-      { id: "b", cvVersionId: "cv-1", status: "Enviado", techStack: [], source: null, hitoStatuses: [] },
+      { id: "a", cvVersionId: "cv-1", cvVersion: "v1", postulante: "Ana", status: "Enviado", techStack: [], source: "LinkedIn", hitoStatuses: [], habilidadesFaltantes: [] },
+      { id: "b", cvVersionId: "cv-1", cvVersion: "v1", postulante: "Ana", status: "Enviado", techStack: [], source: null, hitoStatuses: [], habilidadesFaltantes: [] },
     ];
     const repo = {
       findApplicationsByUser: vi.fn().mockResolvedValue(rows),
-      findCvVersionIdsByUser: vi.fn(),
     } as unknown as AnalyticsReadRepository;
     const useCase = new GetSourceDistributionUseCase(repo, makeLogger());
 

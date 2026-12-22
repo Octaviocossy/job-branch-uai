@@ -16,6 +16,7 @@ describe("HitoCreatedListener", () => {
       status: "RRHH",
       registradoEn: "2024-05-05T12:00:00.000Z",
       emisor: { usuarioId: "u1", nombre: "Ana Pérez" },
+      tieneFeedback: false,
     };
 
     listener.handleHitoCreated({ branchId: "b1", hito, autorId: "u1", estadoAnterior: "Enviado", usuarioId: "u1", recruiterUsuarioId: null } satisfies HitoCreatedEvent);

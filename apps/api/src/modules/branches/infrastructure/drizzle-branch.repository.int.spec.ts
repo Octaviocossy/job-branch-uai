@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
-import type { CreateApplicationInput, CreateFeedbackInput, CvVersionEstado } from "@repo/models";
+import type { CreateApplicationInput, CvVersionEstado } from "@repo/models";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { applications, cvVersions, empresas, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, feedback as feedbackTable, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
-import type { NuevoHito } from "../domain/branch.repository";
-import { CvNoDisponibleError, DestinoDeClonInvalidoError } from "../domain/errors/postulacion.errors";
+import type { NuevoFeedback, NuevoHito } from "../domain/branch.repository";
+import { CvNoDisponibleError, DestinoDeClonInvalidoError, FeedbackExistenteError } from "../domain/errors/postulacion.errors";
 import { DrizzleBranchRepository } from "./drizzle-branch.repository";
 
 const CV_VERSION_NAME = "v1.0 — Fullstack General";
@@ -104,15 +104,16 @@ describe("DrizzleBranchRepository", () => {
 
   const hoy = () => new Date().toISOString().slice(0, 10);
 
-  const feedbackDe = (hitoId: string): CreateFeedbackInput => ({
-    hitoId,
+  const unFeedback: NuevoFeedback = {
     fechaEntrevista: "2024-05-05",
-    tipoEntrevista: "Técnica",
-    scoreTecnico: 8,
-    scoreCultura: 7,
-    comentarios: "Buen desempeño",
-    habilidadesFaltantes: [],
-  });
+    tipoEntrevista: "Entrevista Técnica",
+    scoreTecnico: 4,
+    scoreCultura: 5,
+    fortalezas: "Buen desempeño",
+    debilidades: "Poca experiencia en la nube",
+    veredicto: "Avanza",
+    habilidadesFaltantes: ["AWS"],
+  };
 
   function primerHito(timeline: { id: string }[]) {
     const id = timeline[0]?.id;
@@ -274,14 +275,37 @@ describe("DrizzleBranchRepository", () => {
       expect(result?.application.timeline.map(({ tipo }) => tipo)).toEqual(["Postulación", "RRHH", "Entrevista Técnica"]);
     });
 
-    it("addFeedback attaches feedback to a hito of the branch", async () => {
+    it("addFeedback attaches feedback to a hito of the branch, which the timeline then tells and findFeedback reads back", async () => {
       const branch = await repo.create(userId, baseInput());
       const hitoId = primerHito(branch.timeline);
 
-      const feedback = await repo.addFeedback(branch.id, hitoId, userId, feedbackDe(hitoId));
+      const feedback = await repo.addFeedback(branch.id, hitoId, userId, unFeedback);
 
-      expect(feedback?.hitoId).toBe(hitoId);
-      expect(feedback?.scoreTecnico).toBe(8);
+      expect(feedback).toEqual({ id: expect.any(String), hitoId, ...unFeedback });
+      await expect(repo.findFeedback(branch.id, hitoId, userId)).resolves.toEqual(feedback);
+      await expect(repo.findById(branch.id, userId)).resolves.toMatchObject({ timeline: [{ id: hitoId, tieneFeedback: true }] });
+    });
+
+    it("stores the three texts encrypted", async () => {
+      const branch = await repo.create(userId, baseInput());
+      const hitoId = primerHito(branch.timeline);
+
+      await repo.addFeedback(branch.id, hitoId, userId, unFeedback);
+      const [fila] = await db.select().from(feedbackTable).where(eq(feedbackTable.hitoId, hitoId));
+
+      for (const campo of ["fortalezas", "debilidades", "veredicto"] as const) {
+        expect(fila?.[campo]).not.toContain(unFeedback[campo]);
+      }
+      expect(fila?.habilidadesFaltantes).toEqual(["AWS"]);
+    });
+
+    it("refuses a second Feedback on one hito", async () => {
+      const branch = await repo.create(userId, baseInput());
+      const hitoId = primerHito(branch.timeline);
+      await repo.addFeedback(branch.id, hitoId, userId, unFeedback);
+
+      await expect(repo.addFeedback(branch.id, hitoId, userId, { ...unFeedback, veredicto: "Otro" })).rejects.toBeInstanceOf(FeedbackExistenteError);
+      await expect(repo.findFeedback(branch.id, hitoId, userId)).resolves.toMatchObject({ veredicto: "Avanza" });
     });
 
     it("refuses every write to a stranger", async () => {
@@ -292,7 +316,7 @@ describe("DrizzleBranchRepository", () => {
       await expect(repo.clone(branch.id, stranger, { destino: "externa", company: "Globant", role: "SRE" })).resolves.toBeNull();
       await expect(repo.archive(branch.id, stranger, "Motivo")).resolves.toBeNull();
       await expect(repo.addHito(branch.id, stranger, hitoRrhh)).resolves.toBeNull();
-      await expect(repo.addFeedback(branch.id, hitoId, stranger, feedbackDe(hitoId))).resolves.toBeNull();
+      await expect(repo.addFeedback(branch.id, hitoId, stranger, unFeedback)).resolves.toBeNull();
     });
   });
 
@@ -322,14 +346,26 @@ describe("DrizzleBranchRepository", () => {
 
       await expect(repo.archive(ramaId, userId, "Motivo")).resolves.toBeNull();
       await expect(repo.addHito(ramaId, userId, hitoRrhh)).resolves.toBeNull();
-      await expect(repo.addFeedback(ramaId, hitoId, userId, feedbackDe(hitoId))).resolves.toBeNull();
+      await expect(repo.addFeedback(ramaId, hitoId, userId, unFeedback)).resolves.toBeNull();
       await expect(repo.clone(ramaId, userId, { destino: "publicada", vacanteId: otra })).resolves.toBeNull();
       await expect(repo.findById(ramaId, userId)).resolves.toMatchObject({ id: ramaId, status: "Enviado", archived: false });
     });
 
+    it("never tells its Postulante the Recruiter's Feedback, nor that there is one", async () => {
+      await repo.addFeedback(ramaId, hitoId, recruiterId, unFeedback);
+
+      await expect(repo.findFeedback(ramaId, hitoId, userId)).resolves.toBeNull();
+      await expect(repo.findFeedback(ramaId, hitoId, recruiterId)).resolves.toMatchObject({ hitoId, veredicto: "Avanza" });
+      await expect(repo.findById(ramaId, userId)).resolves.toMatchObject({ timeline: [{ tieneFeedback: false }, { tieneFeedback: false }] });
+      await expect(repo.findById(ramaId, recruiterId)).resolves.toMatchObject({ timeline: [{ tieneFeedback: true }, { tieneFeedback: false }] });
+
+      const [enLaLista] = await repo.findAllByUser(userId);
+      expect(enLaLista?.timeline.map(({ tieneFeedback }) => tieneFeedback)).toEqual([false, false]);
+    });
+
     it("lets the responsible Recruiter add a hito and its feedback, and archive", async () => {
       await expect(repo.addHito(ramaId, recruiterId, hitoRrhh)).resolves.toMatchObject({ application: { status: "RRHH" } });
-      await expect(repo.addFeedback(ramaId, hitoId, recruiterId, feedbackDe(hitoId))).resolves.toMatchObject({ hitoId });
+      await expect(repo.addFeedback(ramaId, hitoId, recruiterId, unFeedback)).resolves.toMatchObject({ hitoId });
       await expect(repo.archive(ramaId, recruiterId, "Motivo")).resolves.toMatchObject({ application: { status: "RRHH", archived: true } });
     });
 

@@ -75,6 +75,22 @@ export class PostulacionFinalizadaError extends PostulacionError {
   }
 }
 
+export class HitoNoEvaluableError extends PostulacionError {
+  readonly codigo = "HITO_NO_EVALUABLE";
+
+  constructor() {
+    super("Solo las entrevistas de RRHH y técnicas llevan feedback.");
+  }
+}
+
+export class FeedbackExistenteError extends PostulacionError {
+  readonly codigo = "FEEDBACK_EXISTENTE";
+
+  constructor() {
+    super("Este hito ya tiene su feedback.");
+  }
+}
+
 export class RamaSinResponsableError extends PostulacionError {
   readonly codigo = "POSTULACION_EXTERNA";
 

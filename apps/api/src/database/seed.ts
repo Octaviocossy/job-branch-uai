@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { type ApplicationStatus, TERMINAL_STATUSES } from "@repo/models";
+import { type ApplicationStatus, type CreateFeedbackInput, TERMINAL_STATUSES } from "@repo/models";
 import bcrypt from "bcrypt";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -39,45 +39,42 @@ function registradoEl(date: string, posicion: number): Date {
   return new Date(Date.parse(`${date}T12:00:00Z`) + posicion * 60_000);
 }
 
-const FEEDBACK_BY_COMPANY: Record<
-  string,
-  {
-    hitoStatus: string;
-    fechaEntrevista: string;
-    tipoEntrevista: "tecnica" | "cultural";
-    scoreTecnico: number;
-    scoreCultura: number;
-    comentarios: string;
-    habilidadesFaltantes: string[];
-  }
-> = {
+/** The demo Postulante's own post-mortems, one on the technical interview of each of these processes. */
+const FEEDBACK_BY_COMPANY: Record<string, CreateFeedbackInput> = {
   "Mercado Libre": {
-    hitoStatus: "Entrevista Técnica",
-    fechaEntrevista: "2024-05-04",
-    tipoEntrevista: "tecnica",
-    scoreTecnico: 8,
-    scoreCultura: 7,
-    comentarios: "Buen manejo de React y TypeScript; resolvió con solidez los problemas de whiteboard.",
+    scoreTecnico: 4,
+    scoreCultura: 4,
+    fortalezas: "Buen manejo de React y TypeScript; resolví con solidez los problemas de whiteboard.",
+    debilidades: "Poca práctica con infraestructura en la nube.",
+    veredicto: "Buena entrevista: repasar AWS antes de la próxima instancia.",
     habilidadesFaltantes: ["AWS avanzado"],
   },
   "Santander Tech": {
-    hitoStatus: "Entrevista Técnica",
-    fechaEntrevista: "2024-04-02",
-    tipoEntrevista: "tecnica",
-    scoreTecnico: 9,
-    scoreCultura: 9,
-    comentarios: "Entrevista técnica sólida; buen liderazgo demostrado en preguntas de arquitectura.",
+    scoreTecnico: 5,
+    scoreCultura: 5,
+    fortalezas: "Liderazgo demostrado en las preguntas de arquitectura.",
+    debilidades: "Respuestas largas cuando la pregunta pedía un ejemplo corto.",
+    veredicto: "Entrevista técnica sólida.",
     habilidadesFaltantes: [],
   },
   Ualá: {
-    hitoStatus: "Entrevista Técnica",
-    fechaEntrevista: "2024-05-08",
-    tipoEntrevista: "tecnica",
-    scoreTecnico: 7,
-    scoreCultura: 8,
-    comentarios: "Buen dominio de React; se sugiere reforzar microservicios y Kotlin en el backend.",
+    scoreTecnico: 3,
+    scoreCultura: 4,
+    fortalezas: "Buen dominio de React.",
+    debilidades: "Poca experiencia en el backend que usan.",
+    veredicto: "Reforzar microservicios y Kotlin.",
     habilidadesFaltantes: ["Kotlin", "Microservicios"],
   },
+};
+
+/** What the demo Recruiter wrote about the demo Postulante's technical interview for one of their vacancies. */
+const FEEDBACK_DEL_RECRUITER: CreateFeedbackInput = {
+  scoreTecnico: 4,
+  scoreCultura: 5,
+  fortalezas: "Diseñó bien la API y explicó sus decisiones.",
+  debilidades: "Poca experiencia operando servicios en producción.",
+  veredicto: "Sigue en el proceso.",
+  habilidadesFaltantes: ["Kubernetes"],
 };
 
 /** Never a `borrador`: every seeded version has a file. */
@@ -401,7 +398,20 @@ async function seedCvVersions(db: Executor, cipher: Cipher, usuarioId: string, v
   return cvVersionsByName;
 }
 
-async function seedApplications(db: Executor, usuarioId: string, cvVersionsByName: Map<string, string>) {
+/** A seeded Feedback, stored as the repository stores one: the Hito's date and type, and the three texts encrypted. */
+async function seedFeedback(db: Executor, cipher: Cipher, hito: typeof schema.hitos.$inferSelect, feedback: CreateFeedbackInput) {
+  await db.insert(schema.feedback).values({
+    ...feedback,
+    hitoId: hito.id,
+    fechaEntrevista: hito.date,
+    tipoEntrevista: hito.tipo,
+    fortalezas: cipher.encryptText(feedback.fortalezas),
+    debilidades: cipher.encryptText(feedback.debilidades),
+    veredicto: cipher.encryptText(feedback.veredicto),
+  });
+}
+
+async function seedApplications(db: Executor, cipher: Cipher, usuarioId: string, cvVersionsByName: Map<string, string>) {
   let recordatorioCount = 0;
   let feedbackCount = 0;
 
@@ -482,16 +492,8 @@ async function seedApplications(db: Executor, usuarioId: string, cvVersionsByNam
         throw new Error(`Failed to seed hito for ${application.company}`);
       }
 
-      if (feedbackConfig && hito.status === feedbackConfig.hitoStatus) {
-        await db.insert(schema.feedback).values({
-          hitoId: createdHito.id,
-          fechaEntrevista: feedbackConfig.fechaEntrevista,
-          tipoEntrevista: feedbackConfig.tipoEntrevista,
-          scoreTecnico: feedbackConfig.scoreTecnico,
-          scoreCultura: feedbackConfig.scoreCultura,
-          comentarios: feedbackConfig.comentarios,
-          habilidadesFaltantes: [...feedbackConfig.habilidadesFaltantes],
-        });
+      if (feedbackConfig && hito.tipo === "Entrevista Técnica") {
+        await seedFeedback(db, cipher, createdHito, feedbackConfig);
         feedbackCount += 1;
       }
     }
@@ -553,14 +555,30 @@ async function seedRamaPublicada(db: Executor, { vacante, postulanteId, recruite
     ...pasos.map((paso) => ({ ...paso, autorId: recruiterUsuarioId })),
   ];
 
+  const registrados: (typeof schema.hitos.$inferSelect)[] = [];
+
   for (const [posicion, hito] of hitos.entries()) {
     // Noon of today may still be ahead, so what happens today takes the database's clock.
-    await db.insert(schema.hitos).values({ ...hito, ramaId: rama.id, registradoEn: hito.date < hoy ? registradoEl(hito.date, posicion) : undefined });
+    const [registrado] = await db
+      .insert(schema.hitos)
+      .values({ ...hito, ramaId: rama.id, registradoEn: hito.date < hoy ? registradoEl(hito.date, posicion) : undefined })
+      .returning();
+
+    if (!registrado) {
+      throw new Error(`Failed to seed hito of the application to ${vacante.titulo}`);
+    }
+
+    registrados.push(registrado);
   }
+
+  return registrados;
 }
 
-/** One vacancy per state, the demo Postulante's alert that matches them, and applications to the four that were published. */
-async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postulanteId: string, cvVersionId: string) {
+/**
+ * One vacancy per state, the demo Postulante's alert that matches them, and applications to the four that were published.
+ * Returns how many Feedback entries it wrote.
+ */
+async function seedPublicaciones(db: Executor, cipher: Cipher, recruiterUsuarioId: string, postulanteId: string, cvVersionId: string) {
   const hoy = hoyArgentina();
   const [empresa] = await db.insert(schema.empresas).values({ nombre: "JobBranch Demo", industria: "Tecnología" }).returning();
 
@@ -615,7 +633,7 @@ async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postu
     aplicadaEl: addDays(hoy, -20),
     pasos: [{ tipo: "RRHH", status: "RRHH", date: addDays(hoy, -10), daysInStage: 10 }],
   });
-  await seedRamaPublicada(db, {
+  const conEntrevista = await seedRamaPublicada(db, {
     ...partes,
     vacante: pausada,
     aplicadaEl: addDays(hoy, -30),
@@ -630,14 +648,24 @@ async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postu
     aplicadaEl: addDays(hoy, -35),
     pasos: [{ tipo: "Candidato Rechazado", status: "Rechazado", date: addDays(hoy, -21), daysInStage: 14, observaciones: "Buscamos más experiencia en Java para este puesto." }],
   });
+
+  const entrevista = conEntrevista.find(({ tipo }) => tipo === "Entrevista Técnica");
+
+  if (!entrevista) {
+    throw new Error("The demo technical interview is missing");
+  }
+
+  await seedFeedback(db, cipher, entrevista, FEEDBACK_DEL_RECRUITER);
+
+  return 1;
 }
 
 async function main() {
-  // Before anything is written: without the key of the API, the demo CVs could not be opened (ADR-0102).
+  // Before anything is written: without the key of the API, the demo CVs and Feedback could not be read (ADR-0102).
   const clave = envSchema.shape.ENCRYPTION_KEY.safeParse(process.env.ENCRYPTION_KEY);
 
   if (!clave.success) {
-    throw new Error("ENCRYPTION_KEY is missing or is not 32 bytes in base64: the seed needs it to encrypt the demo CVs (apps/api/.env.example).");
+    throw new Error("ENCRYPTION_KEY is missing or is not 32 bytes in base64: the seed needs it to encrypt the demo CVs and Feedback (apps/api/.env.example).");
   }
 
   const cipher = Cipher.fromBase64(clave.data);
@@ -686,10 +714,10 @@ async function main() {
       throw new Error("The demo CV version is missing");
     }
 
-    const resumen = await seedApplications(tx, demoUser.id, cvVersionsByName);
-    await seedPublicaciones(tx, demoRecruiter.id, demoUser.id, cvVersionId);
+    const resumen = await seedApplications(tx, cipher, demoUser.id, cvVersionsByName);
+    const delRecruiter = await seedPublicaciones(tx, cipher, demoRecruiter.id, demoUser.id, cvVersionId);
 
-    return resumen;
+    return { ...resumen, feedbackCount: resumen.feedbackCount + delRecruiter };
   });
 
   await pool.end();

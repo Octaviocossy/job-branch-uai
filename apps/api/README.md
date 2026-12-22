@@ -77,7 +77,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (76 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (77 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -93,6 +93,7 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter¹ |
 | `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter¹ |
 | `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter¹ |
+| `GET /branches/:id/hitos/:hitoId/feedback` | `branch.viewFeedback` | CU-08 | postulante¹, recruiter¹ |
 | `GET /branches/:id/cv` | `branch.viewCv` | CU-16 | recruiter⁴ |
 | `GET /admin/branches` | `branch.listAll` | CU-09, CU-12 | administrador³ |
 | `POST /admin/branches/:id/reassign` | `branch.reassign` | CU-12 | administrador³ |
@@ -170,7 +171,9 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 
 ⁵ From the first Application that uses a CvVersion, its `name`, cover letter and file are frozen (invariant 27): changing one, or uploading a file, answers 409 `CV_EN_USO`.
 
-The CV file and the cover letter are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
+The CV file, the cover letter and a Feedback's strengths, weaknesses and verdict are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
+
+`analytics` covers the caller's own branches, or, for a Recruiter, the branches assigned to them; archived ones included.
 
 The matrix decides **which action** a caller may perform; the use case decides **on which data** — a Postulante's own branches and CV versions are scoped by owner in the use case, never in the Composite. The Administrador changes the matrix at runtime (groups and a Persona's roots); Acciones, Formularios and Modulos are seed data, because an Accion is bound to an endpoint in code. A change applies from each Persona's next login.
 

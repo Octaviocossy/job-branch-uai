@@ -98,6 +98,30 @@ describe("Publicaciones y postulaciones (e2e)", () => {
     await post(otro, `/vacantes/${id}/pausar`).expect(404);
   });
 
+  it("takes one Feedback per interview from the Recruiter and keeps it from the Postulante", async () => {
+    const { id } = await publicar();
+    const rama = (await postularse(id).expect(201)).body as Application;
+    await post(recruiter, `/branches/${rama.id}/hitos`, { tipo: "RRHH", date: "2026-12-21" }).expect(201);
+    const antes = (await get(recruiter, `/branches/${rama.id}`).expect(200)).body as Application;
+    const ruta = `/branches/${rama.id}/hitos/${antes.timeline.at(-1)?.id}/feedback`;
+    const feedback = { scoreTecnico: 4, scoreCultura: 5, fortalezas: "Comunica bien", debilidades: "Poca nube", veredicto: "Avanza", habilidadesFaltantes: ["AWS"] };
+
+    await post(recruiter, ruta, { ...feedback, scoreTecnico: 6 }).expect(400);
+    await post(postulante, ruta, feedback).expect(404);
+    const guardado = (await post(recruiter, ruta, feedback).expect(201)).body;
+    expect(guardado).toMatchObject({ ...feedback, tipoEntrevista: "RRHH", fechaEntrevista: "2026-12-21" });
+    const repetido = await post(recruiter, ruta, feedback).expect(409);
+    expect(repetido.body.codigo).toBe("FEEDBACK_EXISTENTE");
+    expect((await get(recruiter, ruta).expect(200)).body).toEqual(guardado);
+
+    // The Postulante of a published branch reads neither the Feedback nor that there is one (invariant 26).
+    await get(postulante, ruta).expect(404);
+    const vista = (await get(postulante, `/branches/${rama.id}`).expect(200)).body as Application;
+    expect(vista.timeline.map(({ tieneFeedback }) => tieneFeedback)).toEqual([false, false, false]);
+    expect((await get(postulante, "/analytics/overview").expect(200)).body.gaps).toEqual([]);
+    expect((await get(recruiter, "/analytics/overview").expect(200)).body.gaps).toMatchObject([{ skill: "AWS", missingCount: 1 }]);
+  });
+
   it("turns an application into a branch that both read and only the Recruiter works on", async () => {
     const { id } = await publicar();
     const rama = (await postularse(id).expect(201)).body as Application;

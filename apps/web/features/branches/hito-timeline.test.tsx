@@ -13,6 +13,7 @@ const HITO: Hito = {
   registradoEn: new Date(2024, 4, 3, 15, 5).toISOString(),
   emisor: { usuarioId: "8c1f1f0e-8f3a-4d1e-9c55-3d2a9a7e2b10", nombre: "Grace Hopper" },
   observaciones: "Buscamos más experiencia en Java.",
+  tieneFeedback: false,
 };
 
 describe("HitoTimeline", () => {
@@ -23,6 +24,12 @@ describe("HitoTimeline", () => {
     expect(screen.getByText("2 may")).toBeInTheDocument();
     expect(screen.getByText("Registrado por Grace Hopper · 3 may 2024, 15:05")).toBeInTheDocument();
     expect(screen.getByText("Buscamos más experiencia en Java.")).toBeInTheDocument();
+  });
+
+  it("puts under each Hito what the caller may do with it", () => {
+    render(<HitoTimeline timeline={[HITO, { ...HITO, id: "h2", tipo: "RRHH" }]} renderActions={(hito) => <button type="button">Acción de {hito.tipo}</button>} />);
+
+    expect(screen.getAllByRole("button").map((boton) => boton.textContent)).toEqual(["Acción de Candidato Rechazado", "Acción de RRHH"]);
   });
 
   it("shows the issuer and no text when there is none", () => {

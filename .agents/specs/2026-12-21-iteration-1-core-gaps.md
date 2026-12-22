@@ -33,7 +33,7 @@ the database were not.
 | G11 | The Output Profile is not used when creating a branch, and a `borrador` or `archivado` CvVersion is accepted (breaks invariant 7) | RF16 |
 | G12 | CV profiles cannot be archived from the web, unarchived, edited, or have their file viewed | RF01, RF16 |
 | G13 | No cover letters, no encryption of CVs and feedback, no mobile layout | RF01, §8 |
-| G14 | `backup` and `chat` endpoints carry no Accion, so any logged-in user passes the permission check (breaks invariant 10; `endpoint-permissions.audit.spec.ts` fails on `main`). Chat attachments are served without a session, and the restore deletes `formularios` before `componentes`, which references it | RF15 |
+| G14 | `backup` and `chat` endpoints carried no Accion, so any logged-in user passed the permission check (invariant 10): closed by PR #38. Still open, in issue #39: chat attachments are served without a session, and the restore deletes `formularios` before `componentes`, which references it | RF15 |
 
 ## Settled Decisions
 
@@ -53,7 +53,7 @@ the database were not.
 | 12 | How are users notified? | Recordatorio plus counters in the menu | The document draws no notification class |
 | 13 | Where is the inactivity period configured? | Two global values in the API's environment, 7 and 15 days by default | A server job cannot depend on a per-screen choice; needs no new table |
 | 14 | What happens to existing development data? | It is reset with a rewritten seed: Recruiters, Vacantes and branches ready to demonstrate. Nothing is deleted until each developer runs the command | It is example data; converting it costs more than it is worth |
-| 15 | How is the work delivered? | G14 first, as its own issue; then one epic per iteration, each with its PR | G14 is open on `main` now; iteration 2 depends on decision 4 |
+| 15 | How is the work delivered? | G14 first, as its own issue; then one epic per iteration, each with its PR | What is left of G14 (issue #39) is open on `main` now; iteration 2 depends on decision 4 |
 | 16 | Derived: what does the Postulante lose? | Follow-up and every branch edit. They keep applying, reading their branches, CV profiles, analytics and the chat | Decision 4 and CU-13; ends the interim grants of the 2026-10-12 spec (its decisions 16 and 29) |
 | 17 | Derived: who reassigns and reactivates? | The Administrador, on a branches screen of their own | RF_Core_12 rule 4 and RF_Core_09 flow A |
 | 18 | Derived: is `Archivado` a status? | No. Archiving clears an active flag and keeps the last status; it asks for confirmation and a reason, recorded as a Hito | RF_Core_09's `isActiva`; closes G10 |

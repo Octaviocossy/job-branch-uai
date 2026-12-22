@@ -44,6 +44,7 @@ yarn-error.log*
 .agents/harness.config
 .agents/parallel.config
 .claude/settings.local.json
+.claude/scheduled_tasks.lock
 
 #Scripts
 **/backups/*.sql

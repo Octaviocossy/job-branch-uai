@@ -69,6 +69,8 @@ const API_BASE_URL =
 
 interface ApplicationChatProps {
   applicationId: string;
+  /** Whether the Persona may send messages; without it the chat is read-only. */
+  canCompose: boolean;
   currentUserId: string;
   currentUserName?: string;
   otherPartyName?: string;
@@ -207,6 +209,7 @@ function WhatsAppTicks({ receipt }: { receipt: DeliveryReceipt }) {
 
 export function ApplicationChat({
   applicationId,
+  canCompose,
   currentUserId,
   currentUserName = "Vos",
   otherPartyName = "Contacto del proceso",
@@ -450,12 +453,14 @@ export function ApplicationChat({
                   <MessageSquare className="h-5 w-5" />
                 </div>
                 <p className="font-semibold text-foreground text-sm">
-                  Iniciá la conversación
+                  {canCompose ? "Iniciá la conversación" : "Todavía no hay mensajes"}
                 </p>
-                <p className="mt-1 max-w-60 text-muted-foreground text-xs">
-                  Escribí un mensaje, enviá emojis o compartí archivos del
-                  proceso.
-                </p>
+                {canCompose && (
+                  <p className="mt-1 max-w-60 text-muted-foreground text-xs">
+                    Escribí un mensaje, enviá emojis o compartí archivos del
+                    proceso.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="space-y-1">
@@ -579,162 +584,164 @@ export function ApplicationChat({
           </div>
 
           {/* Composer */}
-          <form
-            onSubmit={handleSubmit}
-            className="relative border-border border-t bg-card transition-colors focus-within:border-t-2 focus-within:border-t-primary"
-          >
-            {showEmojiPicker && (
-              <div className="mx-2.5 mt-2 rounded-lg border border-border bg-card p-2 shadow-lg">
-                <div className="mb-1.5 flex items-center justify-between px-1">
-                  <span className="font-medium text-[11px] text-muted-foreground">
-                    Emojis rápidos
-                  </span>
+          {canCompose && (
+            <form
+              onSubmit={handleSubmit}
+              className="relative border-border border-t bg-card transition-colors focus-within:border-t-2 focus-within:border-t-primary"
+            >
+              {showEmojiPicker && (
+                <div className="mx-2.5 mt-2 rounded-lg border border-border bg-card p-2 shadow-lg">
+                  <div className="mb-1.5 flex items-center justify-between px-1">
+                    <span className="font-medium text-[11px] text-muted-foreground">
+                      Emojis rápidos
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowEmojiPicker(false)}
+                      className="rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      aria-label="Cerrar emojis"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1">
+                    {QUICK_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => handleInsertEmoji(emoji)}
+                        className="flex h-8 w-full items-center justify-center rounded-md text-base transition-colors hover:bg-secondary"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {attachedFile && (
+                <div className="mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/50 p-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {imagePreviewUrl ? (
+                      <img
+                        src={imagePreviewUrl}
+                        alt={attachedFile.name}
+                        className="h-10 w-10 shrink-0 rounded-md object-cover ring-1 ring-border"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground text-xs">
+                        {attachedFile.name}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {formatFileSize(attachedFile.size)} · máx. 10 MB
+                      </p>
+                    </div>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => setShowEmojiPicker(false)}
-                    className="rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    aria-label="Cerrar emojis"
+                    onClick={clearAttachment}
+                    className="shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                    aria-label="Quitar adjunto"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
+              )}
 
-                <div className="grid grid-cols-7 gap-1">
-                  {QUICK_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => handleInsertEmoji(emoji)}
-                      className="flex h-8 w-full items-center justify-center rounded-md text-base transition-colors hover:bg-secondary"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
+              <div className="p-2.5 pb-1.5">
+                <textarea
+                  ref={textareaRef}
+                  rows={2}
+                  value={contenido}
+                  onChange={(event) => {
+                    setLocalError(null);
+                    setContenido(event.target.value);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Escribí un mensaje..."
+                  maxLength={4000}
+                  disabled={sendMessage.isPending}
+                  className="w-full resize-none rounded-lg bg-secondary/50 px-3 py-2 text-foreground text-sm placeholder:text-muted-foreground focus:bg-secondary/70 focus:outline-none"
+                />
               </div>
-            )}
 
-            {attachedFile && (
-              <div className="mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/50 p-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  {imagePreviewUrl ? (
-                    <img
-                      src={imagePreviewUrl}
-                      alt={attachedFile.name}
-                      className="h-10 w-10 shrink-0 rounded-md object-cover ring-1 ring-border"
-                    />
-                  ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                      <FileText className="h-4 w-4" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground text-xs">
-                      {attachedFile.name}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">
-                      {formatFileSize(attachedFile.size)} · máx. 10 MB
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={clearAttachment}
-                  className="shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  aria-label="Quitar adjunto"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            <div className="p-2.5 pb-1.5">
-              <textarea
-                ref={textareaRef}
-                rows={2}
-                value={contenido}
-                onChange={(event) => {
-                  setLocalError(null);
-                  setContenido(event.target.value);
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder="Escribí un mensaje..."
-                maxLength={4000}
-                disabled={sendMessage.isPending}
-                className="w-full resize-none rounded-lg bg-secondary/50 px-3 py-2 text-foreground text-sm placeholder:text-muted-foreground focus:bg-secondary/70 focus:outline-none"
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ALLOWED_EXTENSIONS.join(",")}
+                onChange={handleFileChange}
+                className="hidden"
               />
-            </div>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={ALLOWED_EXTENSIONS.join(",")}
-              onChange={handleFileChange}
-              className="hidden"
-            />
+              <div className="flex items-center justify-between border-border/60 border-t px-2.5 py-2">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowEmojiPicker((prev) => !prev)}
+                    title="Insertar emoji"
+                    aria-label="Insertar emoji"
+                    className={cn(
+                      "flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground",
+                      showEmojiPicker && "bg-secondary text-primary",
+                    )}
+                  >
+                    <Smile className="h-4 w-4" />
+                  </button>
 
-            <div className="flex items-center justify-between border-border/60 border-t px-2.5 py-2">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setShowEmojiPicker((prev) => !prev)}
-                  title="Insertar emoji"
-                  aria-label="Insertar emoji"
-                  className={cn(
-                    "flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground",
-                    showEmojiPicker && "bg-secondary text-primary",
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Adjuntar archivo (PDF, DOCX, ZIP, RAR · máx. 10 MB)"
+                    aria-label="Adjuntar archivo"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Adjuntar imagen (PNG, JPG, WEBP · máx. 10 MB)"
+                    aria-label="Adjuntar imagen"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  >
+                    <ImageIcon className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!canSend}
+                  className="h-7 rounded-full px-3.5 font-semibold text-xs"
+                >
+                  {sendMessage.isPending ? (
+                    <>
+                      <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
+                      Enviando
+                    </>
+                  ) : (
+                    "Enviar"
                   )}
-                >
-                  <Smile className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  title="Adjuntar archivo (PDF, DOCX, ZIP, RAR · máx. 10 MB)"
-                  aria-label="Adjuntar archivo"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                >
-                  <Paperclip className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  title="Adjuntar imagen (PNG, JPG, WEBP · máx. 10 MB)"
-                  aria-label="Adjuntar imagen"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                >
-                  <ImageIcon className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
 
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!canSend}
-                className="h-7 rounded-full px-3.5 font-semibold text-xs"
-              >
-                {sendMessage.isPending ? (
-                  <>
-                    <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
-                    Enviando
-                  </>
-                ) : (
-                  "Enviar"
-                )}
-              </Button>
-            </div>
-
-            {sendError && (
-              <p className="flex items-center gap-1.5 px-3 pb-2 text-destructive text-xs">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                {sendError}
-              </p>
-            )}
-          </form>
+              {sendError && (
+                <p className="flex items-center gap-1.5 px-3 pb-2 text-destructive text-xs">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {sendError}
+                </p>
+              )}
+            </form>
+          )}
         </>
       )}
     </div>

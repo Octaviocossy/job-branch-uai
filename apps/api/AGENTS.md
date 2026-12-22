@@ -55,6 +55,8 @@ Feature modules live under `src/modules/`, one per bounded concern:
 - `security` — the persisted permission matrix: Composite (`ComponentePermiso`,
   `GrupoPermisos`, `Accion`), one `MatrizPermisosFactory` per role, the seed catalog
   `domain/catalogo-matriz.ts`, the boot/seed sync, and the Administrador's matrix endpoints.
+- `chat` — the messages between the Postulante and the Recruiter of a branch.
+- `backup` — database backup and restore (Administrador only), plus a daily automatic backup.
 - `cv-versions`, `branches`, `analytics`, `followup`, `health`.
 
 `modules/persona/` follows the same use-case layout as every other module

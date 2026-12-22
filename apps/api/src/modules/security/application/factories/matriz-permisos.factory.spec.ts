@@ -48,8 +48,8 @@ describe("PostulanteMatrizFactory", () => {
     }
   });
 
-  it("holds every branch.*, cv.*, followup.* and analytics.overview code, plus the account", () => {
-    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.viewMatrix", "branch.", "cv.", "followup.", "analytics.").sort());
+  it("holds every branch.*, chat.*, cv.*, followup.* and analytics.overview code, plus the account", () => {
+    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "cv.", "followup.", "analytics.").sort());
   });
 
   it("holds no matrix-administration or usuario.* code", () => {
@@ -74,8 +74,8 @@ describe("PostulanteMatrizFactory", () => {
 describe("RecruiterMatrizFactory", () => {
   const factory = new RecruiterMatrizFactory(makeComponenteRepository());
 
-  it("holds every branch.*, followup.*, analytics.overview, auth.* and security.viewMatrix code", () => {
-    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.viewMatrix", "branch.", "followup.", "analytics.").sort());
+  it("holds every branch.*, chat.*, followup.*, analytics.overview, auth.* and security.viewMatrix code", () => {
+    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "followup.", "analytics.").sort());
   });
 
   it("holds no cv.* code", () => {
@@ -93,12 +93,21 @@ describe("RecruiterMatrizFactory", () => {
 describe("AdministradorMatrizFactory", () => {
   const factory = new AdministradorMatrizFactory(makeComponenteRepository());
 
-  it("holds auth.*, security.* and usuario.* only", () => {
-    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.", "usuario.").sort());
+  it("holds auth.*, security.*, usuario.* and backup.* only", () => {
+    expect(accionesDe(factory)).toEqual(conPrefijo("auth.", "security.", "usuario.", "backup.").sort());
   });
 
-  it("holds no branch.*, cv.*, followup.* or analytics.* code", () => {
-    expect(accionesDe(factory).filter((codigo) => /^(branch|cv|followup|analytics)\./.test(codigo))).toEqual([]);
+  it("holds no branch.*, chat.*, cv.*, followup.* or analytics.* code", () => {
+    expect(accionesDe(factory).filter((codigo) => /^(branch|chat|cv|followup|analytics)\./.test(codigo))).toEqual([]);
+  });
+});
+
+describe("backup.*", () => {
+  it("is held by the Administrador alone: a restore replaces every table", () => {
+    const factories = Object.values(crearFactories(makeComponenteRepository()));
+    const conRespaldos = factories.filter((factory) => accionesDe(factory).some((codigo) => codigo.startsWith("backup.")));
+
+    expect(conRespaldos.map((factory) => factory.tipo)).toEqual(["administrador"]);
   });
 });
 
@@ -161,6 +170,7 @@ describe("MatrizPermisosFactory", () => {
         GRUPOS.PIPELINE_CLONAR,
         GRUPOS.PIPELINE_HITOS,
         GRUPOS.PIPELINE_ARCHIVAR,
+        GRUPOS.PIPELINE_CHAT,
       ]
         .map((grupo) => grupo.id)
         .sort(),

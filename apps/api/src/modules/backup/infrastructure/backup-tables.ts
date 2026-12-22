@@ -37,6 +37,8 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "suscripcionCoincidencias", table: schema.suscripcionCoincidencias },
   { name: "notificaciones", table: schema.notificaciones },
   { name: "preferenciasNotificacion", table: schema.preferenciasNotificacion },
+  { name: "branchAudit", table: schema.branchAudit },
+  { name: "chatAudit", table: schema.chatAudit },
 ];
 
 type Row = Record<string, unknown>;

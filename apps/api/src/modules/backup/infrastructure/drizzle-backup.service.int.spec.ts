@@ -170,6 +170,14 @@ describe("DrizzleBackupService", () => {
       .values({ respuestaId: respuesta.id, evaluadorUsuarioId: usuario.id, fechaCorreccion: new Date("2026-12-02T14:00:00Z"), observaciones: "cifrado", puntajeAjustado: 70 });
     await db.insert(schema.resultadosTecnologia).values({ evaluacionId: evaluacion.id, tecnologia: "Node.js", puntajeObtenido: 70, puntajeMaximo: 100, aprobada: true });
     await db.insert(schema.recordatorios).values({ ramaId: application.id, fechaVencimiento: "2026-12-31", evaluacionId: evaluacion.id });
+    await db.insert(schema.branchAudit).values({
+      branchId: application.id,
+      actorUserId: usuario.id,
+      action: "HITO_ADDED",
+      beforeSnapshot: { status: "Enviado", lastUpdated: "2026-12-01", techStack: ["Node.js"], location: null },
+      afterSnapshot: { status: "RRHH", lastUpdated: "2026-12-02" },
+    });
+    await db.insert(schema.chatAudit).values({ branchId: application.id, actorUserId: usuario.id, action: "MESSAGE_SENT", messageCount: 1 });
 
     mkdirSync(join(uploads, "chat", application.id), { recursive: true });
     writeFileSync(join(uploads, "chat", application.id, "adjunto.png"), "imagen");

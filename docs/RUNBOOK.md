@@ -189,7 +189,7 @@ Iteration 1 added seven:
 | `0015_feedback_fields` | Adds the strengths, weaknesses and verdict of a Feedback, and allows one Feedback per Hito. |
 | `0016_feedback_drop_comentarios` | Drops `feedback.comentarios`. |
 
-Technical evaluations (iteration 2) added eight. Upgrading applies them with `db:migrate`; nothing is rebuilt and no new variable is needed:
+Technical evaluations (iteration 2) added eight; the last three rows came after. Upgrading applies them with `db:migrate`; nothing is rebuilt and no new variable is needed:
 
 | Migration | What it does |
 |-----------|--------------|
@@ -202,6 +202,8 @@ Technical evaluations (iteration 2) added eight. Upgrading applies them with `db
 | `0023_correcciones_manuales` | Creates `correcciones_manuales`. |
 | `0024_resultados_tecnologia` | Creates `resultados_tecnologia`. |
 | `0025_descripciones_en_espanol` | Puts the default descriptions of the permission groups in Spanish; the ones an Administrador changed stay. |
+| `0026_branch_chat_audit` | Creates `branch_audit` and `chat_audit`, the audit trails of branches and chat. |
+| `0027_otorgar_auditoria` | Gives the existing Administradores the "Auditoría" group. |
 
 The existing accounts see what `0018` and `0022` grant from their next login.
 

@@ -138,7 +138,7 @@ describe("Permission matrix administration (e2e)", () => {
   });
 
   describe("an Administrador", () => {
-    it("reads the catalog: 97 Acciones in 10 Modulos, each with the group that holds it", async () => {
+    it("reads the catalog: 99 Acciones in 10 Modulos, each with the group that holds it", async () => {
       const token = await adminToken();
 
       const response = await request(http).get("/security/catalog").set(con(token));
@@ -147,7 +147,7 @@ describe("Permission matrix administration (e2e)", () => {
       expect(response.status).toBe(200);
       expect(body).toHaveLength(10);
       const acciones = body.flatMap((modulo) => modulo.formularios.flatMap((formulario) => formulario.acciones));
-      expect(acciones).toHaveLength(97);
+      expect(acciones).toHaveLength(99);
       expect(acciones.find((accion) => accion.codigoAccion === "branch.list")?.grupo?.nombre).toBe("Tablero");
     });
 

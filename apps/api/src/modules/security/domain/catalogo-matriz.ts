@@ -98,6 +98,7 @@ export const GRUPOS = {
   PIPELINE_ARCHIVAR: { id: "f7879bb9-3eab-4300-8794-6407e3c84de5", nombre: "Archivar rama", descripcion: "CU-09", padreId: PIPELINE_ID },
   // Under Pipeline so every Persona that already holds that root gets the chat.
   PIPELINE_CHAT: { id: "8f35393c-2f72-4b12-81c3-13b511464e90", nombre: "Mensajes", descripcion: "Chat de una rama de aplicación", padreId: PIPELINE_ID },
+  PIPELINE_AUDITORIA: { id: "a6a06bd2-3f8f-4f0d-a9a0-ae0e62f9d3e1", nombre: "Auditoría", descripcion: "Historial de auditoría de ramas y chat", padreId: PIPELINE_ID },
   // Under Pipeline too: both parties of a branch read its evaluations.
   PIPELINE_EVALUACIONES: {
     id: "fc9ad591-9ec8-4bd0-b971-2319020f4bcc",
@@ -153,6 +154,8 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "chat.list", nombre: "Ver mensajes", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
   { codigoAccion: "chat.send", nombre: "Enviar mensaje", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
   { codigoAccion: "chat.viewAttachment", nombre: "Ver adjunto del chat", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
+  { codigoAccion: "audit.viewBranch", nombre: "Ver auditoría de ramas", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_AUDITORIA.id, cu: [] },
+  { codigoAccion: "audit.viewChat", nombre: "Ver auditoría del chat", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_AUDITORIA.id, cu: [] },
   { codigoAccion: "cv.list", nombre: "Listar versiones de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
   { codigoAccion: "cv.create", nombre: "Crear versión de CV", formularioId: formulariosPorClave.NUEVA_VERSION.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
   { codigoAccion: "cv.upload", nombre: "Subir archivo de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },

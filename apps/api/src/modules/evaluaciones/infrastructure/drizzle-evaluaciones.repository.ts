@@ -6,6 +6,7 @@ import type { Database } from "../../../database/database.module";
 import { entrevistaObtenida } from "../../../database/entrevista-obtenida";
 import {
   applications,
+  branchAudit,
   correccionesManuales,
   cvVersions,
   empresas,
@@ -155,7 +156,7 @@ async function conSusRamas(db: Conexion, cipher: Cipher, filas: readonly FilaEva
 async function guardarHitos(tx: Transaccion, evaluacion: EvaluacionTecnica, rama: RamaDeEvaluacion): Promise<void> {
   for (const { tipo, observaciones, autorId, momento } of evaluacion.tomarHitos()) {
     const fecha = hoyArgentina(momento);
-    await tx.insert(hitos).values({ ramaId: rama.id, date: fecha, status: rama.status, tipo, observaciones, autorId });
+    const [hito] = await tx.insert(hitos).values({ ramaId: rama.id, date: fecha, status: rama.status, tipo, observaciones, autorId }).returning({ id: hitos.id });
 
     if (tipo !== "Evaluación vencida") {
       await tx
@@ -163,6 +164,15 @@ async function guardarHitos(tx: Transaccion, evaluacion: EvaluacionTecnica, rama
         .set({ lastUpdated: fecha })
         .where(and(eq(applications.id, rama.id), lt(applications.lastUpdated, fecha)));
     }
+
+    await tx.insert(branchAudit).values({
+      branchId: rama.id,
+      actorUserId: autorId,
+      action: "EVALUATION_HITO_ADDED",
+      beforeSnapshot: { status: rama.status },
+      afterSnapshot: { status: rama.status, lastUpdated: fecha },
+      hitoId: hito?.id ?? null,
+    });
   }
 }
 

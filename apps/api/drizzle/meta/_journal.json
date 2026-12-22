@@ -183,6 +183,20 @@
       "when": 1797969909388,
       "tag": "0025_descripciones_en_espanol",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797971102129,
+      "tag": "0026_branch_chat_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797971162129,
+      "tag": "0027_otorgar_auditoria",
+      "breakpoints": true
     }
   ]
 }

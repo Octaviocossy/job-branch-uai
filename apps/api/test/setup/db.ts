@@ -9,6 +9,9 @@ if (!process.env.DATABASE_URL) {
   config({ path: resolve(__dirname, "../../.env.test") });
 }
 
+/** PostgreSQL's `deadlock_detected`. */
+const DEADLOCK_DETECTED = "40P01";
+
 export type TestDatabase = NodePgDatabase<typeof schema>;
 
 export function makeTestDb() {
@@ -24,5 +27,16 @@ export async function truncateAll(db: TestDatabase) {
   // "usuarios" and "empresas" sit at the root of every FK chain (applications/cv_versions/personas
   // off usuarios; vacantes off empresas) — CASCADE clears every dependent table transitively.
   // "plantillas_test" hangs from neither: the bank has no owner. CASCADE takes its questions and options.
-  await db.execute(sql`TRUNCATE TABLE "usuarios", "empresas", "plantillas_test" RESTART IDENTITY CASCADE`);
+  // A listener of the previous test may still be storing its notification, and the two can deadlock: PostgreSQL then
+  // cancels one of them. The listener logs its failure; this side tries again.
+  for (let intento = 1; ; intento++) {
+    try {
+      await db.execute(sql`TRUNCATE TABLE "usuarios", "empresas", "plantillas_test" RESTART IDENTITY CASCADE`);
+      return;
+    } catch (error) {
+      if (intento === 3 || (error as { cause?: { code?: string } }).cause?.code !== DEADLOCK_DETECTED) {
+        throw error;
+      }
+    }
+  }
 }

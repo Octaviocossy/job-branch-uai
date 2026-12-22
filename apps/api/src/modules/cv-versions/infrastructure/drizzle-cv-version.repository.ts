@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import type { CvVersionEstado, CvVersionRendimiento, UpdateCvVersionInput } from "@repo/models";
+import { type CvVersionEstado, type CvVersionRendimiento, hoyArgentina, type UpdateCvVersionInput } from "@repo/models";
 import { and, count, eq } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
@@ -195,7 +195,7 @@ export class DrizzleCvVersionRepository implements CvVersionRepository {
       esPerfilSalida: row.esPerfilSalida,
       estado: row.estado as CvVersionEstado,
       tamanioBytes: row.tamanioBytes ?? 0,
-      createdAt: row.createdAt.toISOString().slice(0, 10),
+      createdAt: hoyArgentina(row.createdAt),
       snapshotVacanteId: row.snapshotVacanteId ?? null,
       archivoNombre: row.archivoNombre,
       cartaPresentacion: row.cartaPresentacion === null ? null : this.cipher.decryptText(row.cartaPresentacion),

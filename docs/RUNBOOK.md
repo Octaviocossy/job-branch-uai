@@ -201,6 +201,7 @@ Technical evaluations (iteration 2) added eight. Upgrading applies them with `db
 | `0022_otorgar_rendicion` | Runs once: grants "Rendición de evaluaciones" to the existing Postulantes. |
 | `0023_correcciones_manuales` | Creates `correcciones_manuales`. |
 | `0024_resultados_tecnologia` | Creates `resultados_tecnologia`. |
+| `0025_descripciones_en_espanol` | Puts the default descriptions of the permission groups in Spanish; the ones an Administrador changed stay. |
 
 The existing accounts see what `0018` and `0022` grant from their next login.
 

@@ -58,6 +58,12 @@ describe("DrizzleCvVersionRepository", () => {
     vacanteId = vacante.id;
   });
 
+  it("dates a version by the day it was in Argentina, not in UTC", async () => {
+    await db.update(cvVersions).set({ createdAt: new Date("2026-12-23T01:00:00Z") }).where(eq(cvVersions.id, cvVersionId));
+
+    expect(await repo.findAllByUser(userId)).toMatchObject([{ createdAt: "2026-12-22" }]);
+  });
+
   const CARTA = "Estimados: me interesa la posición.";
   const CONTENIDO = Buffer.from("%PDF-1.4 datos personales de Demo");
   const archivo = { buffer: CONTENIDO, sizeBytes: CONTENIDO.length, nombre: "Currículum.pdf", tipo: "application/pdf", estado: "disponible" as const };

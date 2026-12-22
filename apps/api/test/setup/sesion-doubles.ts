@@ -11,6 +11,7 @@ export const makeSesionRepository = (overrides: Partial<SesionRepository> = {}) 
     buscarPorToken: vi.fn().mockResolvedValue(null),
     buscarPorId: vi.fn().mockResolvedValue(null),
     guardar: vi.fn().mockResolvedValue(undefined),
+    registrarIntentoFallido: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   }) as unknown as SesionRepository;
 

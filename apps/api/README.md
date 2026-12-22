@@ -99,6 +99,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `GET /admin/branches` | `branch.listAll` | CU-09, CU-12 | administrador³ |
 | `POST /admin/branches/:id/reassign` | `branch.reassign` | CU-12 | administrador³ |
 | `POST /admin/branches/:id/reactivate` | `branch.reactivate` | CU-09 | administrador³ |
+| `GET /admin/audit/branches` | `auditReport.viewBranches` | — | administrador |
+| `GET /admin/audit/sessions` | `auditReport.viewSessions` | — | administrador |
 | `GET /recruiters` | `recruiter.list` | CU-12 | administrador³ |
 | `GET /personas/me` | `persona.viewOwn` | CU-12 | recruiter³ |
 | `PATCH /personas/me` | `persona.updateOwn` | CU-12 | recruiter³ |

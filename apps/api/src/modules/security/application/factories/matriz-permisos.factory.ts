@@ -105,7 +105,15 @@ export class AdministradorMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "administrador";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id, GRUPOS.ADMIN_RAMAS.id, GRUPOS.PIPELINE_AUDITORIA.id];
+    return [
+      GRUPOS.CUENTA.id,
+      GRUPOS.ADMIN_PERMISOS.id,
+      GRUPOS.ADMIN_USUARIOS.id,
+      GRUPOS.ADMIN_RESPALDOS.id,
+      GRUPOS.ADMIN_RAMAS.id,
+      GRUPOS.PIPELINE_AUDITORIA.id,
+      GRUPOS.ADMIN_AUDITORIA.id,
+    ];
   }
 }
 

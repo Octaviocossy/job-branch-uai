@@ -15,11 +15,12 @@ import {
 } from "@repo/models";
 import { and, asc, desc, eq, inArray, ne, notInArray, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { leerRamaAntes, registrarCambioDeRama, snapshotDeRama } from "../../../database/branch-audit-trail";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import type { DbClient } from "../../../database/db-client";
 import { gestionadaPor } from "../../../database/gestionada-por";
-import { applications, branchAudit, cvVersions, empresas, feedback as feedbackTable, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, feedback as feedbackTable, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { Vacante } from "../../publicaciones/domain/vacante";
@@ -202,7 +203,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       );
 
       const application = await this.exigirRama(tx, rama.id, userId);
-      await this.registrarAuditoria(tx, rama.id, userId, "BRANCH_CREATED", null, this.snapshot(application), null);
+      await registrarCambioDeRama(tx, { branchId: rama.id, actorUserId: userId, action: "BRANCH_CREATED", before: null, hitoId: null });
       return application;
     });
   }
@@ -212,7 +213,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       const { rama } = await this.insertarPublicada(tx, { postulanteId: userId, vacanteId, cvVersionId, autorId: userId });
 
       const application = await this.exigirRama(tx, rama.id, userId);
-      await this.registrarAuditoria(tx, rama.id, userId, "BRANCH_APPLIED", null, this.snapshot(application), null);
+      await registrarCambioDeRama(tx, { branchId: rama.id, actorUserId: userId, action: "BRANCH_APPLIED", before: null, hitoId: null });
       return application;
     });
   }
@@ -238,7 +239,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       });
 
       const result = await this.resultadoDeApertura(tx, abierta, recruiterId);
-      await this.registrarAuditoria(tx, abierta.rama.id, recruiterId, "CANDIDATE_ADDED", null, this.snapshot(result.application), abierta.hitoId);
+      await registrarCambioDeRama(tx, { branchId: abierta.rama.id, actorUserId: recruiterId, action: "CANDIDATE_ADDED", before: null, hitoId: abierta.hitoId });
       return result;
     });
   }
@@ -270,16 +271,16 @@ export class DrizzleBranchRepository implements BranchRepository {
             })
           : await this.insertarClonExterno(tx, original, destino, userId);
 
-      const before = this.snapshotFromRow(original);
+      const before = snapshotDeRama(original);
       const result = await this.resultadoDeApertura(tx, abierta, userId);
-      await this.registrarAuditoria(tx, abierta.rama.id, userId, "BRANCH_CLONED", before, this.snapshot(result.application), abierta.hitoId);
+      await registrarCambioDeRama(tx, { branchId: abierta.rama.id, actorUserId: userId, action: "BRANCH_CLONED", before, hitoId: abierta.hitoId });
       return result;
     });
   }
 
   async archive(id: string, userId: string, motivo: string): Promise<ArchiveResult | null> {
     return this.db.transaction(async (tx) => {
-      const [before] = await tx.select().from(applications).where(eq(applications.id, id));
+      const before = await leerRamaAntes(tx, id);
       // The status stays: archiving takes the branch off the boards and says nothing about how the process went.
       const [updated] = await tx
         .update(applications)
@@ -293,7 +294,7 @@ export class DrizzleBranchRepository implements BranchRepository {
 
       const hitoId = await this.insertarHito(tx, { ramaId: id, tipo: "Archivo", date: hoyArgentina(), status: updated.status, observaciones: motivo, autorId: userId });
       const application = await this.exigirRama(tx, id, userId);
-      await this.registrarAuditoria(tx, id, userId, "BRANCH_ARCHIVED", before ? this.snapshotFromRow(before) : null, this.snapshot(application), hitoId);
+      await registrarCambioDeRama(tx, { branchId: id, actorUserId: userId, action: "BRANCH_ARCHIVED", before, hitoId });
 
       return {
         application,
@@ -306,7 +307,7 @@ export class DrizzleBranchRepository implements BranchRepository {
 
   async addHito(id: string, userId: string, hito: NuevoHito): Promise<AddHitoResult | null> {
     return this.db.transaction(async (tx) => {
-      const [before] = await tx.select().from(applications).where(eq(applications.id, id));
+      const before = await leerRamaAntes(tx, id);
       // The update goes first: it locks the branch and checks it again (invariant 9), so that a request that lost the
       // race to an archiving or to the end of the process writes nothing.
       const [owned] = await tx
@@ -330,7 +331,7 @@ export class DrizzleBranchRepository implements BranchRepository {
         autorId: userId,
       });
       const application = await this.exigirRama(tx, id, userId);
-      await this.registrarAuditoria(tx, id, userId, "HITO_ADDED", before ? this.snapshotFromRow(before) : null, this.snapshot(application), hitoId);
+      await registrarCambioDeRama(tx, { branchId: id, actorUserId: userId, action: "HITO_ADDED", before, hitoId });
 
       return { application, hito: this.hitoDe(application, hitoId), ...owned };
     });
@@ -371,7 +372,7 @@ export class DrizzleBranchRepository implements BranchRepository {
         throw new FeedbackExistenteError();
       }
 
-      await this.registrarAuditoria(tx, branchId, userId, "FEEDBACK_ADDED", null, { hitoId, feedbackCreated: true }, hitoId);
+      await registrarCambioDeRama(tx, { branchId, actorUserId: userId, action: "FEEDBACK_ADDED", before: null, hitoId, after: { hitoId, feedbackCreated: true } });
       return this.toFeedback(created);
     });
   }
@@ -401,7 +402,7 @@ export class DrizzleBranchRepository implements BranchRepository {
 
   async reasignar(id: string, { anteriorId, recruiterId }: CambioDeResponsable, autorId: string, hito: NuevoHito): Promise<Hito | null> {
     return this.db.transaction(async (tx) => {
-      const [before] = await tx.select().from(applications).where(eq(applications.id, id));
+      const before = await leerRamaAntes(tx, id);
       const [reasignada] = await tx
         .update(applications)
         .set({ recruiterUsuarioId: recruiterId, lastUpdated: hoyArgentina() })
@@ -414,7 +415,7 @@ export class DrizzleBranchRepository implements BranchRepository {
 
       const created = await this.anotarHito(tx, id, autorId, hito);
       if (created) {
-        await this.registrarAuditoria(tx, id, autorId, "BRANCH_REASSIGNED", before ? this.snapshotFromRow(before) : null, { recruiterUsuarioId: recruiterId }, created.id);
+        await registrarCambioDeRama(tx, { branchId: id, actorUserId: autorId, action: "BRANCH_REASSIGNED", before, hitoId: created.id });
       }
       return created;
     });
@@ -422,7 +423,7 @@ export class DrizzleBranchRepository implements BranchRepository {
 
   async reactivar(id: string, autorId: string, hito: NuevoHito): Promise<Hito | null> {
     return this.db.transaction(async (tx) => {
-      const [before] = await tx.select().from(applications).where(eq(applications.id, id));
+      const before = await leerRamaAntes(tx, id);
       const [reactivada] = await tx
         .update(applications)
         .set({ archived: false, lastUpdated: hoyArgentina() })
@@ -445,60 +446,9 @@ export class DrizzleBranchRepository implements BranchRepository {
 
       const created = await this.anotarHito(tx, id, autorId, hito);
       if (created) {
-        await this.registrarAuditoria(tx, id, autorId, "BRANCH_REACTIVATED", before ? this.snapshotFromRow(before) : null, { archived: false }, created.id);
+        await registrarCambioDeRama(tx, { branchId: id, actorUserId: autorId, action: "BRANCH_REACTIVATED", before, hitoId: created.id });
       }
       return created;
-    });
-  }
-
-  private snapshot(application: Application): Record<string, unknown> {
-    return {
-      id: application.id,
-      vacanteId: application.vacanteId,
-      cvVersionId: application.cvVersionId,
-      status: application.status,
-      appliedDate: application.appliedDate,
-      lastUpdated: application.lastUpdated,
-      techStack: application.techStack,
-      location: application.location ?? null,
-      source: application.source ?? null,
-      archived: application.archived,
-    };
-  }
-
-  private snapshotFromRow(row: typeof applications.$inferSelect): Record<string, unknown> {
-    return {
-      id: row.id,
-      usuarioId: row.usuarioId,
-      recruiterUsuarioId: row.recruiterUsuarioId ?? null,
-      vacanteId: row.vacanteId,
-      cvVersionId: row.cvVersionId,
-      status: row.status,
-      appliedDate: row.appliedDate,
-      lastUpdated: row.lastUpdated,
-      techStack: row.techStack,
-      location: row.location ?? null,
-      source: row.source ?? null,
-      archived: row.archived,
-    };
-  }
-
-  private async registrarAuditoria(
-    db: DbClient,
-    branchId: string,
-    actorUserId: string,
-    action: string,
-    beforeSnapshot: Record<string, unknown> | null,
-    afterSnapshot: Record<string, unknown> | null,
-    hitoId: string | null,
-  ): Promise<void> {
-    await db.insert(branchAudit).values({
-      branchId,
-      actorUserId,
-      action,
-      beforeSnapshot,
-      afterSnapshot,
-      hitoId,
     });
   }
 

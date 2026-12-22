@@ -144,6 +144,7 @@ La barra lateral izquierda (sidebar) agrupa las secciones permitidas para tu rol
 | **Notificaciones** | `/notificaciones` — tu bandeja de avisos | Postulante, Recruiter |
 | **Administración** | `/admin/permisos` — matriz de permisos | Administrador |
 | **Ramas (admin)** | `/admin/ramas` — reasignar y reactivar | Administrador |
+| **Auditoría** | `/admin/auditoria` — reportes de cambios y accesos | Administrador |
 | **Configuración** (abajo) | `/configuracion/notificaciones` — preferencias de avisos | Postulante, Recruiter |
 | **Mis datos** (abajo) | `/configuracion/datos` — tu contacto | Recruiter |
 
@@ -651,6 +652,17 @@ publicada o reactivá una archivada."*
 
 El Administrador no es parte de ninguna rama: no abre su detalle, ni sus mensajes, ni el CV.
 
+### Auditoría
+
+**Ruta:** `/admin/auditoria` (menú **Auditoría**) — *"Quién hizo cada cambio, cuándo, y qué valores
+había antes."*
+
+- **"Ramas"**: cada cambio de una rama, con su autor, la fecha y hora y los datos que cambiaron.
+  **"Ver antes y después"** compara todos los datos.
+- **"Accesos"**: inicios de sesión, cierres e intentos fallidos.
+- Los dos se filtran por **Desde**, **Hasta**, **Usuario** (nombre o email) y **Acción**.
+- **"Exportar a Excel (CSV)"** descarga todos los registros que cumplen los filtros.
+
 ---
 
 ## 20. Administración de permisos (solo Administrador)
@@ -702,6 +714,7 @@ Con los permisos con que nace cada cuenta:
 | Notificaciones y preferencias | ✔ | ✔ | — |
 | Mis datos | — | ✔ | — |
 | Reasignar y reactivar ramas | — | — | ✔ |
+| Reportes de auditoría | — | — | ✔ |
 | Ver los permisos propios | ✔ | ✔ | ✔ |
 | Administrar grupos y raíces; listar usuarios | — | — | ✔ |
 | Respaldos (solo por la API) | — | — | ✔ |

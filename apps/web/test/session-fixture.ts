@@ -151,4 +151,6 @@ export const ADMINISTRADOR_CODES = [
   "branch.reassign",
   "branch.reactivate",
   "recruiter.list",
+  "auditReport.viewBranches",
+  "auditReport.viewSessions",
 ];

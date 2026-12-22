@@ -1,5 +1,9 @@
 # Documentación de JobBranch
 
+## Auditoría del sistema
+
+- [Especificación completa, con diagramas](./auditoria.md)
+
 ## Auditoría de ramas y chat
 
 - [Documento técnico (PDF)](./auditoria-ramas-y-chat-tecnica.pdf)

@@ -1,5 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
-import type { Application, AuthResponse, BranchAuditRecord, ChatAuditRecord, Vacante } from "@repo/models";
+import type { Application, AuthResponse, BranchAuditRecord, BranchAuditReport, ChatAuditRecord, SessionAuditReport, Vacante } from "@repo/models";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { cvVersions } from "../src/database/schema/index";
@@ -112,5 +112,81 @@ describe("Auditoría de ramas y chat (e2e)", () => {
       await get(ajeno.token, ruta).expect(404);
       await request(http).get(ruta).expect(401);
     }
+  });
+
+  it("keeps the whole state of the branch before and after every change", async () => {
+    const otro = await registrar(http, { role: "recruiter", nombreCompleto: "Bruno Sosa" });
+    await post(admin, `/admin/branches/${rama.id}/reassign`, { recruiterId: otro.user.id }).expect(201);
+
+    const [reasignacion, alta] = await auditoria(admin);
+
+    expect(alta).toMatchObject({
+      beforeSnapshot: null,
+      afterSnapshot: { usuarioId: postulante.user.id, recruiterUsuarioId: recruiter.user.id, status: "Enviado", archived: false },
+    });
+    expect(reasignacion?.beforeSnapshot).toEqual(alta?.afterSnapshot);
+    expect(reasignacion?.afterSnapshot).toEqual({ ...alta?.afterSnapshot, recruiterUsuarioId: otro.user.id, lastUpdated: expect.any(String) });
+  });
+
+  describe("reports", () => {
+    const reporteDeRamas = async (query = "") => (await get(admin, `/admin/audit/branches${query}`).expect(200)).body as BranchAuditReport;
+    const reporteDeAccesos = async (query = "") => (await get(admin, `/admin/audit/sessions${query}`).expect(200)).body as SessionAuditReport;
+
+    it("names who changed which branch, and the people behind the change", async () => {
+      const otro = await registrar(http, { role: "recruiter", nombreCompleto: "Bruno Sosa" });
+      await post(admin, `/admin/branches/${rama.id}/reassign`, { recruiterId: otro.user.id }).expect(201);
+
+      const { items, total } = await reporteDeRamas();
+
+      expect(total).toBe(2);
+      expect(items[0]).toMatchObject({
+        action: "BRANCH_REASSIGNED",
+        actor: { email: "admin@example.com" },
+        branch: { id: rama.id, company: "Acme", role: "Backend Engineer", postulante: postulante.user.nombreCompleto },
+        hito: "Asignación de responsable",
+        before: { recruiterUsuarioId: "Ana Ruiz", vacanteId: "Backend Engineer", cvVersionId: "v1" },
+        after: { recruiterUsuarioId: "Bruno Sosa" },
+      });
+    });
+
+    it("filters the branches by action, person and day, and pages them", async () => {
+      await post(recruiter.token, `/branches/${rama.id}/hitos`, { tipo: "RRHH", date: rama.appliedDate }).expect(201);
+
+      expect((await reporteDeRamas("?accion=HITO_ADDED")).items.map(({ action }) => action)).toEqual(["HITO_ADDED"]);
+      expect((await reporteDeRamas("?usuario=ana%20RUIZ")).items.map(({ action }) => action)).toEqual(["HITO_ADDED"]);
+      expect((await reporteDeRamas("?usuario=%25")).total).toBe(0);
+      expect((await reporteDeRamas(`?desde=${rama.appliedDate}&hasta=${rama.appliedDate}`)).total).toBe(2);
+      expect((await reporteDeRamas("?hasta=2020-01-01")).total).toBe(0);
+      expect(await reporteDeRamas("?limite=1&pagina=2")).toMatchObject({ total: 2, items: [{ action: "BRANCH_APPLIED" }] });
+      await get(admin, "/admin/audit/branches?desde=ayer").expect(400);
+    });
+
+    it("records each login, logout and failed attempt, and never a password", async () => {
+      const token = await login(http, postulante.user.email, DEFAULT_PASSWORD);
+      await post(token, "/auth/logout").expect(204);
+      await post(token, "/auth/logout").expect(401);
+      await request(http).post("/auth/login").send({ email: postulante.user.email, password: "clave-equivocada" }).expect(401);
+      await request(http).post("/auth/login").send({ email: "nadie@example.com", password: "clave-equivocada" }).expect(401);
+
+      const { items } = await reporteDeAccesos();
+
+      expect(items.slice(0, 4).map(({ action, email, usuario }) => [action, email, usuario?.usuarioId ?? null])).toEqual([
+        ["LOGIN_FAILED", "nadie@example.com", null],
+        ["LOGIN_FAILED", postulante.user.email, postulante.user.id],
+        ["LOGOUT", postulante.user.email, postulante.user.id],
+        ["LOGIN", postulante.user.email, postulante.user.id],
+      ]);
+      expect(JSON.stringify(items)).not.toContain("clave-equivocada");
+      expect((await reporteDeAccesos("?accion=LOGOUT")).total).toBe(1);
+      expect((await reporteDeAccesos("?usuario=nadie")).total).toBe(1);
+    });
+
+    it("opens to the Administrador only", async () => {
+      for (const ruta of ["/admin/audit/branches", "/admin/audit/sessions"]) {
+        await get(postulante.token, ruta).expect(403);
+        await get(recruiter.token, ruta).expect(403);
+        await request(http).get(ruta).expect(401);
+      }
+    });
   });
 });

@@ -20,7 +20,7 @@ JobBranch registra los cambios posteriores al despliegue de esta funcionalidad e
 | `hito_id` | Hito asociado, cuando corresponde |
 | `correlation_id` | Identificador opcional para correlacionar una operación |
 
-Los snapshots usan una lista pública de campos: identificador de rama, estado, archivo, vacante, versión de CV, responsable, fechas, stack técnico, ubicación y origen. No guardan notas ni salario del postulante, observaciones privadas de hitos, texto de Feedback, texto de CV, correcciones manuales ni otros datos cifrados.
+Los snapshots usan una lista pública de campos: identificador de rama, estado, archivo, vacante, versión de CV, responsable, fechas, stack técnico, ubicación y origen. Cada uno guarda la rama completa, antes y después del cambio. No guardan notas ni salario del postulante, observaciones privadas de hitos, texto de Feedback, texto de CV, correcciones manuales ni otros datos cifrados.
 
 ### `chat_audit`
 

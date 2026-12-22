@@ -164,8 +164,8 @@ describe("RecruiterMatrizFactory", () => {
 describe("AdministradorMatrizFactory", () => {
   const factory = new AdministradorMatrizFactory(makeComponenteRepository());
 
-  it("holds auth.*, security.*, usuario.*, backup.* and audit.*, plus listing, reassigning and reactivating branches and listing Recruiters", () => {
-    const esperadas = [...conPrefijo("auth.", "security.", "usuario.", "backup.", "audit."), ...RAMAS_DEL_ADMINISTRADOR, "recruiter.list"];
+  it("holds auth.*, security.*, usuario.*, backup.*, audit.* and auditReport.*, plus listing, reassigning and reactivating branches and listing Recruiters", () => {
+    const esperadas = [...conPrefijo("auth.", "security.", "usuario.", "backup.", "audit.", "auditReport."), ...RAMAS_DEL_ADMINISTRADOR, "recruiter.list"];
 
     expect(accionesDe(factory)).toEqual(esperadas.sort());
   });

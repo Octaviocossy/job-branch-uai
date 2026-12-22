@@ -32,7 +32,7 @@ export async function truncateAll(db: TestDatabase) {
   // cancels one of them. The listener logs its failure; this side tries again.
   for (let intento = 1; ; intento++) {
     try {
-      await db.execute(sql`TRUNCATE TABLE "usuarios", "empresas", "plantillas_test", "branch_audit", "chat_audit" RESTART IDENTITY CASCADE`);
+      await db.execute(sql`TRUNCATE TABLE "usuarios", "empresas", "plantillas_test", "branch_audit", "chat_audit", "session_audit" RESTART IDENTITY CASCADE`);
       return;
     } catch (error) {
       if (intento === 3 || (error as { cause?: { code?: string } }).cause?.code !== DEADLOCK_DETECTED) {

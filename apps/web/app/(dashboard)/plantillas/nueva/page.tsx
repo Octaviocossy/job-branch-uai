@@ -1,5 +1,5 @@
-import { PlantillaForm } from "@/features/plantillas/plantilla-form";
+import { NuevaPlantillaView } from "@/features/plantillas/plantilla-view";
 
 export default function NuevaPlantillaPage() {
-  return <PlantillaForm />;
+  return <NuevaPlantillaView />;
 }

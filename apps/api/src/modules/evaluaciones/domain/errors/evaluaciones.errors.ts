@@ -1,14 +1,8 @@
-/** A domain rule of technical evaluations was broken; `codigo` lets a client tell the cases apart. */
-export abstract class EvaluacionesError extends Error {
-  abstract readonly codigo: string;
-  /** Extra data the client needs to offer a way out. */
-  readonly detalle: Record<string, unknown> = {};
+import type { ProblemaPlantilla } from "@repo/models";
+import { DomainRuleError } from "../../../../common/errors/domain-rule.error";
 
-  constructor(message: string) {
-    super(message);
-    this.name = new.target.name;
-  }
-}
+/** A domain rule of technical evaluations was broken. */
+export abstract class EvaluacionesError extends DomainRuleError {}
 
 export class PlantillaNoEncontradaError extends EvaluacionesError {
   readonly codigo = "PLANTILLA_NO_ENCONTRADA";
@@ -24,12 +18,6 @@ export class TransicionPlantillaInvalidaError extends EvaluacionesError {
   constructor(estado: string, accion: string) {
     super(`No se puede ${accion} una plantilla en estado ${estado}`);
   }
-}
-
-export interface ProblemaPlantilla {
-  /** The field it belongs to: `tecnologias`, `preguntas`, `puntajeAprobacion` or `preguntas.{i}`. */
-  campo: string;
-  mensaje: string;
 }
 
 export class PlantillaIncompletaError extends EvaluacionesError {

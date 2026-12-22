@@ -9,31 +9,53 @@ Not captured — needs migration `0017_plantillas_test` (and `0018_otorgar_evalu
 
 ## Backend
 
+The returns below come from one throwaway, uncommitted script: the compiled controllers over HTTP, with an in-memory catalog, both guards open and no database. It shows the use cases and the error filters, not the permissions or the SQL.
+
 ### Publishing a complete draft returns the published template
 
 - Test: `PublicarPlantillaUseCase > publishes a template with no other version active` — `pnpm --filter api exec vitest run -c vitest.config.ts src/modules/evaluaciones/application/use-cases/plantillas.use-cases.spec.ts --reporter=verbose` — passed (16/16 in the file)
-- Returned (from a throwaway, uncommitted call of `PublicarPlantillaUseCase` over the in-memory catalog of the test doubles; `preguntas` reduced to its count):
+- Returned by `POST /plantillas/:id/publicar` (`preguntas` reduced to its count):
 
   ```
-  {"id":"plantilla-1","titulo":"Frontend semi senior","version":"1.0","estado":"Activa","modalidad":"Mixta",
-   "tecnologias":["React"],"duracionMinutos":45,"puntajeAprobacion":60,"puntajeTotal":100,"cantidadPreguntas":2,
-   "descripcion":null,"fechaPublicacion":"2026-12-22T15:51:12.584Z","preguntas":2}
+  200 {"id":"803cb24c-8c26-460b-8cad-cd25b9abea79","titulo":"Frontend semi senior","version":"1.0","estado":"Activa",
+   "modalidad":"Mixta","tecnologias":["React"],"duracionMinutos":45,"puntajeAprobacion":60,"puntajeTotal":100,
+   "cantidadPreguntas":2,"descripcion":null,"fechaPublicacion":"2026-12-22T16:06:58.732Z","preguntas":2}
   ```
 
 ### Publishing an incomplete draft returns every problem at once
 
-- Test: `PlantillaTest > publicar > reports everything to fix at once, and stays a draft` — `pnpm --filter api exec vitest run -c vitest.config.ts src/modules/evaluaciones/domain/plantilla-test.spec.ts --reporter=verbose` — passed (38/38 in the file)
-- Returned (same throwaway call, over a draft with no technology, a cut of 200 out of 100 points, a multiple-choice question without options and a code item without a rubric; the HTTP filter answers it as 400):
+- Test: `publicar > reports everything to fix at once, and stays a draft` — `pnpm --filter api exec vitest run -c vitest.config.ts src/modules/evaluaciones/domain/plantilla-test.spec.ts --reporter=verbose` — passed (38/38 in the file)
+- Returned by `POST /plantillas/:id/publicar`, over a draft with no technology, a cut of 200 out of 100 points, a multiple-choice question without options and a code item without a rubric:
 
   ```
-  {"codigo":"PLANTILLA_INCOMPLETA",
-   "message":"La plantilla no cumple las condiciones para estar publicada",
-   "problemas":[
+  400 {"statusCode":400,"message":"La plantilla no cumple las condiciones para estar publicada",
+   "codigo":"PLANTILLA_INCOMPLETA","problemas":[
     {"campo":"tecnologias","mensaje":"Elegí al menos una tecnología"},
     {"campo":"puntajeAprobacion","mensaje":"El puntaje de aprobación no puede superar los 100 puntos de la plantilla"},
     {"campo":"preguntas.0","mensaje":"Necesita al menos dos opciones"},
     {"campo":"preguntas.0","mensaje":"Marcá exactamente una opción correcta"},
     {"campo":"preguntas.1","mensaje":"Escribí la rúbrica"}]}
+  ```
+
+### A template that is missing or in the wrong state is refused
+
+- Test: `DomainRuleErrorFilter > answers with the subclass's status, the message, the codigo and the rule's data` — `pnpm --filter api exec vitest run -c vitest.config.ts src/common/filters/domain-rule-error.filter.spec.ts --reporter=verbose` — passed (2/2 in the file)
+- Returned by `GET /plantillas/<unknown id>`, then by publishing an Activa again:
+
+  ```
+  404 {"statusCode":404,"message":"La plantilla no existe","codigo":"PLANTILLA_NO_ENCONTRADA"}
+  409 {"statusCode":409,"message":"No se puede publicar una plantilla en estado Activa","codigo":"TRANSICION_INVALIDA"}
+  ```
+
+### Vacancy errors answer as before through the shared filter
+
+- Test: none names `PublicacionesErrorFilter` in the unit tier; the same script, with a route that throws each error
+- Returned:
+
+  ```
+  404 {"statusCode":404,"message":"La vacante no existe o no está disponible","codigo":"VACANTE_NO_ENCONTRADA"}
+  400 {"statusCode":400,"message":"Faltan datos para publicar la vacante: titulo","codigo":"VACANTE_INCOMPLETA","campos":["titulo"]}
+  409 {"statusCode":409,"message":"La vacante tiene 2 ramas activas que seguirán su curso","codigo":"RAMAS_ACTIVAS","ramasActivas":2}
   ```
 
 ## Database

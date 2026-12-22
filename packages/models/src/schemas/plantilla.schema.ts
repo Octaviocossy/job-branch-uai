@@ -6,8 +6,8 @@ export const plantillaEstadoSchema = z.enum(["Borrador", "Activa", "Archivada"])
 export const plantillaModalidadSchema = z.enum(["Opción múltiple", "Código", "Mixta"]);
 
 const MAX_PUNTAJE = 1000;
-const MAX_OPCIONES = 10;
-const MAX_PREGUNTAS = 50;
+export const MAX_OPCIONES_PREGUNTA = 10;
+export const MAX_PREGUNTAS_PLANTILLA = 50;
 
 const preguntaBase = {
   enunciado: z.string().trim().min(1, "Escribí el enunciado").max(5000, "El enunciado admite hasta 5000 caracteres"),
@@ -36,7 +36,7 @@ export const guardarPreguntaSchema = z.discriminatedUnion("tipo", [
   z.object({
     tipo: z.literal("opcion_multiple"),
     ...preguntaBase,
-    opciones: z.array(z.object(opcionBase)).max(MAX_OPCIONES, `Una pregunta admite hasta ${MAX_OPCIONES} opciones`),
+    opciones: z.array(z.object(opcionBase)).max(MAX_OPCIONES_PREGUNTA, `Una pregunta admite hasta ${MAX_OPCIONES_PREGUNTA} opciones`),
   }),
   z.object({ tipo: z.literal("codigo"), ...preguntaBase, ...codigoBase }),
 ]);
@@ -62,8 +62,8 @@ export const guardarPlantillaSchema = z
       .int("El puntaje de aprobación debe ser un número entero")
       .min(1, "El puntaje de aprobación debe ser mayor que cero")
       // No template can add up to more, and the column is a 4-byte integer.
-      .max(MAX_PREGUNTAS * MAX_PUNTAJE, `El puntaje de aprobación admite hasta ${MAX_PREGUNTAS * MAX_PUNTAJE} puntos`),
-    preguntas: z.array(guardarPreguntaSchema).max(MAX_PREGUNTAS, `Una plantilla admite hasta ${MAX_PREGUNTAS} preguntas`),
+      .max(MAX_PREGUNTAS_PLANTILLA * MAX_PUNTAJE, `El puntaje de aprobación admite hasta ${MAX_PREGUNTAS_PLANTILLA * MAX_PUNTAJE} puntos`),
+    preguntas: z.array(guardarPreguntaSchema).max(MAX_PREGUNTAS_PLANTILLA, `Una plantilla admite hasta ${MAX_PREGUNTAS_PLANTILLA} preguntas`),
   })
   .superRefine((plantilla, contexto) => {
     plantilla.preguntas.forEach((pregunta, indice) => {
@@ -72,6 +72,13 @@ export const guardarPlantillaSchema = z
       }
     });
   });
+
+/** One rule that a template breaks, as `PLANTILLA_INCOMPLETA` lists them for a form to mark. */
+export const problemaPlantillaSchema = z.object({
+  /** The field it belongs to: `tecnologias`, `preguntas`, `puntajeAprobacion` or `preguntas.{i}`. */
+  campo: z.string(),
+  mensaje: z.string(),
+});
 
 export const plantillaResumenSchema = z.object({
   id: z.uuid(),
@@ -98,5 +105,6 @@ export type PlantillaModalidad = z.infer<typeof plantillaModalidadSchema>;
 export type GuardarPregunta = z.infer<typeof guardarPreguntaSchema>;
 export type GuardarPlantillaInput = z.infer<typeof guardarPlantillaSchema>;
 export type PreguntaModel = z.infer<typeof preguntaSchema>;
+export type ProblemaPlantilla = z.infer<typeof problemaPlantillaSchema>;
 export type PlantillaResumen = z.infer<typeof plantillaResumenSchema>;
 export type PlantillaTest = z.infer<typeof plantillaTestSchema>;

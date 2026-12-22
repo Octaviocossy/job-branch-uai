@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { PlantillaEstado, PlantillaModalidad, PlantillaResumen, PlantillaTest as PlantillaTestModel, Tecnologia } from "@repo/models";
-import { PlantillaIncompletaError, type ProblemaPlantilla, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
+import type { PlantillaEstado, PlantillaModalidad, PlantillaResumen, PlantillaTest as PlantillaTestModel, ProblemaPlantilla, Tecnologia } from "@repo/models";
+import { PlantillaIncompletaError, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
 import type { Pregunta } from "./pregunta";
 
 const PRIMERA_VERSION = "1.0";
@@ -56,7 +56,7 @@ export class PlantillaTest {
 
   /** The mix of its Preguntas; null with none. */
   get modalidad(): PlantillaModalidad | null {
-    const tipos = new Set(this.props.preguntas.map((pregunta) => pregunta.toModel().tipo));
+    const tipos = new Set(this.props.preguntas.map((pregunta) => pregunta.tipo));
 
     if (tipos.size > 1) {
       return "Mixta";

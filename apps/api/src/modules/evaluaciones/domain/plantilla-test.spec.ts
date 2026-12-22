@@ -1,6 +1,7 @@
+import type { ProblemaPlantilla } from "@repo/models";
 import { describe, expect, it } from "vitest";
 import { makeCodigo, makeDatosPlantilla, makeOpcionMultiple, makePlantilla, PUBLICADA } from "../../../../test/setup/evaluaciones-doubles";
-import { PlantillaIncompletaError, type ProblemaPlantilla, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
+import { PlantillaIncompletaError, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
 import { PlantillaTest } from "./plantilla-test";
 import { OpcionRespuesta } from "./pregunta";
 
@@ -42,7 +43,7 @@ describe("estado", () => {
   });
 });
 
-describe("modalidad y puntaje", () => {
+describe("modalidad and puntaje", () => {
   it.each([
     ["Mixta", [makeOpcionMultiple(), makeCodigo()]],
     ["Opción múltiple", [makeOpcionMultiple()]],

@@ -14,7 +14,7 @@ import { EResult, type PlantillaResumen, TECNOLOGIAS } from "@/models";
 import { cn } from "@/utilities/tailwind.utility";
 import { PlantillaEstadoBadge } from "./plantilla-estado-badge";
 
-function enElBanco(a: PlantillaResumen, b: PlantillaResumen): number {
+function porEstadoYTitulo(a: PlantillaResumen, b: PlantillaResumen): number {
   return PLANTILLA_ESTADO_CONFIG[a.estado].orden - PLANTILLA_ESTADO_CONFIG[b.estado].orden || a.titulo.localeCompare(b.titulo, "es");
 }
 
@@ -38,7 +38,7 @@ export function BancoTestsView() {
   const borradores = plantillas.filter(({ estado }) => estado === "Borrador").length;
   const cubiertas = new Set(activas.flatMap(({ tecnologias }) => tecnologias)).size;
   const presentes = TECNOLOGIAS.filter((opcion) => plantillas.some(({ tecnologias }) => tecnologias.includes(opcion)));
-  const visibles = plantillas.filter(({ tecnologias }) => tecnologia === "" || tecnologias.some((propia) => propia === tecnologia)).sort(enElBanco);
+  const visibles = plantillas.filter(({ tecnologias }) => tecnologia === "" || tecnologias.some((propia) => propia === tecnologia)).sort(porEstadoYTitulo);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">

@@ -19,6 +19,7 @@ export interface DatosPregunta {
 
 /** One scored item of a PlantillaTest. */
 export abstract class Pregunta {
+  abstract readonly tipo: PreguntaModel["tipo"];
   readonly id: string;
   readonly enunciado: string;
   readonly puntaje: number;
@@ -46,6 +47,8 @@ export abstract class Pregunta {
 
 /** Corrects itself against its only correct OpcionRespuesta. */
 export class PreguntaOpcionMultiple extends Pregunta {
+  readonly tipo = "opcion_multiple";
+
   constructor(
     datos: DatosPregunta,
     readonly opciones: readonly OpcionRespuesta[],
@@ -75,7 +78,7 @@ export class PreguntaOpcionMultiple extends Pregunta {
   }
 
   toModel(): PreguntaModel {
-    return { ...this.datosBase(), tipo: "opcion_multiple", opciones: this.opciones.map(({ id, texto, esCorrecta }) => ({ id, texto, esCorrecta })) };
+    return { ...this.datosBase(), tipo: this.tipo, opciones: this.opciones.map(({ id, texto, esCorrecta }) => ({ id, texto, esCorrecta })) };
   }
 }
 
@@ -87,6 +90,7 @@ export interface DatosPreguntaCodigo extends DatosPregunta {
 
 /** A code item: never executed, a Recruiter scores it against its rubric. */
 export class PreguntaCodigo extends Pregunta {
+  readonly tipo = "codigo";
   readonly lenguaje: string;
   readonly rubrica: string;
   readonly plantillaCodigo: string | null;
@@ -117,6 +121,6 @@ export class PreguntaCodigo extends Pregunta {
   }
 
   toModel(): PreguntaModel {
-    return { ...this.datosBase(), tipo: "codigo", lenguaje: this.lenguaje, rubrica: this.rubrica, plantillaCodigo: this.plantillaCodigo };
+    return { ...this.datosBase(), tipo: this.tipo, lenguaje: this.lenguaje, rubrica: this.rubrica, plantillaCodigo: this.plantillaCodigo };
   }
 }

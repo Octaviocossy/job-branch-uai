@@ -24,13 +24,20 @@ export function PlantillaView({ id }: { id: string }) {
   }
 
   const plantilla = result.value;
-  const acciones = <Acciones plantilla={plantilla} />;
 
   if (plantilla.estado === "Archivada") {
-    return <PlantillaSoloLectura plantilla={plantilla} acciones={acciones} />;
+    return <PlantillaSoloLectura plantilla={plantilla} acciones={<Acciones plantilla={plantilla} />} />;
   }
 
-  return <PlantillaForm key={plantilla.id} plantilla={plantilla} acciones={acciones} />;
+  return <PlantillaForm key={plantilla.id} plantilla={plantilla} acciones={(guardada) => <Acciones plantilla={guardada} />} />;
+}
+
+/** A new template: once saved, it can be discarded, archived or derived without opening it again. */
+export function NuevaPlantillaView() {
+  const router = useRouter();
+
+  // This screen has no read-only form, so an archived template moves to its own.
+  return <PlantillaForm acciones={(guardada) => <Acciones plantilla={guardada} onArchivada={() => router.replace(`/plantillas/${guardada.id}`)} />} />;
 }
 
 type Confirmacion = "archivar" | "descartar";
@@ -44,8 +51,13 @@ const CONFIRMACIONES: Record<Confirmacion, { titulo: string; description: string
   descartar: { titulo: "Descartar", description: "El borrador se elimina y no puede recuperarse.", confirmLabel: "Descartar borrador" },
 };
 
+interface AccionesProps {
+  plantilla: PlantillaTest;
+  onArchivada?: () => void;
+}
+
 /** Only what the state allows: the API refuses the rest. */
-function Acciones({ plantilla: { id, titulo, estado } }: { plantilla: PlantillaTest }) {
+function Acciones({ plantilla: { id, titulo, estado }, onArchivada }: AccionesProps) {
   const router = useRouter();
   const accionPlantilla = useAccionPlantilla();
   const { canDo } = usePermissions();
@@ -67,6 +79,8 @@ function Acciones({ plantilla: { id, titulo, estado } }: { plantilla: PlantillaT
       router.push("/plantillas");
     } else if (accion === "derivar" && result.value) {
       router.push(`/plantillas/${result.value.id}`);
+    } else if (accion === "archivar") {
+      onArchivada?.();
     }
   };
 

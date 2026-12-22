@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import type { GuardarPregunta, Tecnologia } from "@/models";
+import { type GuardarPregunta, MAX_OPCIONES_PREGUNTA, type Tecnologia } from "@/models";
 
 export interface PreguntaValues {
   tipo: GuardarPregunta["tipo"];
@@ -29,8 +29,6 @@ export interface PlantillaFormValues {
   puntajeAprobacion: string;
   preguntas: PreguntaValues[];
 }
-
-const MAX_OPCIONES = 10;
 
 export const opcionVacia = () => ({ texto: "", esCorrecta: false });
 
@@ -140,7 +138,7 @@ export function PreguntaFields({ indice, grupo, form, tecnologias, problemas, on
               </Button>
             </div>
           ))}
-          <Button type="button" variant="outline" size="sm" disabled={opciones.fields.length >= MAX_OPCIONES} onClick={() => opciones.append(opcionVacia())}>
+          <Button type="button" variant="outline" size="sm" disabled={opciones.fields.length >= MAX_OPCIONES_PREGUNTA} onClick={() => opciones.append(opcionVacia())}>
             Agregar opción
           </Button>
         </div>

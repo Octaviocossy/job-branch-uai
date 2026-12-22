@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guardarPlantillaSchema, plantillaResumenSchema, plantillaTestSchema } from "./plantilla.schema";
+import { guardarPlantillaSchema, MAX_OPCIONES_PREGUNTA, MAX_PREGUNTAS_PLANTILLA, plantillaResumenSchema, plantillaTestSchema, problemaPlantillaSchema } from "./plantilla.schema";
 
 const opcionMultiple = {
   tipo: "opcion_multiple",
@@ -71,7 +71,7 @@ describe("guardarPlantillaSchema", () => {
     ["duracionMinutos", 1.5],
     ["puntajeAprobacion", 0],
     ["puntajeAprobacion", 50_001],
-    ["preguntas", Array.from({ length: 51 }, () => codigo)],
+    ["preguntas", Array.from({ length: MAX_PREGUNTAS_PLANTILLA + 1 }, () => codigo)],
   ])("refuses an out-of-range %s", (campo, valor) => {
     expect(guardarPlantillaSchema.safeParse({ ...completa, [campo]: valor }).success).toBe(false);
   });
@@ -81,7 +81,7 @@ describe("guardarPlantillaSchema", () => {
     ["a score of zero", { ...codigo, puntaje: 0 }],
     ["a score over 1000", { ...codigo, puntaje: 1001 }],
     ["a blank option", { ...opcionMultiple, opciones: [{ texto: "", esCorrecta: true }] }],
-    ["eleven options", { ...opcionMultiple, opciones: Array.from({ length: 11 }, () => ({ texto: "a", esCorrecta: false })) }],
+    ["one option too many", { ...opcionMultiple, opciones: Array.from({ length: MAX_OPCIONES_PREGUNTA + 1 }, () => ({ texto: "a", esCorrecta: false })) }],
     ["an unknown type", { ...codigo, tipo: "abierta" }],
   ])("refuses %s", (_caso, pregunta) => {
     expect(guardarPlantillaSchema.safeParse({ ...completa, preguntas: [pregunta] }).success).toBe(false);
@@ -124,5 +124,15 @@ describe("plantillaTestSchema", () => {
   it("refuses an unknown state or mix", () => {
     expect(plantillaResumenSchema.safeParse({ ...resumen, estado: "Publicada" }).success).toBe(false);
     expect(plantillaResumenSchema.safeParse({ ...resumen, modalidad: "Remoto" }).success).toBe(false);
+  });
+});
+
+describe("problemaPlantillaSchema", () => {
+  it("is a field and what is wrong with it", () => {
+    const problema = { campo: "preguntas.0", mensaje: "Escribí la rúbrica" };
+
+    expect(problemaPlantillaSchema.parse(problema)).toEqual(problema);
+    expect(problemaPlantillaSchema.safeParse({ campo: "preguntas.0" }).success).toBe(false);
+    expect(problemaPlantillaSchema.safeParse({ mensaje: "Escribí la rúbrica" }).success).toBe(false);
   });
 });

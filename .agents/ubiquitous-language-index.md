@@ -16,6 +16,7 @@
 | Auth payloads | Identity and access |
 | BranchSummary | Job search |
 | Candidato | Job search |
+| CatalogoPlantillas | Technical evaluations |
 | CloneApplicationInput | Job search |
 | Coincidencia | Job search |
 | ComponentePermiso | Permission matrix |
@@ -39,6 +40,7 @@
 | Modulo | Permission matrix |
 | Notificacion | Notifications |
 | NotificacionTipo | Notifications |
+| OpcionRespuesta | Technical evaluations |
 | Open Application | Job search |
 | Output Profile | Job search |
 | PIPELINE_STAGES | Job search |
@@ -61,6 +63,7 @@
 | Sesion | Identity and access |
 | Suscripcion | Job search |
 | Tecnologia | Job search |
+| Template family | Technical evaluations |
 | Usuario | Identity and access |
 | Vacante externa | Job search |
 | Vacante | Job search |

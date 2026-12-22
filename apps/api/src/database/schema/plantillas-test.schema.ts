@@ -16,7 +16,8 @@ export const plantillasTest = pgTable(
     activa: boolean("activa").notNull().default(false),
     // Null until first published.
     fechaPublicacion: timestamp("fecha_publicacion", { withTimezone: true }),
-    // Shared by every version of one template. No foreign key: the first version's id, which may have been discarded.
+    // Shared by every version of one template: the first one's id, whose row lasts as long as the family, since only a
+    // published version is derived and only a draft discarded. No foreign key, so a restore needs no row order.
     familiaId: uuid("familia_id").notNull(),
     fechaCreacion: timestamp("fecha_creacion", { withTimezone: true }).notNull().defaultNow(),
   },

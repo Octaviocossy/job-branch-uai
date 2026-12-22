@@ -12,17 +12,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccionPlantilla } from "@/hooks/use-accion-plantilla";
 import { useGuardarPlantilla } from "@/hooks/use-guardar-plantilla";
 import { usePermissions } from "@/hooks/use-permissions";
-import { type ApiError, EResult, guardarPlantillaSchema, type PlantillaEstado, type PlantillaTest, type Tecnologia } from "@/models";
+import {
+  type ApiError,
+  EResult,
+  guardarPlantillaSchema,
+  MAX_PREGUNTAS_PLANTILLA,
+  type PlantillaEstado,
+  type PlantillaTest,
+  type ProblemaPlantilla,
+  problemaPlantillaSchema,
+  type Tecnologia,
+} from "@/models";
 import { PlantillaEstadoBadge } from "./plantilla-estado-badge";
 import { opcionVacia, type PlantillaFormValues, PreguntaFields, type PreguntaValues, Problemas, preguntaNueva } from "./pregunta-fields";
-
-/** A field, or `preguntas.{i}` for the question at that position, and what is wrong with it. */
-interface Problema {
-  campo: string;
-  mensaje: string;
-}
-
-const MAX_PREGUNTAS = 50;
 
 function preguntaDe(pregunta: PlantillaTest["preguntas"][number]): PreguntaValues {
   const base = { ...preguntaNueva(), tipo: pregunta.tipo, enunciado: pregunta.enunciado, puntaje: String(pregunta.puntaje), tecnologia: pregunta.tecnologia ?? ("" as const) };
@@ -69,10 +71,6 @@ function campoDe([campo, indice]: readonly PropertyKey[]): string {
   return campo === "preguntas" && typeof indice === "number" ? `preguntas.${indice}` : String(campo);
 }
 
-function esProblema(valor: unknown): valor is Problema {
-  return typeof valor === "object" && valor !== null && "campo" in valor && typeof valor.campo === "string" && "mensaje" in valor && typeof valor.mensaje === "string";
-}
-
 interface PlantillaEncabezadoProps {
   titulo: string;
   version?: string;
@@ -103,8 +101,8 @@ export function PlantillaEncabezado({ titulo, version, estado, acciones }: Plant
 interface PlantillaFormProps {
   /** The draft or active template to keep working on; omitted for a new one. */
   plantilla?: PlantillaTest;
-  /** What else can be done with the template, shown beside its title. */
-  acciones?: React.ReactNode;
+  /** What else can be done with the template once it is saved, shown beside its title. */
+  acciones?: (guardada: PlantillaTest) => React.ReactNode;
 }
 
 export function PlantillaForm({ plantilla, acciones }: PlantillaFormProps) {
@@ -113,7 +111,7 @@ export function PlantillaForm({ plantilla, acciones }: PlantillaFormProps) {
   const { canDo } = usePermissions();
   // A new template gets its id the first time it is saved; from then on the form updates it.
   const [guardada, setGuardada] = useState(plantilla);
-  const [problemas, setProblemas] = useState<Problema[]>([]);
+  const [problemas, setProblemas] = useState<ProblemaPlantilla[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<PlantillaFormValues>({ defaultValues: valoresDe(plantilla) });
@@ -139,7 +137,7 @@ export function PlantillaForm({ plantilla, acciones }: PlantillaFormProps) {
   const mostrarError = (error: ApiError) => {
     const { problemas: detalle } = error.detalle;
 
-    setProblemas(Array.isArray(detalle) ? detalle.filter(esProblema) : []);
+    setProblemas(Array.isArray(detalle) ? detalle.flatMap((problema) => problemaPlantillaSchema.safeParse(problema).data ?? []) : []);
     setFormError(error.getUserMessage());
   };
 
@@ -195,16 +193,16 @@ export function PlantillaForm({ plantilla, acciones }: PlantillaFormProps) {
     preguntas.remove(indice);
   };
 
-  const de = (campo: string) => problemas.filter((problema) => problema.campo === campo).map(({ mensaje }) => mensaje);
+  const mensajesDe = (campo: string) => problemas.filter((problema) => problema.campo === campo).map(({ mensaje }) => mensaje);
   const marca = (campo: keyof PlantillaFormValues) => ({
-    "aria-invalid": de(campo).length > 0,
-    "aria-describedby": de(campo).length > 0 ? `plantilla-${campo}-error` : undefined,
+    "aria-invalid": mensajesDe(campo).length > 0,
+    "aria-describedby": mensajesDe(campo).length > 0 ? `plantilla-${campo}-error` : undefined,
   });
-  const errorDe = (campo: keyof PlantillaFormValues) => <Problemas id={`plantilla-${campo}-error`} mensajes={de(campo)} />;
+  const errorDe = (campo: keyof PlantillaFormValues) => <Problemas id={`plantilla-${campo}-error`} mensajes={mensajesDe(campo)} />;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
-      <PlantillaEncabezado titulo={guardada?.titulo ?? "Nueva plantilla"} version={guardada?.version} estado={guardada?.estado} acciones={acciones} />
+      <PlantillaEncabezado titulo={guardada?.titulo ?? "Nueva plantilla"} version={guardada?.version} estado={guardada?.estado} acciones={guardada && acciones?.(guardada)} />
 
       {/* Enter never submits: publishing cannot be undone, so it takes its button. */}
       <form noValidate className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-5" onSubmit={(event) => event.preventDefault()}>
@@ -233,8 +231,8 @@ export function PlantillaForm({ plantilla, acciones }: PlantillaFormProps) {
                   quitarTecnologias(elegidas);
                   field.onChange(elegidas);
                 }}
-                invalid={de("tecnologias").length > 0}
-                describedBy={de("tecnologias").length > 0 ? "plantilla-tecnologias-error" : undefined}
+                invalid={mensajesDe("tecnologias").length > 0}
+                describedBy={mensajesDe("tecnologias").length > 0 ? "plantilla-tecnologias-error" : undefined}
               />
             )}
           />
@@ -266,12 +264,12 @@ export function PlantillaForm({ plantilla, acciones }: PlantillaFormProps) {
               indice={indice}
               form={form}
               tecnologias={tecnologias}
-              problemas={de(`preguntas.${indice}`)}
+              problemas={mensajesDe(`preguntas.${indice}`)}
               onQuitar={() => quitarPregunta(indice)}
             />
           ))}
           {errorDe("preguntas")}
-          <Button type="button" variant="outline" disabled={preguntas.fields.length >= MAX_PREGUNTAS} onClick={() => preguntas.append(preguntaNueva())}>
+          <Button type="button" variant="outline" disabled={preguntas.fields.length >= MAX_PREGUNTAS_PLANTILLA} onClick={() => preguntas.append(preguntaNueva())}>
             <Plus className="h-4 w-4" />
             Agregar pregunta
           </Button>

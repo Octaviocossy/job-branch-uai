@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { errorResult, okResult } from "@/test/api-error-fixture";
@@ -9,16 +9,17 @@ import { renderWithClient } from "@/test/test-utils";
 import { setAuthToken } from "@/utilities/auth-token.utility";
 
 const push = vi.fn();
+const replace = vi.fn();
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 vi.mock("@/services/auth.service", () => ({ auth_service: { me: vi.fn() } }));
 vi.mock("@/services/plantillas.service", () => ({
-  plantillas_service: { view: vi.fn(), derivar: vi.fn(), archivar: vi.fn(), descartar: vi.fn() },
+  plantillas_service: { view: vi.fn(), create: vi.fn(), update: vi.fn(), publicar: vi.fn(), derivar: vi.fn(), archivar: vi.fn(), descartar: vi.fn() },
 }));
 
 import { auth_service } from "@/services/auth.service";
 import { plantillas_service } from "@/services/plantillas.service";
-import { PlantillaView } from "./plantilla-view";
+import { NuevaPlantillaView, PlantillaView } from "./plantilla-view";
 
 const ACTIVA = plantillaTest();
 const ARCHIVADA = plantillaTest({ estado: "Archivada" });
@@ -95,5 +96,32 @@ describe("PlantillaView", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No se puede derivar una plantilla en estado Borrador");
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("offers the actions of a new template as soon as it is saved", async () => {
+    const user = userEvent.setup();
+    vi.mocked(plantillas_service.create).mockResolvedValue(okResult(BORRADOR));
+    vi.mocked(plantillas_service.update).mockResolvedValue(okResult(BORRADOR));
+    vi.mocked(plantillas_service.publicar).mockResolvedValue(okResult(ACTIVA));
+    vi.mocked(plantillas_service.archivar).mockResolvedValue(okResult(ARCHIVADA));
+    renderWithClient(<NuevaPlantillaView />);
+
+    const guardar = await screen.findByRole("button", { name: "Guardar borrador" });
+    expect(screen.queryByRole("button", { name: /Descartar|Archivar|Derivar/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "React avanzado" } });
+    fireEvent.change(screen.getByLabelText("Duración (min)"), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("Puntaje de aprobación"), { target: { value: "12" } });
+    await user.click(guardar);
+    expect(await screen.findByRole("button", { name: "Descartar" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Publicar" }));
+    expect(await screen.findByRole("button", { name: "Derivar nueva versión" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Descartar" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Archivar" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Archivar plantilla" }));
+
+    expect(plantillas_service.archivar).toHaveBeenCalledWith(ACTIVA.id);
+    expect(replace).toHaveBeenCalledWith(`/plantillas/${ACTIVA.id}`);
   });
 });

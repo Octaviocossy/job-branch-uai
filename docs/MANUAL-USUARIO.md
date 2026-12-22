@@ -20,15 +20,16 @@
 11. [Follow-up & Anti-Ghosting](#11-follow-up--anti-ghosting)
 12. [Vacantes](#12-vacantes)
 13. [Publicaciones](#13-publicaciones)
-14. [Alertas](#14-alertas)
-15. [Notificaciones](#15-notificaciones)
-16. [Mensajes](#16-mensajes)
-17. [Mis datos](#17-mis-datos)
-18. [Administrar ramas (solo Administrador)](#18-administrar-ramas-solo-administrador)
-19. [Administración de permisos (solo Administrador)](#19-administración-de-permisos-solo-administrador)
-20. [Qué ve cada rol (permisos)](#20-qué-ve-cada-rol-permisos)
-21. [Estados y etiquetas](#21-estados-y-etiquetas)
-22. [Preguntas frecuentes y solución de problemas](#22-preguntas-frecuentes-y-solución-de-problemas)
+14. [Evaluaciones técnicas](#14-evaluaciones-técnicas)
+15. [Alertas](#15-alertas)
+16. [Notificaciones](#16-notificaciones)
+17. [Mensajes](#17-mensajes)
+18. [Mis datos](#18-mis-datos)
+19. [Administrar ramas (solo Administrador)](#19-administrar-ramas-solo-administrador)
+20. [Administración de permisos (solo Administrador)](#20-administración-de-permisos-solo-administrador)
+21. [Qué ve cada rol (permisos)](#21-qué-ve-cada-rol-permisos)
+22. [Estados y etiquetas](#22-estados-y-etiquetas)
+23. [Preguntas frecuentes y solución de problemas](#23-preguntas-frecuentes-y-solución-de-problemas)
 
 ---
 
@@ -66,16 +67,19 @@ Hay tres roles:
 
   | Email | Rol | Qué trae |
   |---|---|---|
-  | `demo@jobbranch.dev` | Postulante | Versiones de CV, ramas, una alerta, feedback y recordatorios |
-  | `recruiter@jobbranch.dev` | Recruiter | Una vacante en cada estado y postulaciones a su cargo |
+  | `demo@jobbranch.dev` | Postulante | Versiones de CV, ramas, una alerta, feedback, recordatorios y evaluaciones: una para rendir, una aprobada, una esperando corrección y una vencida |
+  | `recruiter@jobbranch.dev` | Recruiter | Una vacante en cada estado, postulaciones a su cargo y una evaluación para terminar de corregir |
   | `recruiter2@jobbranch.dev` | Recruiter | Sin vacantes: sirve para probar una reasignación |
   | `demo2@jobbranch.dev` | Postulante | Un Perfil de Salida: sirve para probar "Agregar candidato" |
+
+  El **Banco de Tests** trae además una plantilla activa de React, otra de Node.js, una versión
+  archivada y un borrador de Docker sin terminar (ver §14).
 
   La cuenta de **Administrador** la crea el seed solo si se configuran sus datos en el entorno
   (ver [`RUNBOOK.md`](./RUNBOOK.md)).
 
 > Si la aplicación no carga o al iniciar sesión aparece un error, verifica con soporte técnico que
-> el entorno esté levantado (ver §22).
+> el entorno esté levantado (ver §23).
 
 ---
 
@@ -117,7 +121,7 @@ borra del navegador y la sesión se da de baja en el servidor; para volver a ent
 de nuevo.
 
 **Importante:** si el servidor se reinicia, **todas las sesiones se cierran** y tendrás que volver
-a iniciar sesión (no es un error de tu cuenta). Ver §22.
+a iniciar sesión (no es un error de tu cuenta). Ver §23.
 
 ---
 
@@ -130,7 +134,9 @@ La barra lateral izquierda (sidebar) agrupa las secciones permitidas para tu rol
 | **Dashboard** | `/` — resumen de tu pipeline | Postulante, Recruiter |
 | **Ramas** | `/branches` — postulaciones | Postulante, Recruiter |
 | **Vacantes** | `/vacantes` — vacantes publicadas | Postulante |
+| **Evaluaciones** | `/evaluaciones` — los tests de tus procesos | Postulante, Recruiter |
 | **Publicaciones** | `/publicaciones` — tus vacantes | Recruiter |
+| **Banco de Tests** | `/plantillas` — plantillas de evaluación | Recruiter |
 | **Analítica** | `/analytics` — métricas y gráficos | Postulante, Recruiter |
 | **Follow-up** | `/followup` — alertas anti-ghosting | Postulante, Recruiter |
 | **Perfiles CV** | `/profiles` — versiones de tu CV | Postulante |
@@ -197,13 +203,13 @@ estado). Hay **dos tipos de rama**, y de eso depende quién trabaja en ella:
 |---|---|---|
 | De dónde sale | Una postulación a una vacante publicada en JobBranch, o un candidato que agrega el Recruiter | La carga el Postulante para seguir una búsqueda hecha fuera de JobBranch |
 | Responsable | Un **Recruiter** registrado | Ninguno (solo el contacto que se haya guardado) |
-| **Postulante** | La **lee** y chatea | Hace **todo**: hitos, feedback, clonar, archivar |
-| **Recruiter** responsable | Registra hitos y feedback, clona, archiva, abre el CV y chatea | — no la ve |
+| **Postulante** | La **lee**, chatea y rinde sus evaluaciones | Hace **todo**: hitos, feedback, clonar, archivar |
+| **Recruiter** responsable | Registra hitos y feedback, clona, archiva, abre el CV, chatea, y asigna y corrige evaluaciones | — no la ve |
 | **Administrador** | La reasigna a otro Recruiter y la reactiva si está archivada | La reactiva si está archivada |
 
 **Privacidad:** el Recruiter nunca ve las notas ni el salario del Postulante. En los hitos, cada
-parte lee sus propias observaciones y las que agrega el sistema o una asignación de responsable,
-pero no las de la otra parte.
+parte lee sus propias observaciones y las que agregan el sistema, una asignación de responsable o
+una evaluación, pero no las de la otra parte.
 
 ### 7.1 Ver y filtrar la lista
 
@@ -255,7 +261,7 @@ Confirmá con **"Crear copia"**.
 **"Archivar postulación"** la saca de los tableros y **conserva su historial**. El **Motivo** es
 obligatorio y queda en el hito *Archivo*. La rama mantiene el estado que tenía: "Archivada" es una
 marca, no un estado. Solo archiva quien trabaja en la rama, y **solo el Administrador puede
-reactivarla** (§18). No se borra nada.
+reactivarla** (§19). No se borra nada.
 
 ---
 
@@ -278,7 +284,9 @@ reactivarla** (§18). No se borra nada.
   - **Contacto** — el Recruiter responsable ve al **Postulante** (nombre y email); el Postulante
     ve a su **Reclutador** (nombre, email y LinkedIn, si lo cargó) o, en una rama externa, el
     contacto guardado.
-  - **Chat** — ver §16.
+  - **Chat** — ver §17.
+  - **Evaluaciones técnicas** (solo en una rama publicada) — las evaluaciones de la rama; el
+    Recruiter responsable tiene además **"Asignar evaluación técnica"** (ver §14).
   - **Stack Requerido** — chips de tecnologías.
   - **Post-Mortem / Notas** — las notas propias del Postulante.
   - Chip con el **id** de la rama.
@@ -299,7 +307,8 @@ Confirmá con **"Registrar hito"** (o **"Cancelar"**). El hito define el estado 
 publicada, el formulario avisa que las observaciones **no las ve el candidato**.
 
 El sistema agrega por su cuenta otros hitos: **Postulación**, **Archivo**, **Asignación de
-responsable** y **Reactivación**. Los hitos no se editan ni se borran.
+responsable**, **Reactivación** y los de una evaluación (**Evaluación asignada**, **entregada**,
+**corregida** y **vencida**). Los hitos no se editan ni se borran.
 
 ### 8.2 Feedback de una entrevista
 
@@ -329,7 +338,8 @@ archivado, no.
 - **Sección "Archivadas"**: las versiones que archivaste.
 - **Tarjetas de versión:** nombre, badges **"BEST"** (mejor rendimiento) y **"SALIDA"** (tu
   *Perfil de Salida*), fecha de creación, foco, y **Aplicaciones / Entrevistas / ROI** con la
-  *"Tasa de entrevistas"* (o *"Sin aplicaciones registradas"*).
+  *"Tasa de entrevistas"* (o *"Sin aplicaciones registradas"*). Una postulación cuenta como
+  entrevista si tuvo una **Entrevista Técnica** o una **evaluación aprobada**, una sola vez.
 
 Acciones de cada tarjeta:
 
@@ -361,18 +371,21 @@ Si todavía no tenés versiones: *"Todavía no tenés versiones de CV. Creá la 
 Recruiter, las de los procesos a su cargo. Las ramas archivadas también cuentan.
 
 - **4 KPI:** **Tasa de Conversión** (aplicaciones → oferta), **Llegan a Técnica**, **ROI Global**
-  (entrevistas / aplicaciones) y **Gaps de Habilidades** (tecnologías a reforzar).
+  (entrevistas / aplicaciones; una evaluación aprobada cuenta como entrevista) y **Gaps de
+  Habilidades** (tecnologías a reforzar).
 - **Métrica de Conversión del Pipeline:** barras por etapa con cantidad y porcentaje; al pie,
   *"Basado en N aplicaciones totales"*.
 - **Fuente de Aplicaciones:** gráfico circular con leyenda (vacío: *"Sin datos de fuentes
   todavía."*).
-- **Heatmap de Tecnologías:** por tecnología, **"Avanzó en el proceso"** vs **"Fue rechazado"**. Una
-  misma tecnología escrita con distintas mayúsculas cuenta como una sola.
+- **Heatmap de Tecnologías:** por tecnología, **"Avanzó en el proceso"** vs **"Fue rechazado"** y,
+  si rendiste evaluaciones, **"Test aprobado"** vs **"Test desaprobado"**. Una misma tecnología
+  escrita con distintas mayúsculas cuenta como una sola.
 - **ROI por Versión de CV:** barras con el % de entrevistas por versión (el Recruiter las ve como
   *versión — Postulante*). Vacío: *"Ningún perfil tiene aplicaciones registradas."*
 - **Análisis de Gap de Habilidades:** chips *"skill Nx"*, que combinan las habilidades faltantes
   del feedback que podés leer con las tecnologías de los procesos rechazados (vacío: *"No se
-  detectaron gaps críticos de habilidades."*).
+  detectaron gaps críticos de habilidades."*). Lo medido por una evaluación **manda** sobre eso:
+  cuenta la más reciente de cada persona, y una desaprobada aparece como **"Medido"**.
 
 Los gráficos se recalculan al cargar la pantalla; si cambias ramas o CVs, refrescá la página para
 verlos al día.
@@ -407,7 +420,8 @@ La pantalla muestra:
 
 **Cómo funciona:** el sistema cuenta los días desde la última actividad (último hito). Una tarea
 diaria genera un recordatorio para cada rama que superó el plazo y avisa por **Notificaciones**,
-una vez por período sin novedades, a quien trabaja en ella. Agregar un hito reinicia el conteo.
+una vez por período sin novedades, a quien trabaja en ella. Agregar un hito reinicia el conteo;
+también los de una evaluación, salvo **Evaluación vencida**.
 
 Si no hay procesos activos: *"No hay aplicaciones activas"*.
 
@@ -464,7 +478,93 @@ cierra las ramas que ya están en curso.
 
 ---
 
-## 14. Alertas
+## 14. Evaluaciones técnicas
+
+Un **Recruiter** asigna un test a una rama **publicada**, el **Postulante** lo rinde contra reloj y
+el resultado alimenta la analítica. Las ramas externas no tienen evaluaciones: no hay quién las
+asigne ni las corrija.
+
+### 14.1 Banco de Tests (Recruiter)
+
+**Ruta:** `/plantillas` — un único banco de **plantillas**, compartido por todos los Recruiters.
+
+- Contadores (**Plantillas activas**, **En borrador**, **Tecnologías cubiertas**, **Evaluaciones
+  generadas**) y filtro por **Tecnología**.
+- **"Nueva plantilla"** pide **Título**, **Descripción**, **Tecnologías** (del catálogo),
+  **Duración (min)**, **Puntaje de aprobación** y las **Preguntas**. Cada una tiene **Tipo**,
+  **Puntaje**, **Tecnología** (una de las de la plantilla, o *"Sin tecnología"*) y **Enunciado**:
+  - **Opción múltiple** — las opciones, con **exactamente una** marcada como correcta.
+  - **Código** — **Lenguaje**, **Rúbrica** y un **código inicial** opcional. El código **no se
+    ejecuta**: lo puntúa una persona.
+- **"Guardar borrador"** admite una plantilla incompleta. **"Publicar"** exige al menos una
+  tecnología y una pregunta, un puntaje de aprobación que no supere el total, dos opciones o más
+  por pregunta de opción múltiple, y lenguaje y rúbrica en las de código.
+
+| Estado | Qué se puede hacer |
+|---|---|
+| **Borrador** | Editar, Publicar, Descartar |
+| **Activa** | Asignar; **"Guardar cambios"** (solo si nunca se asignó), **"Derivar nueva versión"**, **"Archivar"** |
+| **Archivada** | **"Derivar nueva versión"** (no se vuelve a activar) |
+
+**Derivar** crea un borrador con el número de versión siguiente (1.0 → 1.1). Al publicarlo, la
+versión que estaba activa se archiva; las evaluaciones ya asignadas conservan la suya.
+
+### 14.2 Asignar una evaluación (Recruiter)
+
+1. Abrí el detalle de una rama publicada a tu cargo, sin archivar ni terminada.
+2. En **"Evaluaciones técnicas"**, clic en **"Asignar evaluación técnica"**.
+3. Elegí la **Plantilla** (solo se ofrecen las activas que comparten alguna tecnología con la
+   vacante) y la **Fecha límite de entrega**, que tiene que ser futura.
+4. **"Confirmar y asignar"**. Queda un hito en la rama y se avisa al Postulante.
+
+Una asignación **no se cancela ni se le cambia la fecha**. Una rama no puede tener a la vez dos
+evaluaciones sin rendir de la misma plantilla.
+
+### 14.3 Rendir (Postulante)
+
+1. Entrá a **Evaluaciones** (o desde el aviso o la rama) y abrí la evaluación.
+2. **"Comenzar"** y confirmá. Tenés **un solo intento**, y el reloj corre en el servidor **aunque
+   cierres la página**. Si la fecha límite llega antes que la duración, tenés menos tiempo y la
+   pantalla te lo avisa.
+3. Respondé con **"Anterior"**, **"Siguiente"** o los números de **Navegación**. Cada respuesta
+   **se guarda sola**.
+4. **"Entregar evaluación"**. La confirmación dice cuántas preguntas quedan sin responder.
+
+Si salís, **"Continuar"** retoma el intento. Cuando se acaba el tiempo, se **entrega sola** con lo
+respondido. Si no la empezaste antes de la fecha límite, queda **Vencida**. Cuando falta un día y
+todavía no la empezaste, te llega un recordatorio (salvo que te la hayan asignado con menos de 24
+horas).
+
+### 14.4 Corregir (Recruiter)
+
+La opción múltiple y los ítems sin responder se corrigen solos. Si no queda código por puntuar, el
+veredicto sale en el momento de la entrega. Si queda, la corrige el **Recruiter responsable de la
+rama**:
+
+1. En la evaluación, **"Corregir"**.
+2. Por cada ítem, leé la respuesta y la rúbrica, y cargá **Puntaje asignado** (de 0 al puntaje de
+   la pregunta) y **Observaciones** (obligatorias). **"Guardar borrador"**: hasta el veredicto se
+   puede cambiar.
+3. **"Emitir veredicto"**, habilitado cuando todos los ítems están puntuados y guardados. **Es
+   inmutable**: una revisión requiere asignar otra evaluación.
+
+Las observaciones se guardan cifradas y **el candidato no las ve**.
+
+### 14.5 El resultado
+
+Con veredicto, las dos partes tienen **"Ver resultado"**: **Puntaje final**, **Veredicto**
+(*Aprobada* o *Desaprobada*), **Tecnologías con brecha** y **Desempeño por tecnología**. Cada
+tecnología se aprueba con la misma proporción que la plantilla pide en total. El Postulante ve
+además el **Impacto en ROI** de su versión de CV y el **Impacto en el análisis**. No muestra cuál
+era la opción correcta, ni las rúbricas, ni las observaciones.
+
+**Cuando se cierra el proceso:** si la rama se archiva, o llega a *Oferta* o *Rechazado* con una
+evaluación sin terminar, esa evaluación queda **Archivada sin veredicto** y no cuenta en ninguna
+métrica. Reactivar la rama no la recupera.
+
+---
+
+## 15. Alertas
 
 **Ruta:** `/alertas` (solo Postulante) — **"Mis Alertas"**: te avisan cuando se publica una vacante
 que te interesa.
@@ -478,13 +578,13 @@ que te interesa.
 
 ---
 
-## 15. Notificaciones
+## 16. Notificaciones
 
 **Ruta:** `/notificaciones` — tu bandeja de avisos.
 
 - Vistas **"Todas"**, **"No leídas"** y **"Archivadas"**, y filtro por tipo.
 - Agrupadas en **"Hoy"**, **"Esta semana"** y **"Anteriores"**.
-- Abrir una notificación te lleva a la vacante o a la rama. Además podés **"Marcar como no
+- Abrir una notificación te lleva a la vacante, a la rama o a la evaluación. Además podés **"Marcar como no
   leída"**, **"Archivar"** y **"Marcar todas como leídas"**.
 
 | Tipo | Quién la recibe | Cuándo |
@@ -493,7 +593,8 @@ que te interesa.
 | **Cambio de estado de rama** | La otra parte de la rama | Cambia la etapa, se archiva o reactiva, o el Recruiter abre un proceso nuevo; una reasignación avisa al nuevo responsable y al Postulante |
 | **Recordatorio de seguimiento** | Quien trabaja en la rama | La rama superó el plazo sin novedades |
 | **Mensaje recibido** | La otra parte del chat | Te escriben |
-| **Resultado de evaluación** | Postulante y Recruiter | Todavía no se emite: el módulo de evaluaciones no existe |
+| **Evaluación pendiente** | Postulante y Recruiter | Al Postulante: le asignan un test, o vence en un día y no lo empezó. Al Recruiter: una entrega espera corrección |
+| **Resultado de evaluación** | Postulante y Recruiter | Hay veredicto (no le llega a quien lo emitió). Al Recruiter, además: un test venció sin que se iniciara |
 
 **Preferencias** (menú **Configuración**, `/configuracion/notificaciones`): por cada tipo elegís
 **"Recibir"** y **"Email"**. En la aplicación los avisos que recibís aparecen **siempre**; el correo
@@ -503,7 +604,7 @@ futuras. **"Restablecer valores por defecto"** y **"Guardar cambios"**.
 
 ---
 
-## 16. Mensajes
+## 17. Mensajes
 
 El chat está dentro del **detalle de una rama** y lo usan sus dos partes: el **Postulante** y el
 **Recruiter responsable**.
@@ -520,7 +621,7 @@ nadie.
 
 ---
 
-## 17. Mis datos
+## 18. Mis datos
 
 **Ruta:** `/configuracion/datos` (solo Recruiter) — lo que ve el Postulante de las postulaciones
 que tenés a cargo.
@@ -531,7 +632,7 @@ que tenés a cargo.
 
 ---
 
-## 18. Administrar ramas (solo Administrador)
+## 19. Administrar ramas (solo Administrador)
 
 **Ruta:** `/admin/ramas` (menú **Ramas (admin)**) — *"Reasigná el responsable de una postulación
 publicada o reactivá una archivada."*
@@ -548,7 +649,7 @@ El Administrador no es parte de ninguna rama: no abre su detalle, ni sus mensaje
 
 ---
 
-## 19. Administración de permisos (solo Administrador)
+## 20. Administración de permisos (solo Administrador)
 
 **Ruta:** `/admin/permisos` — visible solo para el rol **Administrador**.
 
@@ -573,7 +674,7 @@ restaurar). No tienen pantalla: se usan a través de la API.
 
 ---
 
-## 20. Qué ve cada rol (permisos)
+## 21. Qué ve cada rol (permisos)
 
 Con los permisos con que nace cada cuenta:
 
@@ -588,6 +689,10 @@ Con los permisos con que nace cada cuenta:
 | Vacantes: buscar y postularse | ✔ | — | — |
 | Alertas | ✔ | — | — |
 | Publicaciones y "Agregar candidato" | — | ✔ | — |
+| Banco de Tests | — | ✔ | — |
+| Asignar y corregir evaluaciones | — | ✔ (a su cargo) | — |
+| Rendir una evaluación | ✔ (las suyas) | — | — |
+| Ver evaluaciones y su resultado | ✔ | ✔ (a su cargo) | — |
 | Analítica | ✔ (sus procesos) | ✔ (a su cargo) | — |
 | Follow-up | ✔ (externas) | ✔ (publicadas a su cargo) | — |
 | Notificaciones y preferencias | ✔ | ✔ | — |
@@ -603,7 +708,7 @@ servidor verifica igualmente cada petición.
 
 ---
 
-## 21. Estados y etiquetas
+## 22. Estados y etiquetas
 
 **Estado de una rama:**
 
@@ -623,6 +728,19 @@ vencimiento) y *Cerrada* (final). Solo una publicada y sin vencer admite postula
 **Estado de una versión de CV:** *borrador* (sin archivo), *disponible*, *de salida* (**SALIDA**) y
 *archivada*.
 
+**Estado de una plantilla de test:** *Borrador*, *Activa* y *Archivada* (§14.1).
+
+**Estado de una evaluación:**
+
+| Estado | Significado |
+|---|---|
+| **Asignada** | Esperando que el Postulante la empiece |
+| **En curso** | El intento está corriendo |
+| **Pendiente de revisión** | Entregada, con código por puntuar |
+| **Corregida** | Tiene veredicto: *Aprobada* o *Desaprobada* |
+| **Vencida** | Pasó la fecha límite sin que se iniciara (final) |
+| **Archivada** | El proceso se cerró. Sin veredicto, no cuenta en ninguna métrica |
+
 **Etiquetas y alertas:**
 
 | Etiqueta | Significado |
@@ -635,7 +753,7 @@ vencimiento) y *Cerrada* (final). Solo una publicada y sin vencer admite postula
 
 ---
 
-## 22. Preguntas frecuentes y solución de problemas
+## 23. Preguntas frecuentes y solución de problemas
 
 **No puedo iniciar sesión**
 Verificá el email y la contraseña (mayúsculas/minúsculas). La aplicación todavía no permite
@@ -668,10 +786,22 @@ Solo se listan las ramas activas en las que te toca actuar, y están en alerta c
 plazo de aviso. **"Hecho"** las silencia durante un plazo. Los recordatorios se generan una vez por
 día.
 
+**¿Puedo pausar una evaluación?**
+No. Hay un solo intento y el tiempo lo lleva el servidor: sigue corriendo aunque cierres la página.
+Mientras quede tiempo podés volver con **"Continuar"**.
+
+**¿Por qué se canceló mi evaluación?**
+Porque el proceso se cerró: la rama se archivó o llegó a *Oferta* o *Rechazado* antes de que la
+evaluación terminara. Queda *Archivada*, sin veredicto, y no afecta tus métricas.
+
+**¿Por qué no puedo editar una plantilla?**
+Porque ya se asignó, o está archivada. Usá **"Derivar nueva versión"**, cambiá el borrador y
+publicalo.
+
 **¿Puedo borrar una rama o un CV?**
 No se borran: las ramas y las versiones de CV se **archivan**, y los hitos son inmutables: son tu
 historial. Una versión de CV en **borrador** no se puede borrar ni archivar. Solo se puede descartar
-una vacante en borrador y eliminar una alerta.
+una vacante o una plantilla en borrador y eliminar una alerta.
 
 **No recuerdo qué versión de CV mandé a cada empresa**
 Está en el detalle de cada rama, en la tarjeta **"Perfil Utilizado"**, y en el chip de la tarjeta
@@ -683,6 +813,6 @@ en la lista de Ramas.
 
 - Interfaz real: `apps/web/app/` (rutas) y `apps/web/features/` (pantallas).
 - Permisos de la UI: `apps/web/config/permissions.config.ts` + hook `usePermissions`.
-- Requisitos y reglas de negocio: `docs/DOCUMENTACION.md` (RF01–RF16) y
+- Requisitos y reglas de negocio: `docs/DOCUMENTACION.md` y
   `docs/GUIA-ARQUITECTURA-JOBBRANCH.md`.
 - Operación del entorno (soporte técnico): `docs/RUNBOOK.md`.

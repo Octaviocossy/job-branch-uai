@@ -1,7 +1,7 @@
 import type { ApplicationStatus, EvaluacionEstado } from "@repo/models";
 import { describe, expect, it } from "vitest";
-import { ASIGNADA, makeEvaluacion, makePlantilla, makeRama, PUBLICADA } from "../../../../test/setup/evaluaciones-doubles";
-import { FechaLimiteInvalidaError, PlantillaNoActivaError } from "./errors/evaluaciones.errors";
+import { ASIGNADA, makeCodigo, makeEvaluacion, makeOpcionMultiple, makePlantilla, makeRama, PUBLICADA } from "../../../../test/setup/evaluaciones-doubles";
+import { FechaLimiteInvalidaError, IntentoCerradoError, PlantillaNoActivaError, RespuestaInvalidaError, TransicionEvaluacionInvalidaError } from "./errors/evaluaciones.errors";
 import { EvaluacionTecnica } from "./evaluacion-tecnica";
 import type { RamaDeEvaluacion } from "./evaluaciones.repository";
 
@@ -143,7 +143,7 @@ describe("ponerAlDia", () => {
     expect(evaluacion.tomarHitos()).toEqual([]);
   });
 
-  it.each<EvaluacionEstado>(["EnCurso", "Entregada", "PendienteRevision", "Corregida"])("never expires one that is %s", (estado) => {
+  it.each<EvaluacionEstado>(["Entregada", "PendienteRevision", "Corregida"])("never expires one that is %s", (estado) => {
     const evaluacion = makeEvaluacion({ estado, fechaLimite: VENCE });
 
     evaluacion.ponerAlDia(makeRama(), AHORA_VENCIDA);
@@ -176,5 +176,208 @@ describe("toModel", () => {
     ["the Postulante", "postulante-1", false],
   ])("tells whether %s corrects it", (_quien, lectorId, puedeCorregir) => {
     expect(makeEvaluacion().toModel(makeRama(), lectorId)).toMatchObject({ puedeCorregir, puesto: "Frontend Engineer", postulante: "Ana Pérez" });
+  });
+});
+
+/** A started attempt of the doubles' template: a 40-point choice and a 60-point code item, 45 minutes, a cut of 60. */
+const INICIO = new Date("2026-12-22T12:00:00Z");
+const FIN = new Date("2026-12-22T12:45:00Z");
+const alas = (minutos: number, segundos = 0) => new Date(INICIO.getTime() + minutos * 60_000 + segundos * 1000);
+
+const rindiendo = (cambios: Parameters<typeof makeEvaluacion>[0] = {}) => {
+  const evaluacion = makeEvaluacion(cambios);
+  evaluacion.iniciar(INICIO);
+
+  return evaluacion;
+};
+
+const plantillaDe = (preguntas: Parameters<typeof makePlantilla>[0], puntajeAprobacion = 40) =>
+  makePlantilla({ activa: true, fechaPublicacion: PUBLICADA, puntajeAprobacion, ...preguntas });
+
+describe("the clock of an attempt", () => {
+  it("has no end before it starts", () => {
+    const evaluacion = makeEvaluacion();
+
+    expect(evaluacion.fin()).toBeNull();
+    expect(evaluacion.tiempoRestante(INICIO)).toBe(0);
+  });
+
+  it("ends after its duration when the deadline is further away", () => {
+    expect(rindiendo().fin()).toEqual(FIN);
+  });
+
+  it("ends at the deadline when that comes first", () => {
+    const fechaLimite = alas(10);
+
+    expect(rindiendo({ fechaLimite }).fin()).toEqual(fechaLimite);
+  });
+
+  it.each([
+    ["at the start", alas(0), 2700],
+    ["a fraction of a second in, rounding up", alas(0, 0.4), 2700],
+    ["one second before the end", alas(44, 59), 1],
+    ["at the end", FIN, 0],
+    ["after it", alas(60), 0],
+  ])("tells the seconds left %s", (_caso, ahora, segundos) => {
+    expect(rindiendo().tiempoRestante(ahora)).toBe(segundos);
+  });
+
+  it("starts only once", () => {
+    expect(() => rindiendo().iniciar(INICIO)).toThrow(TransicionEvaluacionInvalidaError);
+  });
+});
+
+describe("registrarRespuesta", () => {
+  it("replaces the earlier answer of the question, keeping its row", () => {
+    const evaluacion = rindiendo();
+    evaluacion.registrarRespuesta("pregunta-1", "opcion-1", alas(1));
+    const [primera] = evaluacion.tomarRespuestas();
+
+    evaluacion.registrarRespuesta("pregunta-1", "opcion-2", alas(2));
+
+    expect(evaluacion.datos.respuestas.map((respuesta) => respuesta.datos)).toEqual([
+      { id: primera?.respuesta?.id, preguntaId: "pregunta-1", contenido: "opcion-2", fechaRespuesta: alas(2), puntajeAsignado: null, requiereRevision: false },
+    ]);
+    expect(evaluacion.tomarRespuestas()).toEqual([{ preguntaId: "pregunta-1", respuesta: evaluacion.datos.respuestas[0] }]);
+    expect(evaluacion.tomarRespuestas()).toEqual([]);
+  });
+
+  it("removes the answer with an empty one", () => {
+    const evaluacion = rindiendo();
+    evaluacion.registrarRespuesta("pregunta-2", "const x = 1;", alas(1));
+
+    evaluacion.registrarRespuesta("pregunta-2", "", alas(2));
+
+    expect(evaluacion.datos.respuestas).toEqual([]);
+    expect(evaluacion.tomarRespuestas()).toEqual([{ preguntaId: "pregunta-2", respuesta: null }]);
+  });
+
+  it.each([
+    ["a question of another template", "pregunta-9", "opcion-1"],
+    ["something that is not one of its options", "pregunta-1", "opcion-9"],
+  ])("refuses %s", (_caso, preguntaId, contenido) => {
+    expect(() => rindiendo().registrarRespuesta(preguntaId, contenido, alas(1))).toThrow(RespuestaInvalidaError);
+  });
+
+  it("accepts an answer in the last second, and not in the next one", () => {
+    expect(() => rindiendo().registrarRespuesta("pregunta-1", "opcion-1", alas(44, 59))).not.toThrow();
+    expect(() => rindiendo().registrarRespuesta("pregunta-1", "opcion-1", FIN)).toThrow(IntentoCerradoError);
+  });
+
+  it("refuses an answer to a test not started", () => {
+    expect(() => makeEvaluacion().registrarRespuesta("pregunta-1", "opcion-1", INICIO)).toThrow(TransicionEvaluacionInvalidaError);
+  });
+});
+
+describe("entregar", () => {
+  it("leaves answered code for a person, with no verdict", () => {
+    const evaluacion = rindiendo();
+    evaluacion.registrarRespuesta("pregunta-1", "opcion-1", alas(1));
+    evaluacion.registrarRespuesta("pregunta-2", "const x = 1;", alas(2));
+
+    evaluacion.entregar(alas(3), "postulante-1");
+
+    expect(evaluacion.estado).toBe("PendienteRevision");
+    expect(evaluacion.datos).toMatchObject({ fechaEntrega: alas(3), fechaVeredicto: null, puntajeObtenido: null, aprobada: null });
+    expect(evaluacion.datos.respuestas.map((respuesta) => [respuesta.puntajeAsignado, respuesta.requiereRevision])).toEqual([
+      [40, false],
+      [null, true],
+    ]);
+    expect(evaluacion.tomarHitos()).toEqual([
+      { tipo: "Evaluación entregada", observaciones: 'Entregó "Frontend semi senior" con 2 de 2 preguntas respondidas.', autorId: "postulante-1", momento: alas(3) },
+    ]);
+  });
+
+  it.each([
+    ["only multiple choice", { preguntas: [makeOpcionMultiple()] }, []],
+    ["every code item blank", {}, [["pregunta-2", "   "]]],
+  ])("issues the verdict at once with %s", (_caso, preguntas, otras) => {
+    const evaluacion = rindiendo({ plantilla: plantillaDe(preguntas) });
+
+    for (const [preguntaId, contenido] of [["pregunta-1", "opcion-1"], ...otras] as [string, string][]) {
+      evaluacion.registrarRespuesta(preguntaId, contenido, alas(1));
+    }
+
+    evaluacion.entregar(alas(3), "postulante-1");
+
+    expect(evaluacion.estado).toBe("Corregida");
+    expect(evaluacion.datos).toMatchObject({ puntajeObtenido: 40, aprobada: true, fechaVeredicto: alas(3) });
+    expect(evaluacion.evaluadorId).toBeNull();
+  });
+
+  it.each([
+    ["exactly the cut approves", 40, true, "Aprobó"],
+    ["one point short does not", 41, false, "No aprobó"],
+  ])("%s", (_caso, corte, aprobada, palabra) => {
+    const evaluacion = rindiendo({ plantilla: plantillaDe({}, corte) });
+    evaluacion.registrarRespuesta("pregunta-1", "opcion-1", alas(1));
+
+    evaluacion.entregar(alas(3), "postulante-1");
+
+    expect(evaluacion.datos.aprobada).toBe(aprobada);
+    expect(evaluacion.tomarHitos().at(-1)).toEqual({
+      tipo: "Evaluación corregida",
+      observaciones: `${palabra} "Frontend semi senior" con 40 de 100 puntos (corte: ${corte}).`,
+      autorId: null,
+      momento: alas(3),
+    });
+  });
+
+  it("scores zero a delivery with nothing answered", () => {
+    const evaluacion = rindiendo({ plantilla: plantillaDe({ preguntas: [makeOpcionMultiple(), makeCodigo()] }) });
+
+    evaluacion.entregar(alas(3), "postulante-1");
+
+    expect(evaluacion.datos).toMatchObject({ estado: "Corregida", puntajeObtenido: 0, aprobada: false });
+  });
+
+  it("is refused twice", () => {
+    const evaluacion = rindiendo();
+    evaluacion.entregar(alas(3), "postulante-1");
+
+    expect(() => evaluacion.entregar(alas(4), "postulante-1")).toThrow(TransicionEvaluacionInvalidaError);
+  });
+});
+
+describe("ponerAlDia over an attempt in progress", () => {
+  it("delivers it when its time runs out, by SYSTEM and dated at the end rather than when noticed", () => {
+    const evaluacion = rindiendo();
+    evaluacion.registrarRespuesta("pregunta-1", "opcion-1", alas(1));
+
+    evaluacion.ponerAlDia(makeRama(), alas(90));
+
+    expect(evaluacion.datos).toMatchObject({ estado: "Corregida", fechaEntrega: FIN, puntajeObtenido: 40 });
+    expect(evaluacion.tomarHitos()[0]).toEqual({
+      tipo: "Evaluación entregada",
+      observaciones: "Se entregó automáticamente al agotarse el tiempo, con 1 de 2 preguntas respondidas.",
+      autorId: null,
+      momento: FIN,
+    });
+  });
+
+  it("delivers it at the deadline when that cuts the duration short", () => {
+    const fechaLimite = alas(10);
+    const evaluacion = rindiendo({ fechaLimite });
+
+    evaluacion.ponerAlDia(makeRama(), fechaLimite);
+
+    expect(evaluacion.datos).toMatchObject({ estado: "Corregida", fechaEntrega: fechaLimite });
+  });
+
+  it("leaves it being taken one second before the end", () => {
+    const evaluacion = rindiendo();
+
+    evaluacion.ponerAlDia(makeRama(), alas(44, 59));
+
+    expect(evaluacion.estado).toBe("EnCurso");
+  });
+
+  it("cancels it instead when its branch closed", () => {
+    const evaluacion = rindiendo();
+
+    evaluacion.ponerAlDia(makeRama({ archivada: true }), alas(90));
+
+    expect(evaluacion.estado).toBe("Archivada");
+    expect(evaluacion.tomarHitos()).toEqual([]);
   });
 });

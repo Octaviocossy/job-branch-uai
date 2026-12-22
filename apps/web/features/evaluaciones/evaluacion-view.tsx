@@ -2,9 +2,13 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { TecnologiaChip } from "@/components/tecnologia-chip";
 import { Button } from "@/components/ui/button";
 import { useEvaluacion } from "@/hooks/use-evaluacion";
+import { useIniciarEvaluacion } from "@/hooks/use-iniciar-evaluacion";
 import { usePermissions } from "@/hooks/use-permissions";
 import { EResult, type Evaluacion } from "@/models";
 import { formatearFechaHora } from "@/utilities/date.utility";
@@ -60,6 +64,8 @@ function Detalle({ evaluacion }: { evaluacion: Evaluacion }) {
           </p>
         )}
 
+        <Resultado evaluacion={evaluacion} />
+
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Dato label="Fecha límite" valor={formatearFechaHora(new Date(fechaLimite))} />
           <Dato label="Duración" valor={`${plantilla.duracionMinutos} min`} />
@@ -72,13 +78,93 @@ function Detalle({ evaluacion }: { evaluacion: Evaluacion }) {
           ))}
         </div>
 
-        {canOpen(rama) && (
-          <Button asChild variant="outline" size="sm">
-            <Link href={rama}>Ver rama</Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {!puedeCorregir && <Rendir evaluacion={evaluacion} />}
+          {canOpen(rama) && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={rama}>Ver rama</Link>
+            </Button>
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+/** The verdict, which both parties read, or the wait for it. */
+function Resultado({ evaluacion }: { evaluacion: Evaluacion }) {
+  const { estado, aprobada, puntajeObtenido, puntajeMaximo, puedeCorregir } = evaluacion;
+
+  if (aprobada !== null) {
+    return (
+      <p className="text-foreground text-sm">
+        <span className={aprobada ? "font-semibold text-primary" : "font-semibold text-destructive"}>{aprobada ? "Aprobada" : "Desaprobada"}</span> · {puntajeObtenido} de{" "}
+        {puntajeMaximo} puntos
+      </p>
+    );
+  }
+
+  if (estado === "PendienteRevision" && !puedeCorregir) {
+    return <p className="text-muted-foreground text-sm">Entregada. Falta que el recruiter corrija los ítems de código.</p>;
+  }
+
+  return null;
+}
+
+/** The Postulante's way into the attempt: starting it, or going back to the one in progress. */
+function Rendir({ evaluacion }: { evaluacion: Evaluacion }) {
+  const { id, estado, plantilla, fechaLimite } = evaluacion;
+  const { canDo } = usePermissions();
+  const router = useRouter();
+  const iniciar = useIniciarEvaluacion(id);
+  const [confirmando, setConfirmando] = useState(false);
+  const rendir = `/evaluaciones/${id}/rendir`;
+
+  if (estado === "EnCurso" && canDo("takeEvaluacion")) {
+    return (
+      <Button asChild size="sm">
+        <Link href={rendir}>Continuar</Link>
+      </Button>
+    );
+  }
+
+  if (estado !== "Asignada" || !canDo("startEvaluacion")) {
+    return null;
+  }
+
+  const limite = new Date(fechaLimite);
+  const recortado = limite.getTime() - Date.now() < plantilla.duracionMinutos * 60_000;
+  const hora = limite.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const error = iniciar.data?.type === EResult.ERROR ? iniciar.data.value.getUserMessage() : null;
+
+  return (
+    <>
+      <Button type="button" size="sm" onClick={() => setConfirmando(true)}>
+        Comenzar
+      </Button>
+      {confirmando && (
+        <ConfirmDialog
+          title="Comenzar evaluación"
+          description={`Tenés ${plantilla.duracionMinutos} minutos y un solo intento. El tiempo sigue corriendo aunque cierres la página.${recortado ? ` La fecha límite llega antes: vas a tener hasta las ${hora}.` : ""}`}
+          confirmLabel="Comenzar"
+          pending={iniciar.isPending}
+          error={error}
+          onConfirm={() =>
+            iniciar.mutate(undefined, {
+              onSuccess: (result) => {
+                if (result.type === EResult.SUCCESS) {
+                  router.push(rendir);
+                }
+              },
+            })
+          }
+          onClose={() => {
+            setConfirmando(false);
+            iniciar.reset();
+          }}
+        />
+      )}
+    </>
   );
 }
 

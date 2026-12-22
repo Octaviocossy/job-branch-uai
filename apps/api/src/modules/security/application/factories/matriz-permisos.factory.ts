@@ -78,6 +78,7 @@ export class PostulanteMatrizFactory extends MatrizPermisosFactoryBase {
       GRUPOS.POSTULACION.id,
       GRUPOS.ALERTAS.id,
       GRUPOS.NOTIFICACIONES.id,
+      GRUPOS.RENDICION.id,
     ];
   }
 }

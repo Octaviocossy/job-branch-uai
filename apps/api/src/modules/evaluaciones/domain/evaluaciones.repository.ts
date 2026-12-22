@@ -24,7 +24,7 @@ export interface EvaluacionConRama {
   rama: RamaDeEvaluacion;
 }
 
-/** Stores evaluations and, with each one, the Hitos it asks to have recorded in its branch. */
+/** Stores evaluations with their answers and, with each one, the Hitos it asks to have recorded in its branch. */
 export interface RepositorioEvaluaciones {
   /**
    * Hands `crear` the branch, the template and the branch's evaluations while no other request can change them, and
@@ -41,7 +41,10 @@ export interface RepositorioEvaluaciones {
   /** Those of the branches the Usuario is a party to, or of one of them, the latest assigned first. */
   listar(usuarioId: string, ramaId?: string): Promise<EvaluacionConRama[]>;
   buscarPorRama(ramaId: string): Promise<EvaluacionTecnica[]>;
-  /** Ids of the evaluations the sweep has to close: not started by their deadline, or unfinished and assigned before their branch last closed, even if it is open again. */
+  /**
+   * Ids of the evaluations the sweep has to close: not started by their deadline, being taken past the end of their
+   * attempt, or unfinished and assigned before their branch last closed, even if it is open again.
+   */
   buscarPorCerrar(ahora: Date): Promise<string[]>;
   /** Marks as `notificado` the pending reminders whose deadline is at most 24 hours away, and returns their evaluations. */
   reclamarRecordatorios(ahora: Date): Promise<EvaluacionConRama[]>;

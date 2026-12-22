@@ -17,6 +17,7 @@ export * from "./plantillas-test.schema";
 export * from "./preferencias-notificacion.schema";
 export * from "./preguntas.schema";
 export * from "./recordatorios.schema";
+export * from "./respuestas-candidato.schema";
 export * from "./sesiones.schema";
 export * from "./suscripcion-coincidencias.schema";
 export * from "./suscripciones.schema";

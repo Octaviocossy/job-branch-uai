@@ -1,4 +1,4 @@
-import type { ProblemaPlantilla } from "@repo/models";
+import type { EvaluacionEstado, ProblemaPlantilla } from "@repo/models";
 import { DomainRuleError } from "../../../../common/errors/domain-rule.error";
 
 /** A domain rule of technical evaluations was broken. */
@@ -93,4 +93,29 @@ export class TransicionEvaluacionInvalidaError extends EvaluacionesError {
   constructor(estado: string, accion: string) {
     super(`No se puede ${accion} una evaluación en estado ${estado}`);
   }
+}
+
+export class RespuestaInvalidaError extends EvaluacionesError {
+  readonly codigo = "RESPUESTA_INVALIDA";
+
+  constructor() {
+    super("La respuesta no corresponde a esta pregunta");
+  }
+}
+
+/** The attempt could no longer be acted on: its time or its branch ran out first. `estado` is where that left it. */
+export class IntentoCerradoError extends EvaluacionesError {
+  readonly codigo = "INTENTO_CERRADO";
+
+  constructor(estado: EvaluacionEstado) {
+    super(motivoDeCierre(estado));
+  }
+}
+
+function motivoDeCierre(estado: EvaluacionEstado): string {
+  if (estado === "Vencida") {
+    return "El plazo venció: ya no podés iniciar este test";
+  }
+
+  return estado === "Archivada" ? "El proceso se cerró y el test se canceló" : "El tiempo terminó: se entregó lo que habías respondido";
 }

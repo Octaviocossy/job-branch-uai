@@ -25,6 +25,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "cvVersions", table: schema.cvVersions },
   { name: "applications", table: schema.applications },
   { name: "evaluacionesTecnicas", table: schema.evaluacionesTecnicas },
+  { name: "respuestasCandidato", table: schema.respuestasCandidato },
   { name: "hitos", table: schema.hitos },
   { name: "feedback", table: schema.feedback },
   { name: "recordatorios", table: schema.recordatorios },

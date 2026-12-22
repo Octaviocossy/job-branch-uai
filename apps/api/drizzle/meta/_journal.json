@@ -148,6 +148,20 @@
       "when": 1797959752020,
       "tag": "0020_recordatorio_de_evaluacion",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797960756080,
+      "tag": "0021_respuestas_candidato",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797960756946,
+      "tag": "0022_otorgar_rendicion",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import type { Evaluacion } from "@/models";
+import type { Evaluacion, Intento } from "@/models";
 
 /** A test assigned to Ada Lovelace (see `sessionWith`) and not started yet, as she reads it. */
 export function evaluacion(overrides: Partial<Evaluacion> = {}): Evaluacion {
@@ -26,6 +26,43 @@ export function evaluacion(overrides: Partial<Evaluacion> = {}): Evaluacion {
     puntajeObtenido: null,
     aprobada: null,
     puedeCorregir: false,
+    ...overrides,
+  };
+}
+
+/** The attempt of `evaluacion()`, just started: a multiple-choice question and a code item with a starter. */
+export function intento(overrides: Partial<Intento> = {}): Intento {
+  return {
+    evaluacionId: "e1111111-1111-4111-8111-111111111111",
+    titulo: "React avanzado",
+    version: "1.0",
+    puesto: "Senior Frontend Engineer",
+    empresa: "Mercado Libre",
+    segundosRestantes: 2700,
+    preguntas: [
+      {
+        id: "a1111111-1111-4111-8111-111111111111",
+        tipo: "opcion_multiple",
+        enunciado: "¿Qué hook memoiza un valor?",
+        puntaje: 8,
+        tecnologia: "React",
+        respuesta: null,
+        opciones: [
+          { id: "c1111111-1111-4111-8111-111111111111", texto: "useMemo" },
+          { id: "c2222222-2222-4222-8222-222222222222", texto: "useEffect" },
+        ],
+      },
+      {
+        id: "a2222222-2222-4222-8222-222222222222",
+        tipo: "codigo",
+        enunciado: "Implementá un debounce",
+        puntaje: 12,
+        tecnologia: null,
+        respuesta: null,
+        lenguaje: "TypeScript",
+        plantillaCodigo: "function debounce() {}",
+      },
+    ],
     ...overrides,
   };
 }

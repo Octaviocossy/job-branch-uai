@@ -3,6 +3,8 @@ import { OnEvent } from "@nestjs/event-emitter";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { fechaHoraArgentina } from "../../../../shared/time/fecha-argentina";
 import { EVALUACION_ASIGNADA_EVENT, type EvaluacionAsignadaEvent } from "../../../evaluaciones/domain/events/evaluacion-asignada.event";
+import { EVALUACION_CORREGIDA_EVENT, type EvaluacionCorregidaEvent } from "../../../evaluaciones/domain/events/evaluacion-corregida.event";
+import { EVALUACION_POR_CORREGIR_EVENT, type EvaluacionPorCorregirEvent } from "../../../evaluaciones/domain/events/evaluacion-por-corregir.event";
 import { EVALUACION_POR_VENCER_EVENT, type EvaluacionPorVencerEvent } from "../../../evaluaciones/domain/events/evaluacion-por-vencer.event";
 import { EVALUACION_VENCIDA_EVENT, type EvaluacionVencidaEvent } from "../../../evaluaciones/domain/events/evaluacion-vencida.event";
 import { ORIGEN_NOTIFICACION_REPOSITORY, type OrigenNotificacionRepository } from "../../domain/origen-notificacion.repository";
@@ -63,6 +65,43 @@ export class EvaluacionListener {
         mensaje: `${postulante} no inició "${test}" a tiempo.`,
       }),
     });
+  }
+
+  @OnEvent(EVALUACION_POR_CORREGIR_EVENT)
+  async handlePorCorregir({ evaluacionId, ramaId, recruiterUsuarioId, postulante, puesto, titulo: test }: EvaluacionPorCorregirEvent): Promise<void> {
+    await this.avisar({
+      ramaId,
+      tipo: "EVALUACION_PENDIENTE",
+      idOrigen: evaluacionId,
+      claveEvento: `${evaluacionId}:por-corregir`,
+      destinatarios: [recruiterUsuarioId],
+      redactar: () => ({
+        titulo: `Tenés un test para corregir: ${puesto}`,
+        mensaje: `${postulante} entregó "${test}" y hay ítems de código para puntuar.`,
+      }),
+    });
+  }
+
+  @OnEvent(EVALUACION_CORREGIDA_EVENT)
+  async handleCorregida(evento: EvaluacionCorregidaEvent): Promise<void> {
+    const { evaluacionId, ramaId, usuarioId, recruiterUsuarioId, evaluadorId, postulante, puesto, titulo: test, aprobada, puntajeObtenido, puntajeMaximo } = evento;
+    const comun = { ramaId, tipo: "RESULTADO_EVALUACION", idOrigen: evaluacionId, claveEvento: `${evaluacionId}:corregida` } as const;
+    const puntaje = `"${test}" con ${puntajeObtenido} de ${puntajeMaximo} puntos.`;
+
+    await this.avisar({
+      ...comun,
+      destinatarios: [usuarioId],
+      redactar: () => ({ titulo: `Resultado de tu test: ${puesto}`, mensaje: `${aprobada ? "Aprobaste" : "No aprobaste"} ${puntaje}` }),
+    });
+
+    // Whoever issued the verdict already knows it.
+    if (evaluadorId === null) {
+      await this.avisar({
+        ...comun,
+        destinatarios: [recruiterUsuarioId],
+        redactar: () => ({ titulo: `Test corregido: ${puesto}`, mensaje: `${postulante} ${aprobada ? "aprobó" : "no aprobó"} ${puntaje}` }),
+      });
+    }
   }
 
   /** A notice about an evaluation; a failure never reaches whoever emitted the event. */

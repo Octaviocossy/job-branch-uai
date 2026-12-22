@@ -29,6 +29,10 @@ const FEEDBACK = "/branches/00000000-0000-4000-8000-000000000000/hitos/00000000-
 const PLANTILLAS_DE_RAMA = "/evaluaciones/plantillas?ramaId=00000000-0000-4000-8000-000000000000";
 const ASIGNACION = { ramaId: "00000000-0000-4000-8000-000000000000", plantillaId: "00000000-0000-4000-8000-000000000000", fechaLimite: "2099-01-01T00:00:00Z" };
 
+/** Taking a test that does not exist: 404 past the permission check. */
+const RENDIR = "/evaluaciones/00000000-0000-4000-8000-000000000000";
+const RESPUESTA = `${RENDIR}/respuestas/00000000-0000-4000-8000-000000000000`;
+
 /** What each role's default matrix serves (200) and refuses (403) on a representative read route per Modulo. */
 const POR_ROL: Record<PersonaTipo, { permitidas: string[]; rechazadas: string[] }> = {
   postulante: {
@@ -102,6 +106,22 @@ describe("Permissions by role (e2e)", () => {
   it.each(["postulante", "administrador"] as const)("%s cannot choose or assign a test", async (rol) => {
     expect((await get(rol, PLANTILLAS_DE_RAMA)).status).toBe(403);
     expect((await post(rol, "/evaluaciones", ASIGNACION)).status).toBe(403);
+  });
+
+  const responder = (rol: PersonaTipo) => request(http).put(RESPUESTA).set("Authorization", `Bearer ${tokens[rol]}`).send({ contenido: "x" });
+
+  it("postulante passes the permission check of taking a test", async () => {
+    expect((await post("postulante", `${RENDIR}/iniciar`)).status).toBe(404);
+    expect((await get("postulante", `${RENDIR}/intento`)).status).toBe(404);
+    expect((await responder("postulante")).status).toBe(404);
+    expect((await post("postulante", `${RENDIR}/entregar`)).status).toBe(404);
+  });
+
+  it.each(["recruiter", "administrador"] as const)("%s cannot take a test", async (rol) => {
+    expect((await post(rol, `${RENDIR}/iniciar`)).status).toBe(403);
+    expect((await get(rol, `${RENDIR}/intento`)).status).toBe(403);
+    expect((await responder(rol)).status).toBe(403);
+    expect((await post(rol, `${RENDIR}/entregar`)).status).toBe(403);
   });
 
   it("recruiter passes the permission check of opening the CV of a branch", async () => {

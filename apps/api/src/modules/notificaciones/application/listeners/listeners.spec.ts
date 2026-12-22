@@ -226,6 +226,56 @@ describe("EvaluacionListener", () => {
     });
   });
 
+  const corregida = {
+    evaluacionId: "e1",
+    ramaId: "rama-1",
+    usuarioId: "p1",
+    recruiterUsuarioId: "r1",
+    evaluadorId: null,
+    postulante: "Ana Pérez",
+    puesto: "Backend",
+    titulo: "Frontend semi senior",
+    aprobada: true,
+    puntajeObtenido: 80,
+    puntajeMaximo: 100,
+  };
+  const comun = { tipo: "RESULTADO_EVALUACION", tipoOrigen: "Evaluacion", idOrigen: "e1", claveEvento: "e1:corregida" };
+
+  it("tells the Recruiter that a delivered test has code to score", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handlePorCorregir(corregida);
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "r1",
+      tipo: "EVALUACION_PENDIENTE",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:por-corregir",
+      titulo: "Tenés un test para corregir: Backend",
+      mensaje: 'Ana Pérez entregó "Frontend semi senior" y hay ítems de código para puntuar.',
+    });
+  });
+
+  it("tells both parties of a verdict the application issued", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleCorregida(corregida);
+
+    expect(execute.mock.calls.map(([datos]) => datos)).toEqual([
+      { ...comun, usuarioId: "p1", titulo: "Resultado de tu test: Backend", mensaje: 'Aprobaste "Frontend semi senior" con 80 de 100 puntos.' },
+      { ...comun, usuarioId: "r1", titulo: "Test corregido: Backend", mensaje: 'Ana Pérez aprobó "Frontend semi senior" con 80 de 100 puntos.' },
+    ]);
+  });
+
+  it("tells the Recruiter no result when a person issued it", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleCorregida({ ...corregida, evaluadorId: "r1", aprobada: false });
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ usuarioId: "p1", mensaje: 'No aprobaste "Frontend semi senior" con 80 de 100 puntos.' }));
+  });
+
   it("keeps a failure away from the assignment that caused it", async () => {
     const { emitir, origenes } = setup(vi.fn().mockRejectedValue(new Error("boom")));
 

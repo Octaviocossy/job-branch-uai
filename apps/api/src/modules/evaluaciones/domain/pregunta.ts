@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { PreguntaModel, Tecnologia } from "@repo/models";
+import type { PreguntaIntento, PreguntaModel, Tecnologia } from "@repo/models";
+import type { RespuestaCandidato } from "./respuesta-candidato";
 
 export class OpcionRespuesta {
   constructor(
@@ -40,6 +41,15 @@ export abstract class Pregunta {
 
   abstract toModel(): PreguntaModel;
 
+  /** The score of its answer, or of having none; null means a person has to score it. */
+  abstract corregir(respuesta: RespuestaCandidato | null): number | null;
+
+  /** Whether `contenido` can be an answer to it. */
+  abstract admite(contenido: string): boolean;
+
+  /** As the Postulante reads it while taking the test, without its key (invariant 31). */
+  abstract toIntento(respuesta: string | null): PreguntaIntento;
+
   protected datosBase(): DatosPregunta {
     return { id: this.id, enunciado: this.enunciado, puntaje: this.puntaje, tecnologia: this.tecnologia };
   }
@@ -79,6 +89,20 @@ export class PreguntaOpcionMultiple extends Pregunta {
 
   toModel(): PreguntaModel {
     return { ...this.datosBase(), tipo: this.tipo, opciones: this.opciones.map(({ id, texto, esCorrecta }) => ({ id, texto, esCorrecta })) };
+  }
+
+  corregir(respuesta: RespuestaCandidato | null): number {
+    const elegida = this.opciones.find((opcion) => opcion.id === respuesta?.contenido);
+
+    return elegida?.esCorrecta ? this.puntaje : 0;
+  }
+
+  admite(contenido: string): boolean {
+    return this.opciones.some((opcion) => opcion.id === contenido);
+  }
+
+  toIntento(respuesta: string | null): PreguntaIntento {
+    return { ...this.datosBase(), tipo: this.tipo, respuesta, opciones: this.opciones.map(({ id, texto }) => ({ id, texto })) };
   }
 }
 
@@ -122,5 +146,18 @@ export class PreguntaCodigo extends Pregunta {
 
   toModel(): PreguntaModel {
     return { ...this.datosBase(), tipo: this.tipo, lenguaje: this.lenguaje, rubrica: this.rubrica, plantillaCodigo: this.plantillaCodigo };
+  }
+
+  /** A blank item scores zero; code is never executed, so anything else is a person's to score. */
+  corregir(respuesta: RespuestaCandidato | null): number | null {
+    return !respuesta || respuesta.enBlanco ? 0 : null;
+  }
+
+  admite(): boolean {
+    return true;
+  }
+
+  toIntento(respuesta: string | null): PreguntaIntento {
+    return { ...this.datosBase(), tipo: this.tipo, respuesta, lenguaje: this.lenguaje, plantillaCodigo: this.plantillaCodigo };
   }
 }

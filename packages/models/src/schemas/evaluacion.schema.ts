@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { plantillaResumenSchema } from "./plantilla.schema";
+import { tecnologiaSchema } from "./tecnologia.schema";
 
 /** The lifecycle of an EvaluacionTecnica (fig. 14.4). */
 export const evaluacionEstadoSchema = z.enum(["Asignada", "EnCurso", "Entregada", "CorreccionAutomatica", "PendienteRevision", "Corregida", "Vencida", "Archivada"]);
@@ -32,7 +33,35 @@ export const asignarEvaluacionSchema = z.object({ ramaId: z.uuid(), plantillaId:
 /** `GET /evaluaciones`: every evaluation of the reader's branches, or those of one of them. */
 export const evaluacionesQuerySchema = z.object({ ramaId: z.uuid().optional() });
 
+const preguntaIntentoBase = { id: z.uuid(), enunciado: z.string(), puntaje: z.number().int(), tecnologia: tecnologiaSchema.nullable(), respuesta: z.string().nullable() };
+
+/** What the Postulante reads of a question: never the correct option nor the rubric (invariant 31). */
+export const preguntaIntentoSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("opcion_multiple"), ...preguntaIntentoBase, opciones: z.array(z.object({ id: z.uuid(), texto: z.string() })) }),
+  z.object({ tipo: z.literal("codigo"), ...preguntaIntentoBase, lenguaje: z.string(), plantillaCodigo: z.string().nullable() }),
+]);
+
+/** `GET /evaluaciones/:id/intento`: the test being taken, with what was answered so far. */
+export const intentoSchema = z.object({
+  evaluacionId: z.uuid(),
+  titulo: z.string(),
+  version: z.string(),
+  puesto: z.string(),
+  empresa: z.string(),
+  segundosRestantes: z.number().int().nonnegative(),
+  preguntas: z.array(preguntaIntentoSchema),
+});
+
+/** `PUT /evaluaciones/:id/respuestas/:preguntaId`: the id of the option, or the code. Empty clears the answer. */
+export const registrarRespuestaSchema = z.object({ contenido: z.string().max(50_000) });
+
+export const respuestaGuardadaSchema = z.object({ fechaRespuesta: z.iso.datetime(), segundosRestantes: z.number().int().nonnegative() });
+
 export type EvaluacionEstado = z.infer<typeof evaluacionEstadoSchema>;
 export type Evaluacion = z.infer<typeof evaluacionSchema>;
 export type AsignarEvaluacionInput = z.infer<typeof asignarEvaluacionSchema>;
 export type EvaluacionesQuery = z.infer<typeof evaluacionesQuerySchema>;
+export type PreguntaIntento = z.infer<typeof preguntaIntentoSchema>;
+export type Intento = z.infer<typeof intentoSchema>;
+export type RegistrarRespuestaInput = z.infer<typeof registrarRespuestaSchema>;
+export type RespuestaGuardada = z.infer<typeof respuestaGuardadaSchema>;

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { type Evaluacion, type EvaluacionEstado, type HitoDeEvaluacionTipo, TERMINAL_STATUSES } from "@repo/models";
+import { type Evaluacion, type EvaluacionEstado, type HitoDeEvaluacionTipo, type Intento, TERMINAL_STATUSES } from "@repo/models";
 import { fechaHoraArgentina } from "../../../shared/time/fecha-argentina";
-import { FechaLimiteInvalidaError, PlantillaNoActivaError } from "./errors/evaluaciones.errors";
+import { FechaLimiteInvalidaError, IntentoCerradoError, PlantillaNoActivaError, RespuestaInvalidaError } from "./errors/evaluaciones.errors";
 import { type EstadoEvaluacion, estadoDe } from "./estado-evaluacion";
 import type { RamaDeEvaluacion } from "./evaluaciones.repository";
 import type { PlantillaTest } from "./plantilla-test";
+import { RespuestaCandidato } from "./respuesta-candidato";
 
 /** A Hito of its branch that an evaluation asks to have recorded. */
 export interface HitoDeEvaluacion {
@@ -30,6 +31,14 @@ export interface EvaluacionProps {
   puntajeObtenido: number | null;
   puntajeMaximo: number;
   aprobada: boolean | null;
+  /** At most one per Pregunta; an unanswered one has none. */
+  respuestas: readonly RespuestaCandidato[];
+}
+
+/** An answer that changed since the evaluation was read; `respuesta` is null when it was cleared. */
+export interface CambioDeRespuesta {
+  preguntaId: string;
+  respuesta: RespuestaCandidato | null;
 }
 
 /** How long before its deadline an evaluation is reminded. */
@@ -46,9 +55,13 @@ export interface Asignacion {
 export class EvaluacionTecnica {
   private estadoActual: EstadoEvaluacion;
   private hitos: HitoDeEvaluacion[] = [];
+  private readonly respuestas: Map<string, RespuestaCandidato>;
+  private readonly respuestasCambiadas = new Set<string>();
+  private evaluador: string | null = null;
 
   private constructor(private readonly props: EvaluacionProps) {
     this.estadoActual = estadoDe(props.estado);
+    this.respuestas = new Map(props.respuestas.map((respuesta) => [respuesta.preguntaId, respuesta]));
   }
 
   static asignar({ ramaId, plantilla, recruiterUsuarioId, fechaLimite }: Asignacion, ahora: Date): EvaluacionTecnica {
@@ -74,6 +87,7 @@ export class EvaluacionTecnica {
       puntajeObtenido: null,
       puntajeMaximo: plantilla.puntajeTotal(),
       aprobada: null,
+      respuestas: [],
     });
     const { titulo, version } = plantilla.datos;
     evaluacion.hitos.push({
@@ -99,7 +113,12 @@ export class EvaluacionTecnica {
   }
 
   get datos(): Readonly<EvaluacionProps> {
-    return { ...this.props, estado: this.estado };
+    return { ...this.props, estado: this.estado, respuestas: [...this.respuestas.values()] };
+  }
+
+  /** Who issued the verdict just reached; null when the application did. Not stored: only the event carries it. */
+  get evaluadorId(): string | null {
+    return this.evaluador;
   }
 
   /** Waiting to be taken or being taken: a branch holds at most one such evaluation of each template. */
@@ -133,12 +152,132 @@ export class EvaluacionTecnica {
     return this.estado === "Asignada" && this.props.fechaLimite <= ahora;
   }
 
+  /** When its attempt ends: its duration after it started, or its deadline if that comes first. Null before it starts. */
+  fin(): Date | null {
+    const { fechaInicio, fechaLimite, plantilla } = this.props;
+
+    if (fechaInicio === null) {
+      return null;
+    }
+
+    const porDuracion = fechaInicio.getTime() + plantilla.datos.duracionMinutos * 60_000;
+
+    return new Date(Math.min(porDuracion, fechaLimite.getTime()));
+  }
+
+  /** Whole seconds of the attempt left, rounded up so that a countdown never reaches zero before the server does. */
+  tiempoRestante(ahora: Date): number {
+    const fin = this.fin();
+
+    return fin ? Math.max(0, Math.ceil((fin.getTime() - ahora.getTime()) / 1000)) : 0;
+  }
+
+  /** Starts its only attempt (invariant 18). */
+  iniciar(ahora: Date): void {
+    this.estadoActual = this.estadoActual.iniciar();
+    this.props.fechaInicio = ahora;
+  }
+
+  /** Saves the answer to one Pregunta, replacing any earlier one; an empty `contenido` removes it. */
+  registrarRespuesta(preguntaId: string, contenido: string, ahora: Date): void {
+    this.estadoActual = this.estadoActual.responder();
+    const fin = this.fin();
+
+    if (fin && fin <= ahora) {
+      throw new IntentoCerradoError("EnCurso");
+    }
+
+    const pregunta = this.props.plantilla.datos.preguntas.find((candidata) => candidata.id === preguntaId);
+
+    if (!pregunta || (contenido !== "" && !pregunta.admite(contenido))) {
+      throw new RespuestaInvalidaError();
+    }
+
+    this.respuestasCambiadas.add(preguntaId);
+
+    if (contenido === "") {
+      this.respuestas.delete(preguntaId);
+      return;
+    }
+
+    const id = this.respuestas.get(preguntaId)?.id ?? randomUUID();
+    this.respuestas.set(preguntaId, new RespuestaCandidato({ id, preguntaId, contenido, fechaRespuesta: ahora, puntajeAsignado: null, requiereRevision: false }));
+  }
+
+  /**
+   * Delivers the attempt and corrects what corrects itself. `autorId` is the Postulante, or null when the time ran out
+   * and the application delivered what had been answered.
+   */
+  entregar(momento: Date, autorId: string | null): void {
+    this.estadoActual = this.estadoActual.entregar();
+    this.props.fechaEntrega = momento;
+
+    const { titulo, preguntas } = this.props.plantilla.datos;
+    const respondidas = [...this.respuestas.values()].filter((respuesta) => !respuesta.enBlanco).length;
+    const cuantas = `${respondidas} de ${preguntas.length} preguntas respondidas.`;
+    this.hitos.push({
+      tipo: "Evaluación entregada",
+      observaciones: autorId ? `Entregó "${titulo}" con ${cuantas}` : `Se entregó automáticamente al agotarse el tiempo, con ${cuantas}`,
+      autorId,
+      momento,
+    });
+
+    this.corregirAutomaticamente(momento);
+  }
+
+  /** Scores every answer; with none left for a person, the verdict is immediate (invariant 19). */
+  private corregirAutomaticamente(momento: Date): void {
+    this.estadoActual = this.estadoActual.corregirAutomaticamente();
+
+    for (const pregunta of this.props.plantilla.datos.preguntas) {
+      const respuesta = this.respuestas.get(pregunta.id);
+
+      if (respuesta) {
+        respuesta.asignarPuntaje(pregunta.corregir(respuesta));
+        this.respuestasCambiadas.add(pregunta.id);
+      }
+    }
+
+    if ([...this.respuestas.values()].some((respuesta) => respuesta.requiereRevision)) {
+      this.estadoActual = this.estadoActual.enviarARevision();
+      return;
+    }
+
+    this.emitirVeredicto(momento, null);
+  }
+
+  /** Adds up the scores against the template's cut. `evaluadorId` is null when no person had to score anything. */
+  emitirVeredicto(momento: Date, evaluadorId: string | null): void {
+    this.estadoActual = this.estadoActual.emitirVeredicto();
+
+    const { titulo, puntajeAprobacion } = this.props.plantilla.datos;
+    const puntaje = [...this.respuestas.values()].reduce((total, respuesta) => total + (respuesta.puntajeAsignado ?? 0), 0);
+    const aprobada = puntaje >= puntajeAprobacion;
+    this.props.puntajeObtenido = puntaje;
+    this.props.aprobada = aprobada;
+    this.props.fechaVeredicto = momento;
+    this.evaluador = evaluadorId;
+    this.hitos.push({
+      tipo: "Evaluación corregida",
+      observaciones: `${aprobada ? "Aprobó" : "No aprobó"} "${titulo}" con ${puntaje} de ${this.props.puntajeMaximo} puntos (corte: ${puntajeAprobacion}).`,
+      autorId: evaluadorId,
+      momento,
+    });
+  }
+
   /**
    * Brings it up to date with its branch and the clock: the only place that decides what is overdue. A closed branch
-   * wins over the deadline, so it is cancelled rather than expired. A second call changes nothing.
+   * wins over the clock, so it is cancelled rather than expired or delivered. A second call changes nothing.
    */
   ponerAlDia(rama: Pick<RamaDeEvaluacion, "archivada" | "status" | "ultimoCierre">, ahora: Date): void {
     this.cerrarConRama(rama);
+    const fin = this.fin();
+
+    if (this.estado === "EnCurso" && fin && fin <= ahora) {
+      // Dated at the end of the attempt, not at whenever it was noticed.
+      this.entregar(fin, null);
+      return;
+    }
 
     if (!this.estaVencida(ahora)) {
       return;
@@ -156,6 +295,29 @@ export class EvaluacionTecnica {
   /** Assigned with 24 hours of notice or less, the notice of the assignment has just said when it expires. */
   llevaRecordatorio(): boolean {
     return this.props.fechaLimite.getTime() - this.props.fechaAsignacion.getTime() > ANTICIPACION_RECORDATORIO_MS;
+  }
+
+  /** The answers changed since the last call; whoever stores the evaluation writes them. */
+  tomarRespuestas(): CambioDeRespuesta[] {
+    const cambios = [...this.respuestasCambiadas].map((preguntaId) => ({ preguntaId, respuesta: this.respuestas.get(preguntaId) ?? null }));
+    this.respuestasCambiadas.clear();
+
+    return cambios;
+  }
+
+  /** The attempt as its Postulante reads it: the questions without their key, each with its answer so far. */
+  toIntento({ puesto, empresa }: Pick<RamaDeEvaluacion, "puesto" | "empresa">, ahora: Date): Intento {
+    const { titulo, version, preguntas } = this.props.plantilla.datos;
+
+    return {
+      evaluacionId: this.id,
+      titulo,
+      version,
+      puesto,
+      empresa,
+      segundosRestantes: this.tiempoRestante(ahora),
+      preguntas: preguntas.map((pregunta) => pregunta.toIntento(this.respuestas.get(pregunta.id)?.contenido ?? null)),
+    };
   }
 
   /** The Hitos recorded since the last call; whoever stores the evaluation appends them to its branch. */

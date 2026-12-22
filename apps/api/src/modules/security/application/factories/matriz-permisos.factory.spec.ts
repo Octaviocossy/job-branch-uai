@@ -12,6 +12,9 @@ const conPrefijo = (...prefijos: string[]) => CODIGOS.filter((codigo) => prefijo
 /** The `branch.*` codes of the Administrador, who is party to no branch: neither party of one holds them. */
 const RAMAS_DEL_ADMINISTRADOR = ["branch.listAll", "branch.reassign", "branch.reactivate"];
 
+/** The `evaluacion.*` codes only a Postulante holds: taking a test. */
+const RENDICION = ["evaluacion.start", "evaluacion.viewAttempt", "evaluacion.answer", "evaluacion.submit"];
+
 /** The `branch.*` codes only a Recruiter holds: a Postulante opens their CV from their own versions. */
 const RAMAS_DEL_RECRUITER = ["branch.viewCv"];
 
@@ -67,6 +70,10 @@ describe("PostulanteMatrizFactory", () => {
       "vacante.apply",
       // Reading them; assigning a test is the Recruiter's.
       "evaluacion.view",
+      // Taking one.
+      "evaluacion.start",
+      "evaluacion.answer",
+      "evaluacion.submit",
       "suscripcion.",
       "notificacion.",
       "preferencia.",
@@ -92,7 +99,7 @@ describe("PostulanteMatrizFactory", () => {
     expect(contexto.tienePermiso("security.createGroup")).toBe(false);
   });
 
-  it("has the nine default roots, in a stable order", () => {
+  it("has the ten default roots, in a stable order", () => {
     expect(factory.raicesPorDefecto()).toEqual(
       [
         GRUPOS.CUENTA,
@@ -104,6 +111,7 @@ describe("PostulanteMatrizFactory", () => {
         GRUPOS.POSTULACION,
         GRUPOS.ALERTAS,
         GRUPOS.NOTIFICACIONES,
+        GRUPOS.RENDICION,
       ].map((grupo) => grupo.id),
     );
   });
@@ -128,7 +136,8 @@ describe("RecruiterMatrizFactory", () => {
       "plantilla.",
       "evaluacion.",
     );
-    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, "vacante.list", "vacante.apply"];
+    // Taking a test is the Postulante's.
+    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RENDICION, "vacante.list", "vacante.apply"];
 
     expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => !ajenas.includes(codigo)).sort());
   });
@@ -248,6 +257,7 @@ describe("MatrizPermisosFactory", () => {
         GRUPOS.POSTULACION,
         GRUPOS.ALERTAS,
         GRUPOS.NOTIFICACIONES,
+        GRUPOS.RENDICION,
       ]
         .map((grupo) => grupo.id)
         .sort(),

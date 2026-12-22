@@ -4,6 +4,7 @@ import { makeCodigo, makeDatosPlantilla, makeOpcionMultiple, makePlantilla, PUBL
 import { PlantillaEnUsoError, PlantillaIncompletaError, TransicionPlantillaInvalidaError } from "./errors/evaluaciones.errors";
 import { PlantillaTest } from "./plantilla-test";
 import { OpcionRespuesta } from "./pregunta";
+import { RespuestaCandidato } from "./respuesta-candidato";
 
 const AHORA = new Date("2026-12-22T12:00:00Z");
 
@@ -237,5 +238,45 @@ describe("forbidden transitions", () => {
 
   it("lets a draft be discarded", () => {
     expect(() => makePlantilla().descartar()).not.toThrow();
+  });
+});
+
+describe("Pregunta.corregir", () => {
+  const respuesta = (contenido: string) => new RespuestaCandidato({ id: "r1", preguntaId: "p1", contenido, fechaRespuesta: AHORA, puntajeAsignado: null, requiereRevision: false });
+
+  it.each([
+    ["the correct option", respuesta("opcion-1"), 40],
+    ["a wrong one", respuesta("opcion-2"), 0],
+    ["no answer", null, 0],
+  ])("scores a multiple-choice question with %s", (_caso, elegida, puntaje) => {
+    expect(makeOpcionMultiple().corregir(elegida)).toBe(puntaje);
+  });
+
+  it.each([
+    ["no answer", null, 0],
+    ["only spaces", respuesta("  \n\t "), 0],
+    ["code, which only a person can score", respuesta("const x = 1;"), null],
+  ])("scores a code item with %s", (_caso, escrita, puntaje) => {
+    expect(makeCodigo().corregir(escrita)).toBe(puntaje);
+  });
+
+  it("asks for review only of what a person has to score", () => {
+    const escrita = respuesta("const x = 1;");
+
+    escrita.asignarPuntaje(null);
+    expect(escrita).toMatchObject({ puntajeAsignado: null, requiereRevision: true });
+
+    escrita.asignarPuntaje(30);
+    expect(escrita).toMatchObject({ puntajeAsignado: 30, requiereRevision: false });
+  });
+});
+
+describe("Pregunta.toIntento", () => {
+  it("carries neither which option is correct nor the rubric (invariant 31)", () => {
+    const leidas = JSON.stringify([makeOpcionMultiple().toIntento("opcion-2"), makeCodigo().toIntento(null)]);
+
+    expect(leidas).not.toContain("esCorrecta");
+    expect(leidas).not.toContain("rubrica");
+    expect(leidas).not.toContain("Cancela la llamada pendiente");
   });
 });

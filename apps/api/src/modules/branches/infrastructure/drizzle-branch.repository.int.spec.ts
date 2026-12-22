@@ -2,7 +2,7 @@ import type { CreateApplicationInput, CreateFeedbackInput, CvVersionEstado } fro
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { applications, cvVersions, empresas, hitos, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { NuevoHito } from "../domain/branch.repository";
 import { CvNoDisponibleError, DestinoDeClonInvalidoError } from "../domain/errors/postulacion.errors";
@@ -435,6 +435,104 @@ describe("DrizzleBranchRepository", () => {
       const intruder = await seedUsuario("recruiter2@jobbranch.dev");
 
       await expect(repo.agregarCandidato(intruder, vacanteId, userId)).rejects.toMatchObject({ codigo: "VACANTE_NO_ENCONTRADA" });
+    });
+  });
+
+  describe("the Administrador", () => {
+    let anaId: string;
+    let brunoId: string;
+    let adminId: string;
+    let vacanteId: string;
+    let ramaId: string;
+
+    const asignacion: NuevoHito = { tipo: "Asignación de responsable", date: "2026-12-22", status: "Enviado", observaciones: "De Ana Ruiz a Bruno Sosa" };
+    const reactivacion: NuevoHito = { tipo: "Reactivación", date: "2026-12-22", status: "RRHH" };
+
+    beforeEach(async () => {
+      anaId = await seedUsuario("ana@jobbranch.dev", "Ana Ruiz");
+      brunoId = await seedUsuario("bruno@jobbranch.dev", "Bruno Sosa");
+      adminId = await seedUsuario("admin@jobbranch.dev", "Alma Admin");
+      vacanteId = await seedPublicada(anaId);
+      ramaId = (await repo.crearDesdeVacante(userId, vacanteId, cvVersionId)).id;
+    });
+
+    it("reads every branch of both kinds, archived included, with the Recruiter's LinkedIn and no private data", async () => {
+      await db.insert(personas).values({ usuarioId: anaId, tipo: "recruiter", linkedin: "https://www.linkedin.com/in/ana" });
+      const externa = await repo.create(userId, baseInput({ notes: "Solo mía" }));
+      await repo.archive(externa.id, userId, "Motivo");
+
+      const todas = await repo.listarTodas();
+
+      expect(todas.map(({ id, archived }) => [id, archived]).sort()).toEqual(
+        [
+          [ramaId, false],
+          [externa.id, true],
+        ].sort(),
+      );
+      expect(await repo.buscarResumen(ramaId)).toEqual({
+        id: ramaId,
+        company: "Publicadora Backend Engineer",
+        role: "Backend Engineer",
+        status: "Enviado",
+        appliedDate: hoyArgentina(),
+        lastUpdated: hoyArgentina(),
+        postulante: { usuarioId: userId, nombre: "Demo", email: "demo@jobbranch.dev" },
+        responsable: { usuarioId: anaId, nombre: "Ana Ruiz", email: "ana@jobbranch.dev", linkedin: "https://www.linkedin.com/in/ana" },
+        archived: false,
+      });
+      expect(await repo.buscarResumen(externa.id)).toMatchObject({ responsable: null });
+      expect(JSON.stringify(todas)).not.toContain("Solo mía");
+    });
+
+    it("hands the branch to the new Recruiter, and the previous one loses it", async () => {
+      const hito = await repo.reasignar(ramaId, brunoId, adminId, asignacion);
+
+      expect(hito).toMatchObject({ tipo: "Asignación de responsable", emisor: { usuarioId: adminId, nombre: "Alma Admin" } });
+      await expect(repo.findById(ramaId, brunoId)).resolves.toMatchObject({ puedeGestionar: true, responsable: { usuarioId: brunoId } });
+      await expect(repo.findById(ramaId, anaId)).resolves.toBeNull();
+
+      const comoPostulante = await repo.findById(ramaId, userId);
+      expect(comoPostulante?.timeline.at(-1)?.observaciones).toBe("De Ana Ruiz a Bruno Sosa");
+      expect(comoPostulante?.timeline.map(({ tipo }) => tipo)).toEqual(["Postulación", "Asignación de responsable", "Asignación de responsable"]);
+
+      const [fila] = await db.select().from(applications).where(eq(applications.id, ramaId));
+      expect(fila?.recruiterName).toBe("Bruno Sosa");
+    });
+
+    it("does not reassign an external branch, nor an archived one", async () => {
+      const externa = await repo.create(userId, baseInput());
+      await repo.archive(ramaId, anaId, "Motivo");
+
+      await expect(repo.reasignar(externa.id, brunoId, adminId, asignacion)).resolves.toBeNull();
+      await expect(repo.reasignar(ramaId, brunoId, adminId, asignacion)).resolves.toBeNull();
+    });
+
+    it("reactivates with the status and history it had, even on a closed vacancy", async () => {
+      await repo.addHito(ramaId, anaId, hitoRrhh);
+      await repo.archive(ramaId, anaId, "Motivo");
+      await db.update(vacantes).set({ estado: "Cerrada" }).where(eq(vacantes.id, vacanteId));
+
+      const hito = await repo.reactivar(ramaId, adminId, reactivacion);
+
+      expect(hito).toMatchObject({ tipo: "Reactivación", status: "RRHH", emisor: { usuarioId: adminId, nombre: "Alma Admin" } });
+      const rama = await repo.findById(ramaId, userId);
+      expect(rama).toMatchObject({ archived: false, status: "RRHH" });
+      expect(rama?.timeline.map(({ tipo }) => tipo)).toEqual(["Postulación", "Asignación de responsable", "RRHH", "Archivo", "Reactivación"]);
+    });
+
+    it("does not reactivate what is not archived", async () => {
+      await expect(repo.reactivar(ramaId, adminId, reactivacion)).resolves.toBeNull();
+    });
+
+    it("refuses to reactivate beside another active branch on the same vacancy, and leaves no Hito", async () => {
+      await repo.archive(ramaId, anaId, "Motivo");
+      const nueva = await repo.crearDesdeVacante(userId, vacanteId, cvVersionId);
+
+      await expect(repo.reactivar(ramaId, adminId, reactivacion)).rejects.toMatchObject({ codigo: "YA_POSTULADO", detalle: { ramaId: nueva.id } });
+
+      const vieja = await repo.findById(ramaId, userId);
+      expect(vieja?.archived).toBe(true);
+      expect(vieja?.timeline.at(-1)?.tipo).toBe("Archivo");
     });
   });
 });

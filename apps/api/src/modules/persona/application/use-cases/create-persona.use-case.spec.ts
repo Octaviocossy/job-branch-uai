@@ -64,6 +64,7 @@ describe("CreatePersonaUseCase", () => {
       perNombre: "Jane",
       perApellido: "",
       fechaContratacion: "2026-07-13",
+      linkedin: null,
     };
     const repo = {
       create: vi.fn().mockResolvedValue(created),
@@ -80,6 +81,7 @@ describe("CreatePersonaUseCase", () => {
         perNombre: "Jane",
         perApellido: "",
         fechaContratacion: "2026-07-13",
+        linkedin: null,
       },
       RAICES,
     );
@@ -92,6 +94,7 @@ describe("CreatePersonaUseCase", () => {
         perNombre: "Jane",
         perApellido: "",
         fechaContratacion: "2026-07-13",
+        linkedin: null,
       },
       RAICES,
     );

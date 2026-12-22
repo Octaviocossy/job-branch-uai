@@ -74,3 +74,35 @@ export class PostulacionFinalizadaError extends PostulacionError {
     super("El proceso ya terminó: no admite nuevos hitos.");
   }
 }
+
+export class RamaSinResponsableError extends PostulacionError {
+  readonly codigo = "POSTULACION_EXTERNA";
+
+  constructor() {
+    super("Es una postulación externa: no tiene reclutador para reasignar.");
+  }
+}
+
+export class RecruiterInvalidoError extends PostulacionError {
+  readonly codigo = "RECRUITER_INVALIDO";
+
+  constructor() {
+    super("La persona elegida no es un reclutador.");
+  }
+}
+
+export class RecruiterSinCambiosError extends PostulacionError {
+  readonly codigo = "RECRUITER_SIN_CAMBIOS";
+
+  constructor() {
+    super("Esa persona ya es la responsable.");
+  }
+}
+
+export class PostulacionActivaError extends PostulacionError {
+  readonly codigo = "POSTULACION_ACTIVA";
+
+  constructor() {
+    super("La postulación ya está activa.");
+  }
+}

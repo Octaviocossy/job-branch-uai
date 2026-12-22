@@ -211,9 +211,9 @@ function BranchDetail({ app }: { app: Application }) {
                   <span className="text-foreground text-sm">{persona.nombre}</span>
                 </div>
 
-                {persona.linkedin && (
+                {persona.linkedinHref && (
                   <a
-                    href={`https://${persona.linkedin}`}
+                    href={persona.linkedinHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-2 text-blue-400 text-xs transition-colors hover:text-blue-300"
@@ -297,8 +297,10 @@ function personaDe({ responsable, puedeGestionar, postulante, recruiter }: Appli
   if (responsable) {
     const { nombre, email } = puedeGestionar ? postulante : responsable;
 
-    return { titulo: puedeGestionar ? "Postulante" : "Reclutador", nombre, email, linkedin: undefined };
+    // A Recruiter's own LinkedIn is a whole https URL already; a Postulante shows none.
+    return { titulo: puedeGestionar ? "Postulante" : "Reclutador", nombre, email, linkedinHref: puedeGestionar ? undefined : responsable.linkedin };
   }
 
-  return recruiter && { titulo: "Reclutador", nombre: recruiter.name, email: recruiter.email, linkedin: recruiter.linkedin };
+  // The typed contact is written without a protocol.
+  return recruiter && { titulo: "Reclutador", nombre: recruiter.name, email: recruiter.email, linkedinHref: recruiter.linkedin && `https://${recruiter.linkedin}` };
 }

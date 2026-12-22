@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   applicationSchema,
   archiveApplicationSchema,
+  branchSummariesSchema,
   cloneApplicationSchema,
   createApplicationSchema,
   estadoInicialSchema,
+  linkedinUrlSchema,
   parteSchema,
+  reassignBranchSchema,
+  recruiterResponsableSchema,
   recruiterSchema,
 } from "./application.schema";
 
@@ -103,6 +107,68 @@ describe("parteSchema", () => {
     const parsed = parteSchema.parse({ ...validApplication.postulante, passwordHash: "secret" });
 
     expect(parsed).toEqual(validApplication.postulante);
+  });
+});
+
+describe("linkedinUrlSchema", () => {
+  it.each(["https://www.linkedin.com/in/x", "https://ar.linkedin.com/in/x", "https://linkedin.com/in/x"])("accepts %s", (url) => {
+    expect(linkedinUrlSchema.parse(url)).toBe(url);
+  });
+
+  it.each([
+    "http://www.linkedin.com/in/x",
+    "https://linkedin.com.evil.test/x",
+    "https://evil.test/linkedin.com",
+    "https://evillinkedin.com/in/x",
+    "https://linkedin.com@evil.test/x",
+    "javascript:alert(1)",
+    "linkedin.com/in/x",
+  ])("refuses %s", (url) => {
+    expect(linkedinUrlSchema.safeParse(url).success).toBe(false);
+  });
+
+  it("writes an address without its slashes as an absolute one", () => {
+    expect(linkedinUrlSchema.parse("https:linkedin.com/in/x")).toBe("https://linkedin.com/in/x");
+  });
+});
+
+describe("recruiterResponsableSchema", () => {
+  const parte = validApplication.postulante;
+
+  it("takes the account with or without its LinkedIn", () => {
+    expect(recruiterResponsableSchema.parse(parte)).toEqual(parte);
+    expect(recruiterResponsableSchema.parse({ ...parte, linkedin: "https://www.linkedin.com/in/x" })).toEqual({ ...parte, linkedin: "https://www.linkedin.com/in/x" });
+  });
+
+  it("refuses a LinkedIn that is not one", () => {
+    expect(recruiterResponsableSchema.safeParse({ ...parte, linkedin: "https://evil.test/x" }).success).toBe(false);
+  });
+});
+
+describe("branchSummariesSchema", () => {
+  const { id, company, role, status, appliedDate, lastUpdated, postulante, responsable } = validApplication;
+  const summary = { id, company, role, status, appliedDate, lastUpdated, postulante, responsable, archived: false };
+
+  it("carries no note, salary, text or timeline", () => {
+    const parsed = branchSummariesSchema.parse({ items: [{ ...summary, notes: "Privada", salary: "USD 1", timeline: validApplication.timeline }] });
+
+    expect(parsed).toEqual({ items: [summary] });
+  });
+
+  it("requires the archived mark", () => {
+    const { archived: _archived, ...sinMarca } = summary;
+
+    expect(branchSummariesSchema.safeParse({ items: [sinMarca] }).success).toBe(false);
+  });
+});
+
+describe("reassignBranchSchema", () => {
+  it("takes the new Recruiter by id", () => {
+    expect(reassignBranchSchema.parse({ recruiterId: validApplication.id })).toEqual({ recruiterId: validApplication.id });
+  });
+
+  it.each([{}, { recruiterId: "" }, { recruiterId: "Grace Hopper" }])("refuses %o", (body) => {
+    expect(reassignBranchSchema.safeParse(body).success).toBe(false);
   });
 });
 

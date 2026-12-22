@@ -58,6 +58,7 @@ export class RegisterUseCase {
               perNombre: input.nombreCompleto,
               perApellido: "",
               fechaContratacion: new Date().toISOString().slice(0, 10),
+              linkedin: null,
             },
             raices,
           )

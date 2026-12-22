@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  actualizarMisDatosSchema,
   administradorSchema,
   createPersonaSchema,
   personaRecruiterSchema,
@@ -8,6 +9,7 @@ import {
   postulanteConPerfilSchema,
   postulanteSchema,
   postulantesConPerfilSchema,
+  recruitersSchema,
 } from "./persona.schema";
 
 const validRecruiter = {
@@ -18,6 +20,7 @@ const validRecruiter = {
   perNombre: "Ada",
   perApellido: "Lovelace",
   fechaContratacion: "2024-01-10",
+  linkedin: "https://www.linkedin.com/in/ada",
 };
 
 const validPostulante = {
@@ -50,6 +53,10 @@ describe("personaTipoSchema", () => {
 describe("personaRecruiterSchema", () => {
   it("parses a valid recruiter", () => {
     expect(personaRecruiterSchema.parse(validRecruiter)).toEqual(validRecruiter);
+  });
+
+  it("parses a recruiter with no LinkedIn yet", () => {
+    expect(personaRecruiterSchema.parse({ ...validRecruiter, linkedin: null })).toMatchObject({ linkedin: null });
   });
 
   it("rejects a recruiter missing fechaContratacion", () => {
@@ -101,6 +108,32 @@ describe("createPersonaSchema", () => {
     const { id: _id, ...input } = validAdministrador;
 
     expect(createPersonaSchema.parse(input)).toEqual(input);
+  });
+});
+
+describe("actualizarMisDatosSchema", () => {
+  it("takes a LinkedIn address", () => {
+    expect(actualizarMisDatosSchema.parse({ linkedin: "https://ar.linkedin.com/in/ada" })).toEqual({ linkedin: "https://ar.linkedin.com/in/ada" });
+  });
+
+  it("clears it with null", () => {
+    expect(actualizarMisDatosSchema.parse({ linkedin: null })).toEqual({ linkedin: null });
+  });
+
+  it("drops the name and the email, which belong to the account", () => {
+    expect(actualizarMisDatosSchema.parse({ linkedin: null, nombre: "Otra", email: "otra@example.com" })).toEqual({ linkedin: null });
+  });
+
+  it.each([{}, { linkedin: "" }, { linkedin: "http://www.linkedin.com/in/ada" }])("refuses %o", (body) => {
+    expect(actualizarMisDatosSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("recruitersSchema", () => {
+  it("wraps the accounts in items", () => {
+    const items = [{ usuarioId: validRecruiter.usuarioId, nombre: "Ada Lovelace", email: "ada@example.com" }];
+
+    expect(recruitersSchema.parse({ items })).toEqual({ items });
   });
 });
 

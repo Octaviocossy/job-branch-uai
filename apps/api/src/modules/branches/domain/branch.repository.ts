@@ -1,4 +1,4 @@
-import type { Application, ApplicationStatus, CloneApplicationInput, CreateApplicationInput, CreateFeedbackInput, Feedback, Hito, HitoTipo } from "@repo/models";
+import type { Application, ApplicationStatus, BranchSummary, CloneApplicationInput, CreateApplicationInput, CreateFeedbackInput, Feedback, Hito, HitoTipo } from "@repo/models";
 
 export const BRANCH_REPOSITORY = Symbol("BRANCH_REPOSITORY");
 
@@ -50,4 +50,17 @@ export interface BranchRepository {
   /** Null when the caller does not manage the branch, it is archived or its process has ended. */
   addHito(id: string, userId: string, hito: NuevoHito): Promise<AddHitoResult | null>;
   addFeedback(branchId: string, hitoId: string, userId: string, input: CreateFeedbackInput): Promise<Feedback | null>;
+
+  // What follows is the Administrador's, who is party to no branch.
+
+  /** Every branch of both kinds, archived included, most recent first. */
+  listarTodas(): Promise<BranchSummary[]>;
+  buscarResumen(id: string): Promise<BranchSummary | null>;
+  /** Changes the responsible Recruiter and appends the Hito; null when no active published branch has the id. */
+  reasignar(id: string, recruiterId: string, autorId: string, hito: NuevoHito): Promise<Hito | null>;
+  /**
+   * Clears `archived` and appends the Hito; null when no archived branch has the id. Throws a `PostulacionError` when
+   * its Postulante has another active branch on the same published vacancy (invariant 17).
+   */
+  reactivar(id: string, autorId: string, hito: NuevoHito): Promise<Hito | null>;
 }

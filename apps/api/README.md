@@ -65,7 +65,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | Module | Responsibility |
 |--------|----------------|
 | `users` | The `Usuario` entity (`autenticar`, `incrementarIntentos`, `obtenerRol`) and the `ListaUsuarios` catalog port (`agregarUsuario`, `buscarPorEmail`, …); `GET /users` and `GET /users/:id`, for the Administrador only. `POST /users` no longer exists — an account is created by registering. Owns the `user.created` event and its listener |
-| `persona` | The `Persona` hierarchy (`Recruiter`, `Postulante`, `Administrador`); `CreatePersonaUseCase` creates a Persona **holding its role's root groups, in one transaction** — never without roots. Only the seed creates an Administrador. `GET /postulantes` lists, for a Recruiter, the Postulantes with an Output Profile |
+| `persona` | The `Persona` hierarchy (`Recruiter`, `Postulante`, `Administrador`); `CreatePersonaUseCase` creates a Persona **holding its role's root groups, in one transaction** — never without roots. Only the seed creates an Administrador. `GET /postulantes` lists, for a Recruiter, the Postulantes with an Output Profile; `GET /recruiters` lists the Recruiters for the Administrador, and `GET`/`PATCH /personas/me` let a Recruiter show a LinkedIn |
 | `auth` | Register, login, logout and `GET /auth/me`. Owns the `Sesion` entity and its repository, and `ContextosSesionStore`, the in-memory `ContextoSeguridad` of each live `Sesion`. `IniciarSesionUseCase` starts a `Sesion`, `ValidarSesionUseCase` checks it on every request, `CerrarSesionUseCase` ends it |
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
@@ -77,7 +77,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (66 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (72 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -93,6 +93,12 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter¹ |
 | `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter¹ |
 | `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter¹ |
+| `GET /admin/branches` | `branch.listAll` | CU-09, CU-12 | administrador³ |
+| `POST /admin/branches/:id/reassign` | `branch.reassign` | CU-12 | administrador³ |
+| `POST /admin/branches/:id/reactivate` | `branch.reactivate` | CU-09 | administrador³ |
+| `GET /recruiters` | `recruiter.list` | CU-12 | administrador³ |
+| `GET /personas/me` | `persona.viewOwn` | CU-12 | recruiter³ |
+| `PATCH /personas/me` | `persona.updateOwn` | CU-12 | recruiter³ |
 | `GET /chat/:applicationId/messages` | `chat.list` | — | postulante, recruiter |
 | `POST /chat/:applicationId/messages` | `chat.send` | — | postulante, recruiter |
 | `GET /chat/:applicationId/attachments/:fileName` | `chat.viewAttachment` | — | postulante, recruiter |
@@ -154,6 +160,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 
 ² An Administrador created before these codes existed does not hold the "Administración de respaldos" root. Assign it from the matrix screen; it applies from the next login.
 
+³ Migration `0013` grants the "Administración de ramas" and "Datos de contacto" roots to the accounts that already exist.
+
 The matrix decides **which action** a caller may perform; the use case decides **on which data** — a Postulante's own branches and CV versions are scoped by owner in the use case, never in the Composite. The Administrador changes the matrix at runtime (groups and a Persona's roots); Acciones, Formularios and Modulos are seed data, because an Accion is bound to an endpoint in code. A change applies from each Persona's next login.
 
 ## Getting started
@@ -199,7 +207,7 @@ The test tiers point at `postgres-test` via the **committed** [`.env.test`](.env
 | Table | Holds |
 |-------|-------|
 | `usuarios` | The `Usuario`: `email`, `nombre_completo`, `password_hash`, `auth_provider`, `intentos_fallidos`. No role column — the role is the Persona's `tipo` |
-| `personas` | One per `Usuario` (unique `usuario_id`); `tipo` is `recruiter`, `postulante` or `administrador` |
+| `personas` | One per `Usuario` (unique `usuario_id`); `tipo` is `recruiter`, `postulante` or `administrador`. A Recruiter's optional `linkedin` comes with migration `0012` |
 | `sesiones` | One row per login: `usuario_id`, `token_jwt` (the token's **SHA-256**, never the token), `fecha_emision`, `fecha_expiracion`. A row is never deleted — logout moves the expiry to now |
 | `componentes` | The Composite's nodes, one row each: `tipo` (`grupo` \| `accion`), `nombre`, `descripcion`, `codigo_accion`, `formulario_id`, and `padre_id` (a node has at most one parent) |
 | `formularios`, `modulos` | The catalog that groups Acciones for `GET /security/matrix` and the Administrador's screen; outside the tree |

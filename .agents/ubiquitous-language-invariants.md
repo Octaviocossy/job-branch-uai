@@ -58,8 +58,9 @@
 - **15. The matrix decides which action; the use case decides on which data.** Ownership — a
   Postulante's own Applications and CvVersions, the evaluations assigned to a Postulante — is
   enforced by the use case, never encoded in the Composite.
-- **16. The responsible Recruiter of an Application is the one who published its Vacante** (RF12), a
-  Usuario whose Persona is a `recruiter`. An Application to a Vacante externa has none.
+- **16. The responsible Recruiter of an Application is the one who published its Vacante** (RF12)
+  until an Administrador reassigns it, the only way it changes. Each assignment is a Hito. An
+  Application to a Vacante externa has none and cannot be assigned one.
 - **17. Only a `Publicada`, unexpired Vacante admits a new Application,** whether applied to or
   cloned into, and one Postulante holds at most one non-archived Application to it. A Vacante
   externa is exempt.

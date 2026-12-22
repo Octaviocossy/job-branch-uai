@@ -18,6 +18,7 @@ export class Recruiter extends Persona {
     public readonly perNombre: string,
     public readonly perApellido: string,
     public readonly fechaContratacion: string,
+    public readonly linkedin: string | null,
   ) {
     super(id, usuarioId, puestoCorporativo);
   }

@@ -14,6 +14,7 @@ export const personas = pgTable("personas", {
   perNombre: text("per_nombre"),
   perApellido: text("per_apellido"),
   fechaContratacion: date("fecha_contratacion"),
+  linkedin: text("linkedin"),
   // postulante-only
   habilidadesMaster: text("habilidades_master").array().notNull().default([]),
 });

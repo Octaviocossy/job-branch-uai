@@ -9,8 +9,8 @@ const SIN_CASO_DE_USO = ["backup.create", "backup.list", "backup.restore", "back
 describe("catalogo-matriz", () => {
   const grupos = Object.values(GRUPOS);
 
-  it("holds exactly 66 Acciones", () => {
-    expect(ACCIONES).toHaveLength(66);
+  it("holds exactly 72 Acciones", () => {
+    expect(ACCIONES).toHaveLength(72);
   });
 
   it("has unique codes", () => {

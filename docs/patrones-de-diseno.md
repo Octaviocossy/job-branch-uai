@@ -3,9 +3,10 @@
 Catálogo de los patrones de diseño que usa el código de JobBranch: **qué** patrón es, **dónde** está
 y **cómo** está implementado, con el fragmento de código real detrás de cada punto.
 
-- **Fuente:** `main` (`18e7f0f`) con los cambios del issue #57. Cada fragmento está copiado de ese
-  código, con su ruta y su rango de líneas encima, así que cualquier referencia se puede comprobar en
-  el editor.
+- **Fuente:** `main` (`18e7f0f`) con los cambios del issue #57; el apartado State (§2.10) y la línea
+  citada de la semilla, del código de las evaluaciones técnicas (issues #61 a #68). Cada fragmento
+  está copiado de ese código, con su ruta y su rango de líneas encima, así que cualquier referencia
+  se puede comprobar en el editor.
 - **Alcance:** los tres paquetes que tienen código propio — `apps/api` (NestJS), `apps/web`
   (Next.js) y `packages/models` (esquemas Zod compartidos).
 - **Nombres:** el ámbito de seguridad e identidad usa literalmente los nombres en español de la
@@ -42,6 +43,7 @@ y **cómo** está implementado, con el fragmento de código real detrás de cada
 | **Chain of Responsibility** | GoF comportamiento | `@UseGuards(JwtAuthGuard, PermissionsGuard)`, interceptores de axios | Cada eslabón decide si la petición sigue o se corta |
 | **Singleton** (vía DI) | GoF creacional | Proveedores de Nest, `ContextosSesionStore`, `DRIZZLE`, `query-client-ref.ts` | Una única instancia compartida, gestionada por el contenedor |
 | **Facade** | GoF estructural | `apps/web/utilities/api.utility.ts`, `services/*.service.ts` | Una interfaz simple y uniforme sobre axios y sobre cada recurso de la API |
+| **State** | GoF comportamiento | `modules/evaluaciones/domain/estado-evaluacion.ts` | El ciclo de vida de una `EvaluacionTecnica`: cada estado define qué transiciones admite |
 | **Arquitectura hexagonal** (puertos y adaptadores) | Arquitectura | `modules/*/{presentation,application,domain,infrastructure}` | El dominio no conoce ni HTTP ni la base de datos |
 | **Caso de uso** (comando) | Aplicación | `application/use-cases/*.use-case.ts` | Una clase por acción de negocio, con un único `execute()` |
 | **Repository** | Aplicación (Fowler) | `domain/*.repository.ts` + `infrastructure/drizzle-*.repository.ts` | La persistencia detrás de una interfaz del dominio |
@@ -208,7 +210,7 @@ El contenedor de Nest construye ese mapa con `useFactory` y lo publica bajo un t
 ```
 
 Las mismas fábricas se usan fuera de Nest: el script de semilla las construye a mano
-(`database/seed.ts:687`), por eso son clases planas y no `@Injectable` (comentario en la línea 29).
+(`database/seed.ts:734`), por eso son clases planas y no `@Injectable` (comentario en la línea 29).
 
 > Los otros clientes (`SincronizarMatrizUseCase`, la semilla) y el flujo de extremo a extremo:
 > `DOCUMENTACION.md` §4–§5.
@@ -561,6 +563,93 @@ export const applications_service = {
 
   getById: (id: string, signal?: AbortSignal): Promise<TResult<Application>> => api.get<Application>(`/branches/${id}`, undefined, signal),
 ```
+
+### 2.10 State (comportamiento)
+
+**Qué es.** Un objeto cambia su comportamiento cuando cambia su estado interno: cada estado es una
+clase, y el objeto le delega las operaciones que dependen de él.
+
+**Dónde.** El ciclo de vida de una `EvaluacionTecnica` (RF21–RF25, fig. 14.4). El **contexto** es
+`EvaluacionTecnica`; el **estado abstracto**, `EstadoEvaluacion`; los **estados concretos**,
+`Asignada`, `EnCurso`, `Entregada`, `CorreccionAutomatica`, `PendienteRevision`, `Corregida`,
+`Vencida` y `Archivada`. Están en un mismo archivo porque cada estado nombra al que le sigue, y en
+archivos separados se importarían en círculo.
+
+**Cómo.** La clase base **rechaza** todas las transiciones, salvo archivar, porque la rama de una
+evaluación puede cerrarse en cualquier momento:
+
+`apps/api/src/modules/evaluaciones/domain/estado-evaluacion.ts:45-51`
+
+```ts
+  archivar(): EstadoEvaluacion {
+    return new Archivada();
+  }
+
+  protected rechazar(accion: string): never {
+    throw new TransicionEvaluacionInvalidaError(this.nombre, accion);
+  }
+```
+
+Cada estado concreto redefine solo lo que admite, y devuelve el estado siguiente:
+
+`apps/api/src/modules/evaluaciones/domain/estado-evaluacion.ts:54-65`
+
+```ts
+export class Asignada extends EstadoEvaluacion {
+  readonly nombre = "Asignada";
+  readonly inconclusa = true;
+
+  override iniciar(): EstadoEvaluacion {
+    return new EnCurso();
+  }
+
+  override vencer(): EstadoEvaluacion {
+    return new Vencida();
+  }
+}
+```
+
+El contexto no pregunta en qué estado está: pide la transición y guarda el resultado. Si el estado no
+la admite, el error sale antes de que cambie ningún dato:
+
+`apps/api/src/modules/evaluaciones/domain/evaluacion-tecnica.ts:202-206`
+
+```ts
+  /** Starts its only attempt (invariant 18). */
+  iniciar(ahora: Date): void {
+    this.estadoActual = this.estadoActual.iniciar();
+    this.props.fechaInicio = ahora;
+  }
+```
+
+La base de datos guarda solo el nombre del estado; `estadoDe(nombre)` reconstruye el objeto al
+hidratar la evaluación.
+
+**Por qué aquí.** Son ocho estados y muchas transiciones prohibidas (no se responde una prueba sin
+iniciar, no se califica una ya corregida, no se vence una empezada). Con el patrón, todo lo que un
+estado permite se lee en una clase, y lo no escrito queda rechazado por defecto.
+
+**Por qué `Vacante` no lo usa.** La `Vacante` también tiene ciclo de vida, pero es chico (cinco
+estados) y sus transiciones son un cambio de campo. Alcanza con una **guarda** al principio de cada
+método:
+
+`apps/api/src/modules/publicaciones/domain/vacante.ts:90-98`
+
+```ts
+  pausar(): void {
+    this.exigirEstado(["Publicada"], "pausar");
+    this.props = { ...this.props, estado: "Pausada" };
+  }
+
+  reanudar(): void {
+    this.exigirEstado(["Pausada"], "reanudar");
+    this.props = { ...this.props, estado: "Publicada" };
+  }
+```
+
+Una clase por estado agregaría cinco clases para repetir lo que ya dice esa lista. El `Application`
+(la rama) tampoco usa State: su estado es el del proceso de selección, sin un orden obligatorio entre
+etapas, y lo único que se prohíbe es seguir sobre una rama terminada o archivada.
 
 ---
 

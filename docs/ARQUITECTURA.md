@@ -71,17 +71,19 @@ La siguiente abstracción representa el sistema completo, omitiendo detalles de 
 │  apps/api — NestJS 11 (puerto 3001)                                         │
 │  Pipeline: JwtAuthGuard → PermissionsGuard(@RequiereAccion) →               │
 │            Controller + ZodValidationPipe(@repo/models) → Caso de Uso       │
-│  Módulos: auth · users · persona · security · branches · cv-versions ·      │
-│           analytics · followup · health                                     │
-│  Eventos en proceso: user.created · hito.created · branch.archived          │
+│  Módulos: auth · users · persona · security · publicaciones · branches ·    │
+│           cv-versions · evaluaciones · notificaciones · chat · analytics ·  │
+│           followup · backup · health                                        │
+│  Eventos en proceso: user.created · hito.created · branch.archived · …      │
 └──────────────────────────────────┬──────────────────────────────────────────┘
                                    │  puerto (interfaz)  ◄── inversión de dependencias
                                    ▼
 ┌──────────────────────────── CAPA DE DOMINIO ────────────────────────────────┐
 │  Contrato compartido: packages/models — esquemas Zod (Usuario, Persona,      │
 │  Application, CvVersion, Recordatorio, métricas…): UNA sola fuente de verdad│
-│  Entidades puras: Sesion, Composite de permisos, máquina de estados de rama │
-│  Puertos: BranchRepository, ListaUsuarios, ComponentePermisoRepository…     │
+│  Entidades puras: Sesion, Composite de permisos, EvaluacionTecnica (State), │
+│  PlantillaTest, Vacante…                                                    │
+│  Puertos: BranchRepository, ListaUsuarios, CatalogoPlantillas…              │
 └──────────────────────────────────┬──────────────────────────────────────────┘
                                    │  adaptador (implementa el puerto)
                                    ▼
@@ -211,8 +213,9 @@ job-branch-uai/  (monorepo Turborepo + pnpm workspaces)
 ├── apps/
 │   ├── web/        Next.js 16 — presentación
 │   └── api/        NestJS 11  — aplicación + dominio + infraestructura
-│       └── src/modules/: auth · users · persona · security · branches ·
-│                        cv-versions · analytics · followup · health
+│       └── src/modules/: auth · users · persona · security · publicaciones ·
+│                        branches · cv-versions · evaluaciones · notificaciones ·
+│                        chat · analytics · followup · backup · health
 ├── packages/
 │   ├── models/               @repo/models — contrato de dominio Zod (compartido)
 │   ├── typescript-config/    tsconfig base compartido
@@ -224,6 +227,12 @@ job-branch-uai/  (monorepo Turborepo + pnpm workspaces)
 
 Regla de dependencias del monorepo: `apps/* → @repo/models` (un solo sentido); las dos apps
 **nunca** se importan entre sí — `web` llega a `api` solo por HTTP.
+
+El módulo `evaluaciones` (RF21–RF25) tiene la misma forma que los demás. En `domain/` están el banco
+de tests (`PlantillaTest`, `Pregunta`, puerto `CatalogoPlantillas`), la `EvaluacionTecnica` con una
+clase por estado (patrón State) y los puertos `RepositorioEvaluaciones` y `RepositorioResultados`.
+Escribe los hitos de sus evaluaciones en la rama y se entera de que una rama se cerró por los eventos
+de `branches`; `branches` no sabe que las evaluaciones existen (ADR-0106).
 
 ### 5.3 Vista de componentes y conexiones (comportamiento dinámico)
 
@@ -250,7 +259,8 @@ Request ──▶ JwtAuthGuard (firma/expiración JWT + ValidarSesionUseCase por
 
 Tres tipos de conexión coexisten: **request/response** síncrono HTTP (dominante),
 **llamada por inyección de dependencias** (puerto → adaptador) y **eventos en proceso**
-(publicador/observador, `user.created`, `hito.created`, `branch.archived`).
+(publicador/observador, `user.created`, `hito.created`, `branch.archived`, `evaluacion.asignada`,
+`evaluacion.corregida`, …).
 
 ### 5.4 Vista de datos
 
@@ -260,8 +270,14 @@ usuarios 1──◆ 1 personas (tipo: postulante|recruiter|administrador)
    ├── 0..* applications ──1──▶ vacantes ──N──▶ empresas
    │        ├── 0..* hitos (inmutables: solo INSERT/SELECT)
    │        │        └── 0..* feedback
-   │        └── 0..* recordatorios
+   │        ├── 0..* recordatorios
+   │        └── 0..* evaluaciones_tecnicas ──N──▶ plantillas_test
+   │                 ├── 0..1 recordatorios (el aviso de la fecha límite)
+   │                 ├── 0..* respuestas_candidato ── 0..1 correcciones_manuales
+   │                 └── 0..* resultados_tecnologia (uno por tecnología)
    └── 0..* cv_versions (snapshot_vacante_id nullable)
+
+plantillas_test 1── 0..* preguntas 1── 0..* opciones_respuesta (banco compartido, sin dueño)
 
 componentes (árbol Composite: grupo|accion, padre_id) ◄── persona_componentes (raíces por Persona)
 modulos 1── 0..* formularios 1── 0..* accion (catálogo fuera del árbol)
@@ -297,6 +313,7 @@ proceso (ver §9).
 | **Dependency Injection** (patrón) | Enchufa puerto → adaptador | tokens `BRANCH_REPOSITORY`, `MATRIZ_PERMISOS_FACTORIES` |
 | **Composite** (patrón, obligatorio) | Matriz de permisos jerárquica reestructurable en runtime | `ComponentePermiso` / `GrupoPermisos` / `Accion`, `ContextoSeguridad` |
 | **Factory / Abstract Factory** (patrón, obligatorio) | Raíces de permisos por defecto por rol | `PostulanteMatrizFactory`, `RecruiterMatrizFactory`, `AdministradorMatrizFactory` |
+| **State** (patrón) | Ciclo de vida de una evaluación: cada estado define qué transiciones admite | `EstadoEvaluacion` y sus ocho subclases (`modules/evaluaciones/domain/estado-evaluacion.ts`) |
 | **Observer / Domain Events** (estilo) | Desacoplar efectos secundarios de la acción principal | `EventEmitter2` + `@OnEvent` listeners |
 | **DTO + Validation Pipe** (estilo) | Validar la frontera con el mismo esquema en cliente y servidor | `ZodValidationPipe` + `zodResolver` en react-hook-form |
 | **MVC ligero en el frontend** (estilo) | Vista → hook → service → cliente HTTP | regla `nextjs-api-workflow.md` de `apps/web` |
@@ -316,6 +333,13 @@ proceso (ver §9).
 | AD-7 | Recordatorios anti-ghosting generados por un **job diario** dentro de la API (`@nestjs/schedule`) | Generación *lazy* al consultar `GET /followup` | La especificación pide que los genere el Sistema; contraparte: el job depende de que la única instancia esté levantada |
 | AD-8 | Métricas recalculadas por request (lectura plana + folds en memoria) | Tablas/materialización de métricas | Volumen actual bajo, criterio < 3 s; evita invalidación de caché derivada |
 | AD-9 | Sin OAuth | Federación (RF14) | Alcance acotado: solo auth nativa (BCrypt + JWT); el `authProvider` queda previsto |
+| AD-10 | El ciclo de vida de `EvaluacionTecnica` con el patrón **State**: una clase por estado | Un campo de estado con condicionales en cada operación, como en `Vacante` | Ocho estados (fig. 14.4) y muchas transiciones prohibidas: cada estado dice en un solo lugar qué admite, y lo demás se rechaza por defecto. Contraparte: agrega clases que la figura 19.20 no dibuja |
+| AD-11 | `evaluaciones` **reacciona a los eventos** de `branches` cuando una rama se cierra, y un job cancela lo que un evento perdido dejó abierto (ADR-0106) | (a) Cancelar la evaluación en la misma transacción que cierra la rama. (b) Confiar solo en el evento | (a) `branches` cambiaría el estado sin pasar por las clases de estado, y las reglas vivirían en dos lugares. (b) Los eventos se emiten después del commit y no se guardan: una caída dejaría para siempre una evaluación sin terminar en una rama cerrada |
+
+Dos consecuencias de AD-11: durante un instante una rama cerrada puede tener todavía una evaluación
+sin terminar, por lo que iniciar, responder, entregar, corregir y emitir el veredicto verifican que
+la rama siga abierta; y la pasada del job no es redundante con el listener, es la que garantiza la
+regla después de una caída.
 
 ---
 
@@ -328,7 +352,7 @@ proceso (ver §9).
 | **Mantenibilidad** | Un solo equipo, cambios frecuentes por iteración | Módulos autocontenidos con la misma forma; Biome único (lint + formato); contratos compartidos; logging obligatorio con contexto de clase |
 | **Rendimiento** | Métricas < 3 s; UI ágil | Consultas planas sin N+1 (`inArray`, joins explícitos); folds en memoria; caché TanStack `staleTime: 30 s` + invalidación selectiva; caché de Turborepo en build |
 | **Disponibilidad** | Demo funcional, datos consistentes | Health check `GET /health` (ping a BD); transacciones en operaciones multi-tabla; estado derivado siempre consistente con su timeline (rama + hito en la misma transacción) |
-| **Evolucionabilidad** | Iteraciones futuras (evaluaciones técnicas) | Un módulo nuevo = carpeta nueva + `Accion` nueva + migración; un rol nuevo = una fábrica + una entrada en un `Record`; eventos ya existen como base para notificaciones |
+| **Evolucionabilidad** | Iteraciones sucesivas sobre la misma base (las evaluaciones técnicas fueron la última) | Un módulo nuevo = carpeta nueva + `Accion` nueva + migración; un rol nuevo = una fábrica + una entrada en un `Record`; eventos ya existen como base para notificaciones |
 
 ---
 
@@ -339,13 +363,14 @@ Estas son limitaciones **conocidas y aceptadas** hoy; cada una se gestiona como 
 
 1. **Una sola instancia de la API.** Los `ContextoSeguridad` de las sesiones vivas están en
    memoria (`ContextosSesionStore`); un reinicio cierra todas las sesiones (los usuarios deben
-   volver a iniciar sesión). Impide escalar horizontalmente sin rediseñar.
-2. **Contrato documento ↔ código no sincronizado.** Las divergencias registradas (`notificado`
-   nunca se escribe, el Recruiter como cuenta o como texto, OAuth no implementado, chat y
-   respaldos fuera del modelo de la especificación) deben conocerse para no contradecirse.
-3. **Módulo pendiente.** Las evaluaciones técnicas (RF21–RF25) están especificadas pero no
-   implementadas.
-4. **Sin CI.** Los tiers con BD se corren manualmente; solo el tier unitario es apto para
+   volver a iniciar sesión). Impide escalar horizontalmente sin rediseñar. Los jobs programados
+   también suponen una sola instancia, incluido el que cada minuto cierra las evaluaciones
+   vencidas, recuerda las fechas límite y consolida los resultados.
+2. **Contrato documento ↔ código no sincronizado.** Las divergencias registradas (el Recruiter como
+   cuenta o como texto, OAuth no implementado, chat y respaldos fuera del modelo de la
+   especificación, y la [fe de erratas](./DOCUMENTACION.md#71-errata-in-the-academic-deliverable))
+   deben conocerse para no contradecirse.
+3. **Sin CI.** Los tiers con BD se corren manualmente; solo el tier unitario es apto para
    ejecución headless.
 
 ---
@@ -363,8 +388,8 @@ La elección es la que mejor se adapta a los requerimientos actuales porque el p
 **varias iteraciones sobre la misma base**, **control de acceso administrable en runtime**,
 **trazabilidad transaccional** y **pruebas en tres niveles** — y el estilo en capas con hexagonal
 interno ofrece exactamente esas fronteras sin imponer la complejidad operativa de estilos más
-distribuidos. Las restricciones conocidas (instancia única, evaluaciones pendientes, sin
-CI) están identificadas y gestionadas como riesgos, no como sorpresas.
+distribuidos. Las restricciones conocidas (instancia única, sin CI) están identificadas y
+gestionadas como riesgos, no como sorpresas.
 
 ---
 

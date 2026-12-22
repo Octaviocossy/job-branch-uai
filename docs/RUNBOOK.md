@@ -189,6 +189,21 @@ Iteration 1 added seven:
 | `0015_feedback_fields` | Adds the strengths, weaknesses and verdict of a Feedback, and allows one Feedback per Hito. |
 | `0016_feedback_drop_comentarios` | Drops `feedback.comentarios`. |
 
+Technical evaluations (iteration 2) added eight. Upgrading applies them with `db:migrate`; nothing is rebuilt and no new variable is needed:
+
+| Migration | What it does |
+|-----------|--------------|
+| `0017_plantillas_test` | Creates the test bank: `plantillas_test`, `preguntas` and `opciones_respuesta`. |
+| `0018_otorgar_evaluaciones` | Runs once: grants "Evaluaciones técnicas" to the existing Recruiters. |
+| `0019_evaluaciones_tecnicas` | Creates `evaluaciones_tecnicas`. |
+| `0020_recordatorio_de_evaluacion` | Lets a `recordatorios` row name the evaluation whose deadline it reminds. |
+| `0021_respuestas_candidato` | Creates `respuestas_candidato`. |
+| `0022_otorgar_rendicion` | Runs once: grants "Rendición de evaluaciones" to the existing Postulantes. |
+| `0023_correcciones_manuales` | Creates `correcciones_manuales`. |
+| `0024_resultados_tecnologia` | Creates `resultados_tecnologia`. |
+
+The existing accounts see what `0018` and `0022` grant from their next login.
+
 After the first deploy of the security module **every user signs in again**: a token issued before `0005` names no `Sesion`, and `JwtAuthGuard` rejects it.
 
 ### Upgrading a database from before iteration 1
@@ -215,18 +230,19 @@ For the [Docker stack](#5-running-the-full-stack-in-docker), add `ENCRYPTION_KEY
 pnpm --filter api db:seed    # from the repo root; reads apps/api/.env
 ```
 
-The seed syncs the permission matrix, creates four demo accounts with their sample data and — only when asked — the first Administrador. Each account is named by its constant in [`apps/api/src/database/seed.ts`](../apps/api/src/database/seed.ts), and all four sign in with the password in `DEMO_PASSWORD`:
+The seed syncs the permission matrix, creates four demo accounts with their sample data, four test templates with four evaluations on the published branches, and — only when asked — the first Administrador. Each account is named by its constant in [`apps/api/src/database/seed.ts`](../apps/api/src/database/seed.ts), and all four sign in with the password in `DEMO_PASSWORD`:
 
 | Constant | Role | What it is for |
 |----------|------|----------------|
-| `DEMO_EMAIL` | Postulante | CV versions, external and published branches, an alert, Feedback and reminders. |
-| `DEMO_RECRUITER_EMAIL` | Recruiter | A vacancy in each state, the branches assigned to them and a LinkedIn on their contact. |
+| `DEMO_EMAIL` | Postulante | CV versions, external and published branches, an alert, Feedback, reminders and evaluations: one to take, one approved, one waiting for correction and one expired. |
+| `DEMO_RECRUITER_EMAIL` | Recruiter | A vacancy in each state, the branches assigned to them, a LinkedIn on their contact, and the evaluations of those branches: one of them to correct. |
 | `DEMO_SECOND_RECRUITER_EMAIL` | Recruiter | No vacancy: the target of a reassignment. |
 | `DEMO_CANDIDATE_EMAIL` | Postulante | A CV version as Output Profile, to try "Agregar candidato". |
 
+The templates are "Fundamentos de React" (an archived 1.0 and the active 1.1), "API con Node.js y PostgreSQL" (active) and "Contenedores con Docker" (a draft that cannot be published until it has a correct option). The deadlines are counted from the moment of the seed, so the evaluation waiting to be taken expires three days later.
 
 - **First Administrador.** It is created only when **both** `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set in `apps/api/.env`; `ADMIN_NOMBRE_COMPLETO` is optional. There is **no default password**, and no other path creates an Administrador — registration only offers `postulante` and `recruiter`. If a Usuario with `ADMIN_EMAIL` already exists the seed skips it: it does not promote that account or reset its password, so pick an unused email.
-- **The seed is destructive to job-search data.** Before re-inserting the demo data it empties `notificaciones`, `suscripciones`, `suscripcion_coincidencias`, the chat (`mensajes`, `conversaciones`), `feedback`, `recordatorios`, `hitos`, `applications`, `vacantes`, `cv_versions` and `empresas` — for **every** user. Do not run it against a database holding data you want to keep. It leaves `usuarios`, `personas`, `sesiones` and the matrix alone.
+- **The seed is destructive to job-search data.** Before re-inserting the demo data it empties `notificaciones`, `suscripciones`, `suscripcion_coincidencias`, the chat (`mensajes`, `conversaciones`), `feedback`, `recordatorios`, `hitos`, `applications`, `vacantes`, `cv_versions` and `empresas`, together with the evaluations (`resultados_tecnologia`, `correcciones_manuales`, `respuestas_candidato`, `evaluaciones_tecnicas`) and the whole test bank (`plantillas_test`, `preguntas`, `opciones_respuesta`) — for **every** user. Do not run it against a database holding data you want to keep. It leaves `usuarios`, `personas`, `sesiones` and the matrix alone.
 - **The matrix syncs at boot, too.** `SecurityModule` runs the same sync every time the API starts, so a fresh database needs no manual step beyond `db:migrate` (`0004` must be applied first). The sync is idempotent: it upserts the `modulos` and `formularios` catalog by fixed id, seeds each role's default groups when missing, refreshes the name and `Formulario` of every `Accion`, and hands any Persona found with no roots its role's defaults. It **never rewrites a group an Administrador edited** and never moves an `Accion` to a different group, so matrix edits survive restarts.
 - **An Administrador created before the backup permissions existed** does not hold them, because the sync hands default roots only to a Persona with none. Assign the "Administración de respaldos" group from the matrix screen, then sign in again.
 - **Restart the API after restoring a backup.** A restore replaces the matrix with the one in the file; a backup older than a permission lacks it until the next boot sync.

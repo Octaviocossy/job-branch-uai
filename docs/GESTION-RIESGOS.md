@@ -58,18 +58,18 @@ Se identificaron **14 riesgos**, agrupados en categorías.
 
 | Estado | Riesgos |
 |---|---|
-| **Cerrados** (ya no existen) | R-01 (Iteración 2 implementada), R-07 (los recordatorios los genera un job diario), R-14 (el upsert es transaccional y con bloqueo) |
-| **Reducidos** | R-02 (quedan las evaluaciones técnicas), R-11 (sin concesiones provisorias), R-12 (los dos botones citados ya funcionan) |
+| **Cerrados** (ya no existen) | R-01 (Iteración 2 implementada), R-02 (las evaluaciones técnicas, que eran la última iteración pendiente, están implementadas), R-07 (los recordatorios los genera un job diario), R-14 (el upsert es transaccional y con bloqueo) |
+| **Reducidos** | R-11 (sin concesiones provisorias), R-12 (los dos botones citados ya funcionan) |
 | **Sin cambios** | R-03, R-04, R-05, R-06, R-08, R-09, R-10, R-13 |
 
 | ID | Categoría | Riesgo | Evidencia en el proyecto |
 |---|---|---|---|
 | R-01 | Alcance / producto | **Cerrado.** Era: la Iteración 2 (Publicaciones y Notificaciones, RF26–RF30) especificada pero no implementada. Hoy está implementada | Módulos `publicaciones` y `notificaciones` en `apps/api/src/modules/`, con sus tablas, endpoints y pantallas; `GUIA-ARQUITECTURA-JOBBRANCH.md` Parte F |
-| R-02 | Plazo / entrega | Las **iteraciones restantes del plan** (hoy, las evaluaciones técnicas RF21–RF25) no se completan dentro de los plazos académicos. La mensajería y la Iteración 2 ya están implementadas | Evaluaciones diseñadas, sin módulo, tablas ni pantallas (`GUIA-ARQUITECTURA-JOBBRANCH.md` §G.5) |
+| R-02 | Plazo / entrega | **Cerrado.** Era: las **iteraciones restantes del plan** (las evaluaciones técnicas RF21–RF25) no se completan dentro de los plazos académicos. Hoy están implementadas | Módulo `evaluaciones` en `apps/api/src/modules/`, sus tablas (migraciones `0017` a `0024`), las pantallas `/plantillas` y `/evaluaciones` y sus specs unitarios, de integración y e2e; `GUIA-ARQUITECTURA-JOBBRANCH.md` Parte F bis |
 | R-03 | Disponibilidad / operación | **Los contextos de permisos de las sesiones viven en memoria** (`ContextosSesionStore`): cualquier reinicio de la API —incluido un reload en `--watch`— **cierra todas las sesiones** obligando a relogin; además impide escalar a más de una instancia | `DOCUMENTACION.md` §5 (ValidarSesionUseCase): una sesión sin contexto en este proceso se cierra; `apps/api/README.md`: "a restart ends every session" |
 | R-04 | Seguridad | Explotación de la superficie de autenticación/autorización: `JWT_SECRET` débil o expuesto en `.env`, token almacenado en `localStorage` (riesgo XSS), ausencia de rate-limiting en `POST /auth/login` (fuerza bruta), `intentosFallidos` sin bloqueo | `apps/api/.env` en el repo local, `env.validation.ts` (mínimo 16 caracteres pero sin entropía), interceptor de axios + `auth-token.utility`, no hay `@nestjs/throttler` |
-| R-05 | Integridad de datos | **Ejecución accidental de `db:seed`**: vacía los datos de búsqueda laboral de **todos** los usuarios (ramas, hitos, feedback, recordatorios, CVs, vacantes, empresas, chats, suscripciones y notificaciones) antes de reinsertar datos demo | `apps/api/src/database/seed.ts`; `RUNBOOK.md` "The seed is destructive to job-search data" |
-| R-06 | Consistencia / calidad de la especificación | **Divergencias documento ↔ código** no reconciliadas (`notificado` nunca se escribe, el Recruiter como cuenta o como texto, OAuth no implementado, chat y respaldos que el documento excluye o no prevé, evaluaciones sin construir) que provoquen contradicciones en la defensa o errores de implementación | `GUIA-ARQUITECTURA-JOBBRANCH.md`, «Diferencias conocidas documento y código» |
+| R-05 | Integridad de datos | **Ejecución accidental de `db:seed`**: vacía los datos de búsqueda laboral de **todos** los usuarios (ramas, hitos, feedback, recordatorios, CVs, vacantes, empresas, chats, suscripciones, notificaciones, plantillas de test y evaluaciones) antes de reinsertar datos demo | `apps/api/src/database/seed.ts`; `RUNBOOK.md` "The seed is destructive to job-search data" |
+| R-06 | Consistencia / calidad de la especificación | **Divergencias documento ↔ código** no reconciliadas (el Recruiter como cuenta o como texto, OAuth no implementado, chat y respaldos que el documento excluye o no prevé, `notificado` escrito solo por el aviso de las evaluaciones, la fe de erratas de las evaluaciones) que provoquen contradicciones en la defensa o errores de implementación | `GUIA-ARQUITECTURA-JOBBRANCH.md`, «Diferencias conocidas documento y código»; `DOCUMENTACION.md` §7.1 |
 | R-07 | Funcionalidad | **Cerrado.** Era: el anti-ghosting no es automático (recordatorios *lazy*). Hoy un job diario a las 08:00 (Argentina) los genera y notifica, y `GET /followup` solo lee | `RecordatoriosJob` → `GenerarRecordatoriosDiariosUseCase` (`followup`), con `@nestjs/schedule` |
 | R-08 | Calidad / verificación | **Sin CI**: los tiers de integración y e2e (que requieren `postgres-test`) se corren solo manualmente; un cambio puede romper regresiones que el tier unitario no ve | El repo no tiene pipeline de CI; `pnpm test` solo corre los tiers sin BD |
 | R-09 | Demostración | **Fallo del entorno en la defensa/demo**: Docker o el puerto 3000/3001/5432 ocupados, migraciones no aplicadas, o una sesión cerrada por reinicio de la API durante la presentación | Dependencia de Docker + 4 servicios; efecto R-03 en vivo |
@@ -86,7 +86,7 @@ Se identificaron **14 riesgos**, agrupados en categorías.
 | ID | Riesgo (resumen) | P (1–5) | E (1–5) | Prioridad P×E | Nivel |
 |---|---|---|---|---|---|
 | R-01 | Iteración 2 sin implementar (**cerrado**) | 5 | 4 | **20** | Crítico |
-| R-02 | Iteraciones pendientes fuera de plazo | 4 | 4 | **16** | Crítico |
+| R-02 | Iteraciones pendientes fuera de plazo (**cerrado**) | 4 | 4 | **16** | Crítico |
 | R-03 | Reinicio de API cierra todas las sesiones | 4 | 4 | **16** | Crítico |
 | R-04 | Superficie de autenticación/autorización | 3 | 5 | **15** | Crítico |
 | R-06 | Divergencias documento ↔ código | 4 | 3 | **12** | Alto |
@@ -119,14 +119,14 @@ Efecto ▲
 
 ## 4. Línea base de riesgos a tratar
 
-**Línea base = riesgos con prioridad ≥ 12.** Entraron **8 riesgos**; R-01 y R-07 están cerrados, así
-que hoy se gestionan activamente **6**, con estrategias (§5) e indicadores (§6), y se revisan en cada
+**Línea base = riesgos con prioridad ≥ 12.** Entraron **8 riesgos**; R-01, R-02 y R-07 están
+cerrados, así que hoy se gestionan activamente **5**, con estrategias (§5) e indicadores (§6), y se revisan en cada
 hito del proyecto.
 
 | En línea base | Prioridad | Por qué entra |
 |---|---|---|
 | **R-01** Iteración 2 sin implementar (**cerrado**) | 20 | Entró por ser el entregable central del Trabajo de Diploma; ya está implementada |
-| **R-02** Iteraciones fuera de plazo | 16 | Compromete la entrega completa del plan académico |
+| **R-02** Iteraciones fuera de plazo (**cerrado**) | 16 | Entró porque comprometía la entrega completa del plan; las evaluaciones ya están implementadas |
 | **R-03** Sesiones perdidas al reiniciar la API | 16 | Afecta operación y demostración en vivo, con alta probabilidad en desarrollo |
 | **R-04** Superficie de autenticación/autorización | 15 | Efecto crítico (seguridad) aunque la probabilidad sea media: se previene siempre |
 | **R-06** Divergencias documento ↔ código | 12 | Contradicciones en la defensa implican pérdida de créditos y retrabajo |
@@ -147,13 +147,10 @@ revisión.
 El riesgo ya no existe: RF26–RF30 están implementados en los módulos `publicaciones` y
 `notificaciones`. No requiere estrategias.
 
-### R-02 — Iteraciones pendientes fuera de plazo · P×E = 16
+### R-02 — Iteraciones pendientes fuera de plazo · cerrado
 
-| Tipo | Estrategia |
-|---|---|
-| **Prevención** | Planificar las evaluaciones por olas con dependencias claras; estimar por módulo con el patrón ya existente como referencia de velocidad; priorizar RF por valor de defensa |
-| **Minimización** | Ejecutar en paralelo lo independiente (módulos sin dependencia entre sí); mantener el `main` siempre compilable (`pnpm check-types`, `pnpm lint`) para no acumular deuda |
-| **Contingencia** | Renegociar el alcance por iteración con el referente académico, entregando por partes verificables (criterios de aceptación cumplidos) en vez de una entrega parcial de todo |
+El riesgo ya no existe: las evaluaciones técnicas (RF21–RF25), que eran lo que faltaba del plan,
+están implementadas en el módulo `evaluaciones`. No requiere estrategias.
 
 ### R-03 — Reinicio de la API cierra todas las sesiones · P×E = 16
 
@@ -255,7 +252,7 @@ diario y un clic toman turnos. No requiere estrategias.
 | ID | Indicador | Fuente / cómo se mide | Umbral / meta | Frecuencia | Acción al salir de rango |
 |---|---|---|---|---|---|
 | I-01 | % de RF de la Iteración 2 implementados (RF26–RF30) | Retirado: R-01 cerrado | — | — | — |
-| I-02 | Iteraciones del plan entregadas dentro de plazo | Calendario de entregas vs. fechas planificadas | 100 % de las olas previstas | Por hito | Escalar renegociación de alcance (R-02) |
+| I-02 | Iteraciones del plan entregadas dentro de plazo | Retirado: R-02 cerrado | — | — | — |
 | I-03 | Cierres de sesión por reinicio de la API | Logs de la API (`Sesion has no ContextoSeguridad… ending it`) | 0 durante una sesión de demo/trabajo | Por sesión | Evitar watch en demo; evaluar rediseño (R-03) |
 | I-04 | Endpoint sin `Accion` o con código duplicado | `pnpm --filter api test` → `endpoint-permissions.audit.spec.ts` | 0 fallos (cada `Accion` del catálogo servida por exactamente un endpoint) | Cada commit | Corregir el endpoint o el catálogo antes de mergear (R-04) |
 | I-05 | Tests verdes (unit + int + e2e) | `pnpm --filter api test` y `pnpm --filter api test:db` | 100 % verde en los tres tiers antes de cada entrega | Por entrega | Revertir el cambio culpable y correr la suite completa (R-08) |
@@ -281,14 +278,13 @@ Se mantiene un tablero simple (revisión en cada hito) con tres estados por ries
 base: **verde** (preventivas aplicadas e indicador en rango), **ámbar** (indicador en tendencia a
 salir de rango) y **rojo** (indicador fuera de rango → aplicar contingencia y re-priorizar).
 
-| Riesgo | I-02 | I-03 | I-04 | I-05 | I-06 | I-09 |
-|---|---|---|---|---|---|---|
-| R-02 | ● | | | | | |
-| R-03 | | ● | | | | |
-| R-04 | | | ● | | | |
-| R-06 | | | | | ● | |
-| R-08 | | | | ● | | |
-| R-09 | | | | | | ● |
+| Riesgo | I-03 | I-04 | I-05 | I-06 | I-09 |
+|---|---|---|---|---|---|
+| R-03 | ● | | | | |
+| R-04 | | ● | | | |
+| R-06 | | | | ● | |
+| R-08 | | | ● | | |
+| R-09 | | | | | ● |
 
 ---
 

@@ -159,7 +159,7 @@ describe("DrizzleComponentePermisoRepository", () => {
     const [cuenta, pipeline] = raices;
     expect(cuenta).toBeInstanceOf(GrupoPermisos);
     expect(codigos(cuenta as ComponentePermiso).sort()).toEqual(["auth.logout", "auth.me", "security.viewMatrix"]);
-    expect(pipeline?.obtenerHijos().map((hijo) => hijo.nombre)).toEqual(["Archivar rama", "Clonar rama", "Crear rama", "Hitos y feedback", "Mensajes", "Tablero"]);
+    expect(pipeline?.obtenerHijos().map((hijo) => hijo.nombre)).toEqual(["Archivar rama", "Clonar rama", "Crear rama", "Evaluaciones", "Hitos y feedback", "Mensajes", "Tablero"]);
     expect(pipeline?.evaluar("branch.addFeedback")).toBe(true);
     expect(pipeline?.evaluar("cv.create")).toBe(false);
   });
@@ -238,7 +238,7 @@ describe("DrizzleComponentePermisoRepository", () => {
     expect(grupos.map((grupo) => grupo.nombre)).toEqual([...grupos.map((grupo) => grupo.nombre)].sort((a, b) => a.localeCompare(b, "es")));
     const pipeline = grupos.find((grupo) => grupo.id === GRUPOS.PIPELINE.id);
     expect(pipeline).toMatchObject({ padreId: null, personasConRaiz: 2 });
-    expect(pipeline?.hijos.map((hijo) => hijo.nombre)).toEqual(["Archivar rama", "Clonar rama", "Crear rama", "Hitos y feedback", "Mensajes", "Tablero"]);
+    expect(pipeline?.hijos.map((hijo) => hijo.nombre)).toEqual(["Archivar rama", "Clonar rama", "Crear rama", "Evaluaciones", "Hitos y feedback", "Mensajes", "Tablero"]);
     expect(pipeline?.hijos.every((hijo) => hijo.tipo === "grupo" && hijo.codigoAccion === null)).toBe(true);
     const tablero = grupos.find((grupo) => grupo.id === GRUPOS.PIPELINE_TABLERO.id);
     expect(tablero).toMatchObject({ padreId: GRUPOS.PIPELINE.id, personasConRaiz: 0 });

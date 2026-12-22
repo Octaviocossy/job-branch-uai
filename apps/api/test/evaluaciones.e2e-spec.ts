@@ -136,7 +136,7 @@ describe("Evaluaciones técnicas (e2e)", () => {
 
   it.each([
     ["archiving the branch", () => post(recruiter, `/branches/${rama.id}/archive`, { motivo: "Sin respuesta" })],
-    ["rejecting the candidate", () => post(recruiter, `/branches/${rama.id}/hitos`, { tipo: "Candidato Rechazado", date: "2026-12-22" })],
+    ["rejecting the candidate", () => post(recruiter, `/branches/${rama.id}/hitos`, { tipo: "Candidato Rechazado", date: "2026-12-22", observaciones: "No avanza" })],
   ])("cancels the unfinished evaluation on %s, and admits no new one", async (_caso, cerrar) => {
     await asignar(recruiter).expect(201);
     const respuesta = await cerrar();

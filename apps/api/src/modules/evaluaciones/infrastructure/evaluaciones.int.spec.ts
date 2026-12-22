@@ -480,6 +480,7 @@ describe("DrizzleRepositorioEvaluaciones", () => {
     /** An evaluation of `sembrarRama`'s branch with a verdict. */
     async function corregida(aprobada: boolean) {
       const datos = await preparar();
+      await db.update(applications).set({ status: "RRHH" }).where(eq(applications.id, datos.ramaId));
       const { id } = await asignar(datos);
       await db.update(evaluacionesTecnicas).set({ estado: "Corregida", fechaVeredicto: new Date(), puntajeObtenido: 0, aprobada }).where(eq(evaluacionesTecnicas.id, id));
 

@@ -4,8 +4,7 @@ A Postulante has always been able to track an application to a job found elsewhe
 which creates a `vacantes` row. Iteration 2 adds vacancies that a Recruiter publishes, with an
 owner, a lifecycle and subscribers. Both kinds stay in `vacantes`, told apart by
 `recruiter_usuario_id`: null means external, and then `estado` is null too (a check constraint ties
-the two). An Application therefore always references one Vacante, and the board, the analytics and
-the follow-up need not know which kind it is.
+the two). An Application therefore always references one Vacante.
 
 ## Considered Options
 
@@ -20,3 +19,7 @@ the follow-up need not know which kind it is.
 The domain class `Vacante` represents only a published vacancy; a query for published ones must
 filter on `recruiter_usuario_id` or `estado`. A hand-typed Application always creates its own
 external row and never attaches to a published vacancy that happens to look the same.
+
+Who works on an Application depends on which kind it is (invariant 26): the responsible Recruiter
+on a published one, the Postulante on an external one. The analytics and the follow-up therefore
+filter by `recruiter_usuario_id`.

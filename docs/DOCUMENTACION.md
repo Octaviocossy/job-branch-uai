@@ -1,269 +1,303 @@
-# Documentación del proyecto — JobBranch
+# Project documentation — JobBranch
 
-> Documento académico (español) que describe el proyecto **JobBranch** y el diseño e
-> implementación de los dos patrones de diseño obligatorios: **Composite** y **Factory**.
-> Para la documentación operativa (setup, comandos, arquitectura de carpetas) en inglés, ver
-> [`README.md`](../README.md) y [`RUNBOOK.md`](./RUNBOOK.md).
+> Academic document describing the **JobBranch** project and the design and implementation of its
+> two mandatory design patterns: **Composite** and **Factory**. For the operational documentation
+> (setup, commands, folder architecture), see [`README.md`](../README.md) and
+> [`RUNBOOK.md`](./RUNBOOK.md).
 
-## Contenido
+## Contents
 
-1. [Descripción general del proyecto](#1-descripción-general-del-proyecto)
-2. [Arquitectura técnica](#2-arquitectura-técnica)
-3. [Patrón Composite](#3-patrón-composite)
-4. [Patrón Factory](#4-patrón-factory)
-5. [Cómo se integran ambos patrones (flujo de extremo a extremo)](#5-cómo-se-integran-ambos-patrones-flujo-de-extremo-a-extremo)
-6. [Pruebas unitarias de los patrones](#6-pruebas-unitarias-de-los-patrones)
-7. [Referencias](#7-referencias)
+1. [Project overview](#1-project-overview)
+2. [Technical architecture](#2-technical-architecture)
+3. [The Composite pattern](#3-the-composite-pattern)
+4. [The Factory pattern](#4-the-factory-pattern)
+5. [How the two patterns work together (end-to-end flow)](#5-how-the-two-patterns-work-together-end-to-end-flow)
+6. [Unit tests of the patterns](#6-unit-tests-of-the-patterns)
+7. [References](#7-references)
 
 ---
 
-## 1. Descripción general del proyecto
+## 1. Project overview
 
-**JobBranch** es una plataforma que convierte la búsqueda laboral en un proceso gestionado
-como un pipeline de software. Centraliza la trazabilidad de las postulaciones mediante una
-arquitectura de **"ramas"**: cada proceso de selección es una rama (`RamaAplicacion`)
-vinculada a una versión específica de CV, una empresa y una vacante.
+**JobBranch** is a platform that turns a job search into a process managed like a software
+pipeline. It centralizes the traceability of applications through a **"branch"** architecture:
+each selection process is a branch (`RamaAplicacion`) tied to one CV version, a company and a
+vacancy.
 
-**Propuesta de valor:**
+**Value proposition:**
 
-- Saber exactamente qué versión de CV se envió a cada empresa.
-- Visualizar cada proceso como una rama que avanza por hitos definidos (`Enviado` →
+- Know exactly which CV version was sent to each company.
+- See each process as a branch that moves forward through defined milestones (`Enviado` →
   `Entrevista Técnica` → `RRHH` → `Oferta` | `Rechazado`).
-- Aprender de los rechazos mediante feedback post-mortem estructurado.
-- Combatir el "ghosting" de reclutadores con alertas de seguimiento automatizadas.
-- Mejorar con el tiempo mediante datos: análisis de brechas de habilidades y ROI por
-  versión de CV.
+- Learn from every interview through structured post-mortem feedback.
+- Fight recruiter "ghosting" with automated follow-up alerts.
+- Improve over time with data: skill-gap analysis and ROI per CV version.
 
-El proyecto nace como entregable académico (Parcial N2, Ingeniería de Software, UAI): abarca
-requisitos funcionales RF01–RF16, reglas de negocio BR-1 a BR-11, casos de uso CU1–CU16 y las
-máquinas de estado del dominio. El glosario de dominio canónico del proyecto vive en
+The project started as an academic deliverable (Parcial N2, Software Engineering, UAI): it covers
+functional requirements RF01–RF16, business rules BR-1 to BR-11, use cases CU1–CU16 and the
+domain's state machines. Later work added vacancy publications, alerts and notifications. The
+project's canonical domain glossary is
 [`.agents/ubiquitous-language.md`](../.agents/ubiquitous-language.md).
 
-### Módulos funcionales
+### Functional modules
 
-| Módulo | Responsabilidad | Requisitos |
+| Module | Responsibility | Requirements |
 |---|---|---|
-| Repositorio de perfiles | Versionado de CV/carta de presentación, "Perfil de Salida" | RF01, RF16 |
-| Gestión de ramas | Ciclo de vida de una postulación, clonado, archivado, hitos | RF02, RF03, RF07, RF08, RF09 |
-| Feedback | Post-mortem cualitativo por entrevista | RF04 |
-| Analítica | ROI por versión de CV, heatmap de tecnologías, funnel de conversión | RF06, RF10, RF11 |
-| Seguimiento (anti-ghosting) | Recordatorios por inactividad, contacto del reclutador | RF05, RF12, RF13 |
-| Publicaciones | Ciclo de vida de las vacantes que publica un `Recruiter`; postulación desde la vacante | RF_Core_26 (CU-26) |
-| Alertas | Suscripciones de un `Postulante` a vacantes por tecnología, modalidad y seniority | RF_Core_27 (CU-27) |
-| Notificaciones | Centro de notificaciones, entrega en la app y por email, preferencias | RF_Core_28, 29, 30 (CU-28, 29, 30) |
-| Mensajes | Chat entre el `Postulante` y el `Recruiter` de una rama | — |
-| Respaldos | Copia, verificación y restauración de la base, solo para el `Administrador` | — |
-| Autenticación | Registro/login nativo, JWT respaldado por una `Sesion` persistida, logout; el rol (`postulante` o `recruiter`) se elige al registrarse | RF14 |
-| **Seguridad** | **Matriz de permisos jerárquica, persistida y compartida, con una `Accion` por endpoint protegido; la administra el `Administrador`** — objeto de esta documentación | **RF15**, CU15 |
+| Profile repository | Versioned CVs with their cover letter: create, edit, upload, open, archive, unarchive and choose the "Output Profile". The file and the letter are stored encrypted | RF01, RF16 |
+| Branch management | Life cycle of an application: create, clone, record Hitos, archive; an `Administrador` reassigns and reactivates. Who works on a branch depends on its kind | RF02, RF03, RF07, RF08, RF09 |
+| Feedback | One post-mortem per interview Hito: two scores, strengths, weaknesses, a verdict and missing skills. Written once, its texts stored encrypted | RF04 |
+| Analytics | ROI per CV version, technology heatmap, conversion funnel, sources and skill gaps, over the caller's own processes or those assigned to them | RF06, RF10, RF11 |
+| Follow-up (anti-ghosting) | Reminders for processes without activity, listed to whoever works on each one, with e-mail templates per role | RF05, RF12, RF13 |
+| Publications | Life cycle of the vacancies a `Recruiter` publishes; the listing of published vacancies, applying to one and adding a candidate | RF_Core_26 (CU-26) |
+| Alerts | A `Postulante`'s subscriptions to vacancies by technology, modality and seniority | RF_Core_27 (CU-27) |
+| Notifications | Notification center, in-app and e-mail delivery, preferences | RF_Core_28, 29, 30 (CU-28, 29, 30) |
+| Messages | Chat between the `Postulante` and the responsible `Recruiter` of a branch, with attachments | — |
+| Backups | Copy, verification and restore of the database, for the `Administrador` only; an API with no screen | — |
+| Authentication | Native registration and login, a JWT backed by a persisted `Sesion`, logout; the role (`postulante` or `recruiter`) is chosen at registration | RF14 |
+| **Security** | **A hierarchical, persisted and shared permission matrix with one `Accion` per protected endpoint; the `Administrador` manages it** — the subject of this document | **RF15**, CU15 |
 
-**Nota — identidad y actores (`Usuario`, `Persona`).** La cuenta es el `Usuario` (tabla
-`usuarios`: `id`, `email`, `nombreCompleto`, `authProvider`, `intentosFallidos`; el hash de la
-contraseña vive solo en `apps/api` y ningún tipo de `@repo/models` lo expone). El `Usuario` **no
-guarda un rol**: su `obtenerRol()` devuelve el `tipo` de su `Persona`. Cada `Usuario` **compone**
-(`usuario_id`, FK única) una `Persona`, especializada por un discriminante `tipo` en tres
-subtipos — `Recruiter` (`perNombre`, `perApellido`, `fechaContratacion`), `Postulante`
-(`habilidadesMaster`) y `Administrador` — modelada como una unión discriminada Zod
-(`personaSchema` en `packages/models/src/schemas/persona.schema.ts`) y persistida en `personas`
-(single-table-with-discriminator). El rol se elige al registrarse y no cambia nunca; el
-`Administrador` es el único subtipo que **no** se puede elegir al registrarse (`registerRoleSchema`
-admite solo `postulante` y `recruiter`): lo crea únicamente el seed, a partir de variables de
-entorno y sin contraseña por defecto. El catálogo de usuarios es `ListaUsuarios` (puerto
-`modules/users/domain/lista-usuarios.repository.ts`, «Catálogo» de la Fig. 19.13): toda consulta
-sobre usuarios (`buscarPorEmail`, `agregarUsuario`, `listar`) va al catálogo, nunca a un
-`Usuario` individual. La `Persona` se crea junto con el `Usuario` al momento del registro
-(módulo `apps/api/src/modules/persona/`: `domain/persona.ts` con las clases
+**Note — identity and actors (`Usuario`, `Persona`).** The account is the `Usuario` (table
+`usuarios`: `id`, `email`, `nombreCompleto`, `authProvider`, `intentosFallidos`; the password hash
+lives only in `apps/api` and no `@repo/models` type exposes it). The `Usuario` **stores no role**:
+its `obtenerRol()` returns the `tipo` of its `Persona`. Each `Usuario` **composes** (`usuario_id`,
+unique FK) one `Persona`, specialized by a `tipo` discriminator into three subtypes — `Recruiter`
+(`perNombre`, `perApellido`, `fechaContratacion` and an optional `linkedin` that only its owner
+edits), `Postulante` (`habilidadesMaster`) and `Administrador` — modeled as a Zod discriminated
+union (`personaSchema` in `packages/models/src/schemas/persona.schema.ts`) and persisted in
+`personas` (single table with a discriminator). The role is chosen at registration and never
+changes; `Administrador` is the only subtype that **cannot** be chosen there (`registerRoleSchema`
+admits only `postulante` and `recruiter`): only the seed creates it, from environment variables and
+with no default password. The user catalog is `ListaUsuarios` (port
+`modules/users/domain/lista-usuarios.repository.ts`, the «Catálogo» of Fig. 19.13): every query
+about users (`buscarPorEmail`, `agregarUsuario`, `listar`) goes to the catalog, never to a single
+`Usuario`. The `Persona` is created together with the `Usuario` at registration (module
+`apps/api/src/modules/persona/`: `domain/persona.ts` with the classes
 `Persona`/`Recruiter`/`Postulante`/`Administrador`, `CreatePersonaUseCase`,
-`DrizzlePersonaRepository`) y nace siempre con las raíces de permisos de su rol (§4). Nótese que
-el subtipo recruiter se exporta como `personaRecruiterSchema`/`PersonaRecruiter` (no
-`recruiterSchema`/`Recruiter`) para no colisionar con el `Recruiter` de `application.schema.ts`
-(el view-model de contacto embebido en `Application`, un objeto distinto). Ver el glosario de
-dominio (`.agents/ubiquitous-language.md`) para el detalle completo.
+`DrizzlePersonaRepository`) and is always born holding the permission roots of its role (§4). The
+recruiter subtype is exported as `personaRecruiterSchema`/`PersonaRecruiter` (not
+`recruiterSchema`/`Recruiter`) so that it does not collide with the `Recruiter` of
+`application.schema.ts`: the contact typed into an `Application` (name, LinkedIn, e-mail), a
+different object that **only an external branch shows**. See the domain glossary
+(`.agents/ubiquitous-language.md`) for the full detail.
 
-**Nota — sesión y permisos.** Toda petición autenticada exige una `Sesion` viva (tabla
-`sesiones`, persistida), y **todo endpoint salvo el registro, el login y el health** declara su
-propia `Accion` con `@RequiereAccion('<codigo>')`: hay 63 `Accion`es, una por endpoint
-protegido. La tabla endpoint → `codigoAccion` está en [`apps/api/README.md`](../apps/api/README.md).
+**Note — who works on a branch.** A branch is *published* when it applies to a vacancy that a
+`Recruiter` published in JobBranch: it has a responsible `Recruiter`, who alone records Hitos and
+Feedback on it, clones it and archives it, while its `Postulante` reads it and chats. A branch is
+*external* when the `Postulante` typed the posting: it has no responsible `Recruiter`, its
+`Postulante` does all of that, and its recruiter is only the contact stored in the branch. The
+`Administrador` is a party to neither kind: they reassign a published branch to another
+`Recruiter` and reactivate an archived one of either kind, and each of those adds a Hito to its
+timeline.
 
-Cada `CvVersion` (`Repositorio de perfiles`) puede además llevar un `snapshotVacanteId`
-opcional (`cv_versions.snapshot_vacante_id`, FK nullable → `vacantes`) que referencia la
-`Vacante` a la que esa versión fue adjuntada al postular (`VersionPerfil → Vacante`) — coexiste
-con la referencia `Application.vacanteId` de la rama; ninguna de las dos quedó deprecada.
+**Note — session and permissions.** Every authenticated request needs a live `Sesion` (table
+`sesiones`, persisted), and **every endpoint except registration, login and health** declares its
+own `Accion` with `@RequiereAccion('<codigo>')`: there are 77 `Accion`es, one per protected
+endpoint. The endpoint → `codigoAccion` table is in [`apps/api/README.md`](../apps/api/README.md).
 
-**Nota — vacantes, alertas y notificaciones (Iteración 2).** Una `Vacante` publicada pertenece a
-un `Recruiter` y recorre los estados `Borrador`, `Publicada`, `Pausada`, `Vencida` y `Cerrada`;
-solo una `Publicada` y no vencida admite postulaciones. Las vacantes que un `Postulante` carga a
-mano para seguir una búsqueda externa conviven en la misma tabla, sin reclutador ni estado
-([ADR-0104](../.agents/adr/0104-external-and-published-vacancies-share-one-table.md)). La primera
-publicación emite `vacante.publicada`, y el módulo `notificaciones` avisa una única vez a cada
-`Postulante` con una `Suscripcion` activa que coincida. Ese módulo también escucha los cambios de
-una rama, los mensajes del chat y los recordatorios de seguimiento. Cada evento se guarda como una
-`Notificacion` por destinatario, y `ServicioNotificaciones` la entrega con el patrón **Strategy**:
-`EstrategiaInApp`, siempre, y `EstrategiaEmail`, si la `PreferenciaNotificacion` lo pide. Un fallo
-del email se reintenta y no altera la notificación.
+Each `CvVersion` (profile repository) may also carry an optional `snapshotVacanteId`
+(`cv_versions.snapshot_vacante_id`, nullable FK → `vacantes`) naming the `Vacante` that version was
+attached to when applying (`VersionPerfil → Vacante`). It coexists with the branch's
+`Application.vacanteId`; neither is deprecated.
+
+**Note — vacancies, alerts and notifications.** A published `Vacante` belongs to a `Recruiter` and
+goes through the states `Borrador`, `Publicada`, `Pausada`, `Vencida` and `Cerrada`; only a
+`Publicada`, unexpired one admits applications. A `Postulante` finds them in a listing filtered by
+technology, modality and seniority and applies with a usable CV version, which opens a published
+branch; its `Recruiter` can also add a `Postulante` who has an Output Profile as a candidate. The
+vacancies a `Postulante` types to follow an external search live in the same table, with no
+recruiter and no state
+([ADR-0104](../.agents/adr/0104-external-and-published-vacancies-share-one-table.md)). The first
+publication emits `vacante.publicada`, and the `notificaciones` module notifies, once, every
+`Postulante` with a matching active `Suscripcion`. That module also listens to the changes of a
+branch, the chat messages and the follow-up reminders. Each event is stored as one `Notificacion`
+per recipient, and `ServicioNotificaciones` delivers it with the **Strategy** pattern:
+`EstrategiaInApp`, always, and `EstrategiaEmail`, if the `PreferenciaNotificacion` asks for it. A
+failed e-mail is retried and does not change the notification.
 
 ---
 
-## 2. Arquitectura técnica
+## 2. Technical architecture
 
-JobBranch es un **monorepo Turborepo** (`pnpm` workspaces) con tres paquetes principales:
+JobBranch is a **Turborepo monorepo** (`pnpm` workspaces) with three main packages:
 
 ```
 apps/
-  api/            NestJS — arquitectura hexagonal basada en casos de uso
-  web/             Next.js 16 (App Router, React 19) — consume la API vía TanStack Query
+  api/            NestJS — use-case based hexagonal architecture
+  web/            Next.js 16 (App Router, React 19) — consumes the API through TanStack Query
 packages/
-  models/          Esquemas Zod compartidos (@repo/models) — el contrato de dominio
+  models/         Shared Zod schemas (@repo/models) — the domain contract
 ```
 
-- **`@repo/models`** es la única fuente de verdad del dominio: cada entidad (`Usuario`,
-  `Persona`, `Application`, `CvVersion`, …) se define una vez como esquema Zod y se reutiliza
-  tanto en `apps/api` (validación de request/response, tipos de las tablas Drizzle) como en
-  `apps/web` (tipos de las vistas).
-- **`apps/api`** sigue una arquitectura por **casos de uso** (hexagonal): cada módulo de
-  NestJS separa `domain/` (entidades y reglas puras), `application/` (casos de uso y, en el
-  módulo de seguridad, las fábricas), `infrastructure/` (adaptadores a Drizzle/Postgres) y
-  `presentation/` (controladores HTTP). Los módulos `persona`, `users`, `auth` y `security`
-  siguen esta misma forma para la identidad y los permisos (cada uno con las capas que necesita).
-- **`apps/web`** consume la API mediante una capa `hook → service → utilidad api → axios`,
-  nunca accede a la base de datos ni implementa rutas de API propias. Filtra su menú, sus
-  botones de acción y sus rutas según los `permisos` que devuelve `GET /auth/me`, mediante un
-  mapa estático ruta/acción → `codigoAccion` (`apps/web/config/permissions.config.ts`) y el hook
-  `usePermissions`. Es una comodidad de interfaz, no seguridad: el servidor verifica igualmente
-  cada petición.
+- **`@repo/models`** is the single source of truth of the domain: each entity (`Usuario`,
+  `Persona`, `Application`, `CvVersion`, …) is defined once as a Zod schema and reused both in
+  `apps/api` (request and response validation) and in `apps/web` (the types of the views).
+- **`apps/api`** follows a **use-case** (hexagonal) architecture: each NestJS module separates
+  `domain/` (entities and pure rules), `application/` (use cases and, in the security module, the
+  factories), `infrastructure/` (Drizzle/Postgres adapters) and `presentation/` (HTTP
+  controllers). The modules `persona`, `users`, `auth` and `security` follow that shape for
+  identity and permissions (each with the layers it needs).
+- **`apps/web`** consumes the API through a `hook → service → api utility → axios` layer; it never
+  reaches the database nor implements API routes of its own. It filters its menu, its action
+  buttons and its routes by the `permisos` that `GET /auth/me` returns, through a static
+  route/action → `codigoAccion` map (`apps/web/config/permissions.config.ts`) and the
+  `usePermissions` hook. That is an interface convenience, not security: the server checks every
+  request anyway.
 
-La seguridad se reparte en cuatro módulos de `apps/api/src/modules/` más dos carpetas
-transversales:
+Security is spread over four modules of `apps/api/src/modules/` plus two cross-cutting folders:
 
-| Ubicación | Responsabilidad |
+| Location | Responsibility |
 |---|---|
-| `modules/security/` | El Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), las fábricas por rol, el catálogo semilla (`catalogo-matriz.ts`), la sincronización de la matriz y la administración de la matriz (CU-15) |
-| `modules/auth/` | Registro, login y logout; la entidad `Sesion` y el almacén en memoria de los `ContextoSeguridad` de las sesiones vivas |
-| `modules/users/` | El `Usuario`, el catálogo `ListaUsuarios` y la lectura de usuarios (solo para el `Administrador`) |
-| `modules/persona/` | Los tres subtipos de `Persona` y su creación junto con sus raíces |
-| `shared/auth/` | `JwtService`, `JwtAuthGuard` (valida el JWT **y** la `Sesion`) y `hashToken` |
-| `common/` | `PermissionsGuard`, los decoradores `@RequiereAccion` y `@ContextoActual`, y la auditoría de endpoints |
+| `modules/security/` | The Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), the factories per role, the seed catalog (`catalogo-matriz.ts`), the matrix sync and the matrix administration (CU-15) |
+| `modules/auth/` | Registration, login and logout; the `Sesion` entity and the in-memory store of the `ContextoSeguridad` of the live sessions |
+| `modules/users/` | The `Usuario`, the `ListaUsuarios` catalog and the reading of users (for the `Administrador` only) |
+| `modules/persona/` | The three `Persona` subtypes, their creation together with their roots, and a `Recruiter`'s own contact data |
+| `shared/auth/` | `JwtService`, `JwtAuthGuard` (validates the JWT **and** the `Sesion`) and `hashToken` |
+| `common/` | `PermissionsGuard`, the `@RequiereAccion` and `@ContextoActual` decorators, and the endpoint audit |
 
-El módulo `modules/publicaciones/` reúne vacantes y alertas, y `modules/notificaciones/`, el centro
-de notificaciones, sus preferencias, los canales y el WebSocket que actualiza el contador de no
-leídas.
+The job search itself lives in `modules/branches/`, `modules/cv-versions/`, `modules/followup/`,
+`modules/analytics/` and `modules/chat/`. `modules/publicaciones/` gathers vacancies and alerts,
+`modules/notificaciones/` the notification center, its preferences, its channels and the WebSocket
+that updates the unread count, and `modules/backup/` copies and restores the database.
 
-**Tablas de seguridad** (Drizzle, `apps/api/src/database/schema/`; migraciones `0003`–`0005`):
+**Security tables** (Drizzle, `apps/api/src/database/schema/`; migrations in `apps/api/drizzle/`):
 
-| Tabla | Contenido |
+| Table | Content |
 |---|---|
-| `usuarios` | `id`, `email`, `nombre_completo`, `password_hash`, `auth_provider`, `intentos_fallidos` — sin columna de rol |
-| `personas` | `usuario_id` (única), `tipo` (`recruiter` \| `postulante` \| `administrador`) y los campos propios de cada subtipo |
-| `sesiones` | `usuario_id`, `token_jwt` (el SHA-256 del JWT, no el token), `fecha_emision`, `fecha_expiracion` |
-| `componentes` | Un nodo del Composite por fila: `tipo` (`grupo` \| `accion`), `nombre`, `descripcion`, `codigo_accion`, `formulario_id`, `padre_id` |
-| `formularios`, `modulos` | El catálogo de agrupación de las `Accion`es, **fuera** del árbol |
-| `persona_componentes` | Las raíces que cada `Persona` posee (`persona_id`, `componente_id`) |
+| `usuarios` | `id`, `email`, `nombre_completo`, `password_hash`, `auth_provider`, `intentos_fallidos` — no role column |
+| `personas` | `usuario_id` (unique), `tipo` (`recruiter` \| `postulante` \| `administrador`) and the fields of each subtype, among them a recruiter's optional `linkedin` |
+| `sesiones` | `usuario_id`, `token_jwt` (the SHA-256 of the JWT, not the token), `fecha_emision`, `fecha_expiracion` |
+| `componentes` | One Composite node per row: `tipo` (`grupo` \| `accion`), `nombre`, `descripcion`, `codigo_accion`, `formulario_id`, `padre_id` |
+| `formularios`, `modulos` | The catalog that groups the `Accion`es, **outside** the tree |
+| `persona_componentes` | The roots each `Persona` holds (`persona_id`, `componente_id`) |
 
-El módulo de **seguridad** (`apps/api/src/modules/security/`) es el que implementa los dos
-patrones de diseño obligatorios del proyecto y aplica el requisito **RF15** ("matriz de
-permisos jerárquica") junto con el caso de uso **CU15**: la `Sesion` inicializa su
-`ContextoSeguridad` al iniciarse (el árbol Composite de su `Persona`) y el `Administrador`
-gestiona la matriz.
+**Tables of the selection process:**
+
+| Table | Content |
+|---|---|
+| `applications` | The branch: `usuario_id` (its Postulante), `recruiter_usuario_id` (the responsible `Recruiter`, null on an external branch), `vacante_id`, `cv_version_id`, `status`, `archived`, the Postulante's private `notes` and `salary`, and the typed recruiter contact |
+| `hitos` | One milestone of a branch's timeline: `rama_id`, `tipo` (what happened), `status` (the branch's status once recorded), `date` (execution date), `days_in_stage`, `observaciones`, `autor_id` (null for SYSTEM), `registrado_en` (server time) and `fecha_recordatorio_follow_up` |
+| `feedback` | One post-mortem per Hito (`hito_id` unique): `fecha_entrevista`, `tipo_entrevista`, `score_tecnico`, `score_cultura`, `fortalezas`, `debilidades`, `veredicto` and `habilidades_faltantes` |
+| `cv_versions` | `usuario_id`, `name`, `focus`, `tags`, `estado`, `es_perfil_salida`, the CV file (`archivo_cv`, `archivo_nombre`, `archivo_tipo`, `tamanio_bytes`), `carta_presentacion` and `snapshot_vacante_id` |
+
+The **security** module (`apps/api/src/modules/security/`) is the one that implements the two
+mandatory design patterns of the project and applies requirement **RF15** ("hierarchical permission
+matrix") together with use case **CU15**: the `Sesion` initializes its `ContextoSeguridad` when it
+starts (the Composite tree of its `Persona`) and the `Administrador` manages the matrix.
+
+### 2.1 Encryption of CVs and Feedback
+
+The API encrypts a CV file, its cover letter and the free text of a Feedback (strengths,
+weaknesses and verdict) before writing them, with AES-256-GCM
+(`apps/api/src/shared/crypto/cipher.ts`) and a 32-byte key read from `ENCRYPTION_KEY`, which has no
+default: the API does not start without it. Each value carries its own random initialization
+vector and authentication tag, so a value that was altered, or written with another key, fails to
+decrypt. The Drizzle repositories encrypt and decrypt, and who may read a value is still decided by
+the matrix and the use case: a CV file is opened by the `Postulante` who owns it (`cv.viewFile`)
+and by the responsible `Recruiter` of a branch that used it (`branch.viewCv`).
+
+The application encrypts, rather than the database or the disk, so that the data stays unreadable
+in a database dump and in the project's own JSON backups
+([ADR-0102](../.agents/adr/0102-cv-and-feedback-are-encrypted-by-the-application.md)). Three
+consequences follow: losing the key loses the data, backups included; the scores and missing skills
+of a Feedback stay in clear, because analytics reads them; and an encrypted column cannot be
+searched or filtered in SQL.
 
 ---
 
-## 3. Patrón Composite
+## 3. The Composite pattern
 
-### 3.1 Intención
+### 3.1 Intent
 
-El patrón **Composite** permite tratar objetos individuales (hojas) y composiciones de
-objetos (grupos) de manera **uniforme**, a través de una interfaz común. En JobBranch se usa
-para modelar la **matriz de permisos** como un árbol jerárquico: un permiso puede ser una
-**acción concreta** (hoja) o un **grupo de permisos** que a su vez contiene otras acciones o
-subgrupos (compuesto). Ambos se evalúan de la misma forma: "¿este componente concede la
-acción `X`?".
+The **Composite** pattern treats individual objects (leaves) and compositions of objects (groups)
+**uniformly**, through a common interface. JobBranch uses it to model the **permission matrix** as
+a hierarchical tree: a permission is either a **concrete action** (leaf) or a **group of
+permissions** that in turn contains other actions or subgroups (composite). Both are evaluated the
+same way: "does this component grant action `X`?".
 
-Esto mapea directamente al diagrama de clases de la especificación (Fig. 19.13):
-`ComponentePermiso` → `GrupoPermisos` (compuesto) / `Accion` (hoja), recorrido por el método
-`evaluar()`. Tres decisiones de diseño distinguen esta implementación:
+This maps directly onto the specification's class diagram (Fig. 19.13): `ComponentePermiso` →
+`GrupoPermisos` (composite) / `Accion` (leaf), traversed by the `evaluar()` method. Three design
+decisions set this implementation apart:
 
-- **El árbol está persistido y sus nodos son compartidos.** Un nodo tiene a lo sumo un padre
-  (`contiene`), pero cualquier cantidad de `Persona`s puede poseerlo como raíz: el grupo
-  "Cuenta", por ejemplo, es raíz de los tres roles. Así no existe una copia de cada grupo por
-  `Persona`.
-- **Cada `Persona` posee una o más raíces** (`Persona *—1..* ComponentePermiso`), nunca cero.
-- **`Modulo` y `Formulario` no son nodos del árbol.** Son clases asociadas que agrupan las
-  `Accion`es: una `Accion` se ejecuta en un `Formulario`, y un `Formulario` pertenece a un
-  `Modulo` (`Accion *—1 Formulario *—1 Modulo`). No se evalúan ni conceden nada: sirven para
-  agrupar la matriz en `GET /security/matrix` y en la pantalla del `Administrador`. El árbol
-  está formado únicamente por `GrupoPermisos` (nodos interiores) y `Accion` (hojas).
+- **The tree is persisted and its nodes are shared.** A node has at most one parent (`contiene`),
+  but any number of `Persona`s may hold it as a root: the "Cuenta" group, for instance, is a root
+  of all three roles. There is no copy of each group per `Persona`.
+- **Each `Persona` holds one or more roots** (`Persona *—1..* ComponentePermiso`), never none.
+- **`Modulo` and `Formulario` are not nodes of the tree.** They are associated classes that group
+  the `Accion`es: an `Accion` runs in a `Formulario`, and a `Formulario` belongs to a `Modulo`
+  (`Accion *—1 Formulario *—1 Modulo`). They are not evaluated and grant nothing: they group the
+  matrix in `GET /security/matrix` and on the `Administrador`'s screen. The tree is made only of
+  `GrupoPermisos` (interior nodes) and `Accion` (leaves).
 
-### 3.2 Diagrama de clases
+### 3.2 Class diagram
 
 ```
-              ComponentePermiso (abstracta)
+              ComponentePermiso (abstract)
               ├─ id: string
               ├─ nombre: string
-              ├─ evaluar(codigoAccion): boolean       [abstracto]
-              ├─ obtenerHijos(): ComponentePermiso[]  [abstracto]
-              ├─ agregar(hijo): void                  [lanza error por defecto]
-              └─ remover(hijo): void                  [lanza error por defecto]
+              ├─ evaluar(codigoAccion): boolean       [abstract]
+              ├─ obtenerHijos(): ComponentePermiso[]  [abstract]
+              ├─ agregar(hijo): void                  [throws by default]
+              └─ remover(hijo): void                  [throws by default]
                         △
             ┌───────────┴────────────┐
             │                        │
       GrupoPermisos              Accion
-    (compuesto / Composite)     (hoja / Leaf)
+        (Composite)               (Leaf)
     - descripcion: string|null  - codigoAccion: string
     - hijos: ComponentePermiso[]- formularioId: string
     + evaluar(codigo) →         + evaluar(codigo) →
-      OR de evaluar() en           codigo === this.codigoAccion
-      cada hijo (recursivo)     + obtenerHijos() → []
-    + obtenerHijos() → hijos    + agregar()/remover() → heredan el
-    + agregar(h) → push           throw de la clase base
-    + remover(h) → quita el
-      hijo con el mismo id
+      OR of evaluar() over        codigo === this.codigoAccion
+      every child (recursive)   + obtenerHijos() → []
+    + obtenerHijos() → hijos    + agregar()/remover() → inherit
+    + agregar(h) → push           the base class throw
+    + remover(h) → removes the
+      child with the same id
 ```
 
-Fuera del árbol, asociados a las `Accion`es:
+Outside the tree, associated with the `Accion`es:
 
 ```
-   Accion ── se ejecuta en ──▶ Formulario ── pertenece a ──▶ Modulo
-        *                  1                *                1
+   Accion ── runs in ──▶ Formulario ── belongs to ──▶ Modulo
+          *            1            *               1
 ```
 
-Relaciones con el resto del modelo:
+Relations with the rest of the model:
 
 ```
-   GrupoPermisos 0..1 ── contiene ──▶ 0..* ComponentePermiso   (un padre como máximo)
-   Persona       *    ── raíces    ──▶ 1..* ComponentePermiso   (tabla persona_componentes)
+   GrupoPermisos 0..1 ── contains ──▶ 0..* ComponentePermiso   (one parent at most)
+   Persona       *    ── roots    ──▶ 1..* ComponentePermiso   (table persona_componentes)
 ```
 
-Como `GrupoPermisos.evaluar` delega en cada hijo sin saber si es otro grupo o una hoja, el
-árbol completo es recorrible con **un solo método polimórfico** (`evaluar`), sin que ningún
-nodo necesite saber en qué nivel de anidamiento está — la esencia del patrón Composite.
+Because `GrupoPermisos.evaluar` delegates to each child without knowing whether it is another group
+or a leaf, the whole tree is traversed with **a single polymorphic method** (`evaluar`), and no
+node needs to know how deep it sits — the essence of the Composite pattern.
 
-### 3.3 Persistencia
+### 3.3 Persistence
 
-Cada nodo del Composite es una fila de `componentes`; `padre_id` (auto-referencia) es la
-asociación `contiene`, y una restricción `CHECK` garantiza que un `grupo` no lleve
-`codigo_accion` ni `formulario_id` y que una `accion` lleve ambos. Las raíces de cada
-`Persona` están en `persona_componentes` (clave primaria compuesta), que es la asociación
-`Persona *—1..* ComponentePermiso`. `modulos` y `formularios` guardan el catálogo de
-agrupación con **identificadores fijos** (los de `catalogo-matriz.ts`), que son la forma en que
-la sincronización reconoce una fila que ya escribió.
+Each Composite node is a row of `componentes`; `padre_id` (a self-reference) is the `contiene`
+association, and a `CHECK` constraint guarantees that a `grupo` carries no `codigo_accion` nor
+`formulario_id` and that an `accion` carries both. The roots of each `Persona` are in
+`persona_componentes` (composite primary key), which is the association
+`Persona *—1..* ComponentePermiso`. `modulos` and `formularios` hold the grouping catalog with
+**fixed identifiers** (those of `catalogo-matriz.ts`), which is how the sync recognizes a row it
+already wrote.
 
-`ComponentePermisoRepository.findArbolByPersona(personaId)` (el `findArbolByPersona` de la
-Fig. 19.14) carga las raíces de la `Persona` junto con todo su subárbol: lee la matriz entera
-(unas pocas decenas de filas) de una vez, en lugar de recorrer el árbol nivel por nivel, enlaza
-cada nodo con su padre mediante `agregar` y devuelve las raíces que la `Persona` posee,
-ordenadas por nombre.
+`ComponentePermisoRepository.findArbolByPersona(personaId)` (the `findArbolByPersona` of
+Fig. 19.14) loads the roots of the `Persona` with their whole subtree: the matrix is small, so it
+reads all of it at once instead of walking the tree level by level, links each node to its parent
+with `agregar` and returns the roots the `Persona` holds, sorted by name.
 
-La especificación dibuja `Persona.resolverPermisos()` devolviendo **un** `ComponentePermiso`,
-pero una `Persona` posee varias raíces. `ResolverPermisosUseCase` lo resuelve devolviendo un
-`GrupoPermisos` **transitorio** (nunca persistido) que envuelve las raíces; así
-`resolverPermisos()` y `cargarMatriz(componente)` conservan su firma literal. Un `Usuario` sin
-`Persona` produce un grupo vacío, que lo deniega todo.
+The specification draws `Persona.resolverPermisos()` returning **one** `ComponentePermiso`, but a
+`Persona` holds several roots. `ResolverPermisosUseCase` solves it by returning a **transient**
+`GrupoPermisos` (never persisted) that wraps the roots, so `resolverPermisos()` and
+`cargarMatriz(componente)` keep their literal signatures. A `Usuario` without a `Persona` yields an
+empty group, which denies everything.
 
-### 3.4 Implementación
+### 3.4 Implementation
 
-> Los fragmentos de código de esta documentación omiten los comentarios de documentación del
-> código fuente; el resto es literal.
+> The code snippets in this document omit the comments of the source; the rest is literal.
 
-**Componente base — `apps/api/src/modules/security/domain/componente-permiso.ts`**
+**Base component — `apps/api/src/modules/security/domain/componente-permiso.ts`**
 
 ```ts
 export abstract class ComponentePermiso {
@@ -286,11 +320,11 @@ export abstract class ComponentePermiso {
 }
 ```
 
-La clase abstracta define el contrato común. `agregar` y `remover` tienen una implementación
-por defecto que **lanza error** — así una hoja (`Accion`) no necesita sobrescribirlas
-explícitamente para rechazar hijos; solo el compuesto (`GrupoPermisos`) las redefine.
+The abstract class defines the common contract. `agregar` and `remover` have a default
+implementation that **throws**, so a leaf (`Accion`) does not have to override them to refuse
+children; only the composite (`GrupoPermisos`) redefines them.
 
-**Hoja (Leaf) — `apps/api/src/modules/security/domain/accion.ts`**
+**Leaf — `apps/api/src/modules/security/domain/accion.ts`**
 
 ```ts
 export class Accion extends ComponentePermiso {
@@ -313,11 +347,11 @@ export class Accion extends ComponentePermiso {
 }
 ```
 
-Una `Accion` representa un permiso atómico, identificado por su `codigoAccion` (p. ej.
-`branch.create`, `cv.upload`, `security.viewMatrix`) y ejecutado en un `Formulario`.
-`evaluar()` simplemente compara el código solicitado contra el propio; no tiene hijos.
+An `Accion` is one atomic permission, identified by its `codigoAccion` (e.g. `branch.create`,
+`cv.upload`, `security.viewMatrix`) and run in one `Formulario`. `evaluar()` simply compares the
+requested code with its own; it has no children.
 
-**Compuesto (Composite) — `apps/api/src/modules/security/domain/grupo-permisos.ts`**
+**Composite — `apps/api/src/modules/security/domain/grupo-permisos.ts`**
 
 ```ts
 export class GrupoPermisos extends ComponentePermiso {
@@ -353,13 +387,13 @@ export class GrupoPermisos extends ComponentePermiso {
 }
 ```
 
-Este es el corazón del patrón: `evaluar()` delega recursivamente en cada hijo mediante
-`Array.some`, sin importar si ese hijo es a su vez otro `GrupoPermisos` (subgrupo) o una
-`Accion` (hoja). Esta es la propiedad clave de Composite: **el nodo raíz no necesita saber
-la profundidad ni la forma del árbol** para responder "¿tengo el permiso `X`?" — cada nivel
-delega en el siguiente hasta llegar a una hoja.
+This is the heart of the pattern: `evaluar()` delegates recursively to each child through
+`Array.some`, whether that child is another `GrupoPermisos` (a subgroup) or an `Accion` (a leaf).
+That is the key property of Composite: **the root node does not need to know the depth or the shape
+of the tree** to answer "do I have permission `X`?" — each level delegates to the next until a leaf
+is reached.
 
-**Clases asociadas, fuera del árbol — `.../domain/modulo.ts` y `.../domain/formulario.ts`**
+**Associated classes, outside the tree — `.../domain/modulo.ts` and `.../domain/formulario.ts`**
 
 ```ts
 // apps/api/src/modules/security/domain/modulo.ts
@@ -382,11 +416,11 @@ export class Formulario {
 }
 ```
 
-`Modulo` y `Formulario` **no extienden** `ComponentePermiso`: no tienen `evaluar` ni hijos. Un
-`Formulario` conoce a su `Modulo` (`moduloId`) y cada `Accion` conoce su `Formulario`
-(`formularioId`); la agrupación se usa solo para presentar la matriz.
+`Modulo` and `Formulario` **do not extend** `ComponentePermiso`: they have no `evaluar` and no
+children. A `Formulario` knows its `Modulo` (`moduloId`) and each `Accion` knows its `Formulario`
+(`formularioId`); the grouping only serves to present the matrix.
 
-**Cliente del árbol — `apps/api/src/modules/security/domain/contexto-seguridad.ts`**
+**Client of the tree — `apps/api/src/modules/security/domain/contexto-seguridad.ts`**
 
 ```ts
 export class ContextoSeguridad {
@@ -418,16 +452,15 @@ export class ContextoSeguridad {
 }
 ```
 
-`ContextoSeguridad` es el objeto que un guard o un caso de uso consulta: envuelve la raíz del
-árbol (`ComponentePermiso`) y expone dos operaciones:
+`ContextoSeguridad` is the object a guard or a use case asks: it wraps the root of the tree
+(`ComponentePermiso`) and exposes two operations:
 
-- `tienePermiso(codigo)` — delega en `root.evaluar(codigo)`, disparando la recursión del
-  Composite.
-- `listarAcciones()` — aplana el árbol completo a una lista de códigos de acción, **sin
-  repetidos** (un mismo grupo puede alcanzarse desde varias raíces). `GET /auth/me` lo usa para
-  devolver los `permisos` de la sesión.
+- `tienePermiso(codigo)` — delegates to `root.evaluar(codigo)`, starting the Composite's recursion.
+- `listarAcciones()` — flattens the whole tree into a list of action codes, **without repetitions**
+  (one group may be reachable through several roots). `GET /auth/me` uses it to return the
+  session's `permisos`.
 
-**Resolución de las raíces — `.../application/use-cases/resolver-permisos.use-case.ts`**
+**Resolving the roots — `.../application/use-cases/resolver-permisos.use-case.ts`**
 
 ```ts
 async execute(usuarioId: string): Promise<ComponentePermiso> {
@@ -452,18 +485,17 @@ async execute(usuarioId: string): Promise<ComponentePermiso> {
 }
 ```
 
-Este es el grupo transitorio de §3.3: la `Sesion` lo recibe y lo entrega a su
+This is the transient group of §3.3: the `Sesion` receives it and hands it to its
 `ContextoSeguridad` (§5).
 
-### 3.5 Árbol de ejemplo (raíces por defecto del `postulante`)
+### 3.5 Example tree (default roots of the `postulante`)
 
-El siguiente árbol es el que construye `PostulanteMatrizFactory.crear()` (§4) a partir de
-`catalogo-matriz.ts`; el árbol cargado de la base de datos tiene el mismo contenido, con las
-raíces ordenadas por nombre. El grupo "Pipeline" no tiene `Accion`es propias: las cuelga de
-sus seis subgrupos.
+The following tree is the one `PostulanteMatrizFactory.crear()` (§4) builds from
+`catalogo-matriz.ts`; the tree loaded from the database has the same content, sorted by name. The
+"Pipeline" group has no `Accion`es of its own: they hang from its six subgroups.
 
 ```
-GrupoPermisos "Raíces de la Persona"        ← transitorio: lo que devuelve resolverPermisos()
+GrupoPermisos "Raíces de la Persona"        ← transient: what resolverPermisos() returns
 ├── GrupoPermisos "Cuenta"
 │   ├── Accion "auth.me"
 │   ├── Accion "auth.logout"
@@ -474,7 +506,10 @@ GrupoPermisos "Raíces de la Persona"        ← transitorio: lo que devuelve re
 │   ├── Accion "cv.upload"
 │   ├── Accion "cv.setOutput"
 │   ├── Accion "cv.setSnapshotVacante"
-│   └── Accion "cv.archive"
+│   ├── Accion "cv.archive"
+│   ├── Accion "cv.update"
+│   ├── Accion "cv.unarchive"
+│   └── Accion "cv.viewFile"
 ├── GrupoPermisos "Analítica"
 │   └── Accion "analytics.overview"
 ├── GrupoPermisos "Pipeline"
@@ -487,83 +522,85 @@ GrupoPermisos "Raíces de la Persona"        ← transitorio: lo que devuelve re
 │   │   └── Accion "branch.clone"
 │   ├── GrupoPermisos "Hitos y feedback"
 │   │   ├── Accion "branch.addHito"
-│   │   └── Accion "branch.addFeedback"
+│   │   ├── Accion "branch.addFeedback"
+│   │   └── Accion "branch.viewFeedback"
 │   ├── GrupoPermisos "Archivar rama"
 │   │   └── Accion "branch.archive"
 │   └── GrupoPermisos "Mensajes"
 │       ├── Accion "chat.list"
-│       └── Accion "chat.send"
+│       ├── Accion "chat.send"
+│       └── Accion "chat.viewAttachment"
 ├── GrupoPermisos "Seguimiento"
 │   ├── Accion "followup.list"
 │   └── Accion "followup.resolve"
 ├── GrupoPermisos "Consulta de vacantes"
 │   └── Accion "vacante.view"
 ├── GrupoPermisos "Postulación"
+│   ├── Accion "vacante.list"
 │   └── Accion "vacante.apply"
 ├── GrupoPermisos "Alertas"
-│   └── las siete Acciones "suscripcion.*"
+│   └── the seven "suscripcion.*" Acciones
 └── GrupoPermisos "Notificaciones"
-    ├── las seis Acciones "notificacion.*"
-    └── las tres Acciones "preferencia.*"
+    ├── the six "notificacion.*" Acciones
+    └── the three "preferencia.*" Acciones
 ```
 
-`contexto.tienePermiso("cv.upload")` recorre: el grupo transitorio → evalúa cada raíz → el
-grupo "Perfiles CV" evalúa sus hojas → `Accion("cv.upload").evaluar("cv.upload")` → `true`. La
-recursión corta apenas encuentra la primera hoja que coincide (`Array.some`). Para
-`tienePermiso("security.createGroup")` ninguna hoja coincide y el resultado es `false`: ese
-código solo lo tiene el `Administrador`.
+`contexto.tienePermiso("cv.upload")` walks: the transient group → evaluates each root → the
+"Perfiles CV" group evaluates its leaves → `Accion("cv.upload").evaluar("cv.upload")` → `true`. The
+recursion stops at the first leaf that matches (`Array.some`). For
+`tienePermiso("security.createGroup")` no leaf matches and the result is `false`: only the
+`Administrador` holds that code.
 
-**El resultado no depende de la forma del árbol.** Tanto `tienePermiso` como `listarAcciones`
-son agnósticos a la profundidad por construcción: `GrupoPermisos.evaluar` es un OR recursivo
-sobre `obtenerHijos()` sin importar cuántos niveles de compuesto haya antes de llegar a una
-hoja. Es exactamente la garantía que ofrece Composite: el cliente (`ContextoSeguridad`) nunca
-necesitó conocer la forma del árbol, y por eso el `Administrador` puede reorganizar los grupos
-sin tocar el código.
+**The result does not depend on the shape of the tree.** Both `tienePermiso` and `listarAcciones`
+are independent of depth by construction: `GrupoPermisos.evaluar` is a recursive OR over
+`obtenerHijos()`, however many levels of composites come before a leaf. That is exactly the
+guarantee Composite offers: the client (`ContextoSeguridad`) never needed to know the shape of the
+tree, so the `Administrador` can reorganize the groups without touching the code.
 
-### 3.6 Administración de la matriz (CU-15)
+### 3.6 Matrix administration (CU-15)
 
-El `Administrador` modifica la matriz en la pantalla de administración de `apps/web`, que
-consume los endpoints `/security/*` (`security.viewCatalog`, `security.listGroups`,
-`security.createGroup`, `security.updateGroup`, `security.deleteGroup`,
-`security.listPersonas`, `security.assignRoot`, `security.removeRoot`). Puede:
+The `Administrador` changes the matrix on the administration screen of `apps/web`, which consumes
+the `/security/*` endpoints (`security.viewCatalog`, `security.listGroups`,
+`security.createGroup`, `security.updateGroup`, `security.deleteGroup`, `security.listPersonas`,
+`security.assignRoot`, `security.removeRoot`). They can:
 
-- crear, editar y eliminar `GrupoPermisos`, armados a partir de `Accion`es y grupos existentes;
-- asignar o quitar raíces a una `Persona`, **nunca la última** (`UltimaRaizError`).
+- create, edit and delete `GrupoPermisos`, built from existing `Accion`es and groups;
+- assign or remove roots of a `Persona`, **never the last one** (`UltimaRaizError`).
 
-Las `Accion`es, los `Formulario`s y los `Modulo`s son datos semilla: cada `Accion` está atada a
-un endpoint en el código, de modo que una creada en ejecución no protegería nada. Las reglas de
-integridad las aplican los casos de uso: como un nodo tiene un solo padre, ubicarlo en un grupo
-lo saca del anterior; un grupo no puede quedar dentro de sí mismo ni de un descendiente
-(`CicloEnMatrizError`); eliminar un grupo reubica a sus hijos bajo el padre del grupo, y se
-rechaza mientras alguna `Persona` lo posea como raíz (`GrupoEnUsoComoRaizError`). **Un cambio
-rige desde el siguiente login** de cada `Persona` — no toca ninguna `Sesion` ya iniciada (§5).
+`Accion`es, `Formulario`s and `Modulo`s are seed data: each `Accion` is tied to an endpoint in the
+code, so one created at run time would protect nothing. The use cases apply the integrity rules:
+since a node has a single parent, placing it in a group takes it out of the previous one; a group
+cannot end up inside itself or a descendant (`CicloEnMatrizError`); deleting a group moves its
+children under the group's parent, and is refused while any `Persona` holds it as a root
+(`GrupoEnUsoComoRaizError`). **A change takes effect from the next login** of each `Persona` — it
+does not touch any `Sesion` already started (§5).
 
 ---
 
-## 4. Patrón Factory
+## 4. The Factory pattern
 
-### 4.1 Intención
+### 4.1 Intent
 
-El patrón **Factory** (más precisamente, una **Fábrica Abstracta** con una fábrica concreta por
-rol) encapsula la definición del árbol Composite **por defecto** de cada rol, de forma que el
-código cliente nunca instancia manualmente `GrupoPermisos`/`Accion` ni decide qué raíces recibe
-una `Persona`: simplemente pide "las raíces del rol `X`".
+The **Factory** pattern (more precisely, an **Abstract Factory** with one concrete factory per role)
+encapsulates the definition of the **default** Composite tree of each role, so that client code
+never builds `GrupoPermisos`/`Accion` by hand nor decides which roots a `Persona` receives: it just
+asks for "the roots of role `X`".
 
-Con la matriz persistida (§3.3), la fábrica ya no construye en cada sesión el árbol que se
-evalúa — ese árbol se **carga de la base de datos**. Su trabajo es otro, y real:
+With the matrix persisted (§3.3), the factory no longer builds, at each session, the tree that is
+evaluated — that tree is **loaded from the database**. It has another, real job:
 
-1. **Definir** las raíces por defecto del rol (`raicesPorDefecto`).
-2. **Sembrar** los grupos compartidos de esas raíces cuando faltan (`sembrar`).
-3. **Entregar** esas raíces a una `Persona` (`otorgarRaices`, y el alta de una `Persona` nueva
-   con sus raíces).
+1. **Define** the default roots of the role (`raicesPorDefecto`).
+2. **Seed** the shared groups of those roots when they are missing (`sembrar`).
+3. **Hand** those roots to a `Persona` (`otorgarRaices`, and the creation of a new `Persona` with
+   its roots).
 
-Esto respalda a CU15: la matriz que gestiona el `Administrador` parte de un estado coherente
-por rol, y cada `Persona` nace con las raíces de su rol. La especificación no dibuja una
-fábrica, por lo que no contradice ninguna de sus figuras.
+This backs CU15: the matrix the `Administrador` manages starts from a coherent state per role, and
+each `Persona` is born with the roots of its role. The specification draws no factory, so this
+contradicts none of its figures.
 
-### 4.2 Implementación
+### 4.2 Implementation
 
-**Interfaz de la fábrica — `apps/api/src/modules/security/application/factories/matriz-permisos.factory.ts`**
+**Factory interface — `apps/api/src/modules/security/application/factories/matriz-permisos.factory.ts`**
 
 ```ts
 export interface MatrizPermisosFactory {
@@ -577,18 +614,18 @@ export interface MatrizPermisosFactory {
 export type MatrizPermisosFactories = Record<PersonaTipo, MatrizPermisosFactory>;
 ```
 
-- `raicesPorDefecto()` — los identificadores de los grupos compartidos que son las raíces del
-  rol (ver `catalogo-matriz.ts`).
-- `crear()` — construye en memoria los árboles por defecto del rol. Documenta y prueba las
-  concesiones de cada rol; **no se persiste desde aquí** y ningún árbol de una `Sesion` sale
-  de él.
-- `sembrar()` — inserta en la base de datos los grupos por defecto del rol (y sus subgrupos)
-  que falten; nunca modifica un grupo existente, porque un `Administrador` pudo editarlo.
-- `otorgarRaices(personaId)` — asigna a una `Persona` existente las raíces del rol, ignorando
-  las que ya posee.
+- `raicesPorDefecto()` — the identifiers of the shared groups that are the roots of the role (see
+  `catalogo-matriz.ts`).
+- `crear()` — builds the default trees of the role in memory. It documents and tests the grants of
+  each role; **nothing is persisted from here** and no tree of a `Sesion` comes out of it.
+- `sembrar()` — inserts into the database the default groups of the role (and their subgroups)
+  that are missing; it never changes an existing group, because an `Administrador` may have edited
+  it.
+- `otorgarRaices(personaId)` — assigns the roots of the role to an existing `Persona`, ignoring the
+  ones it already holds.
 
-**Base común y fábricas concretas — una por rol.** Las tres comparten la mecánica; cada una
-solo declara sus raíces:
+**Common base and concrete factories — one per role.** The three share the mechanics; each only
+declares its roots:
 
 ```ts
 abstract class MatrizPermisosFactoryBase implements MatrizPermisosFactory {
@@ -631,7 +668,17 @@ export class PostulanteMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "postulante";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.PERFILES.id, GRUPOS.ANALITICA.id, GRUPOS.PIPELINE.id, GRUPOS.SEGUIMIENTO.id];
+    return [
+      GRUPOS.CUENTA.id,
+      GRUPOS.PERFILES.id,
+      GRUPOS.ANALITICA.id,
+      GRUPOS.PIPELINE.id,
+      GRUPOS.SEGUIMIENTO.id,
+      GRUPOS.CONSULTA_VACANTES.id,
+      GRUPOS.POSTULACION.id,
+      GRUPOS.ALERTAS.id,
+      GRUPOS.NOTIFICACIONES.id,
+    ];
   }
 }
 
@@ -639,7 +686,16 @@ export class RecruiterMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "recruiter";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.PIPELINE.id, GRUPOS.SEGUIMIENTO.id, GRUPOS.ANALITICA.id];
+    return [
+      GRUPOS.CUENTA.id,
+      GRUPOS.PIPELINE.id,
+      GRUPOS.SEGUIMIENTO.id,
+      GRUPOS.ANALITICA.id,
+      GRUPOS.PUBLICACIONES.id,
+      GRUPOS.CONSULTA_VACANTES.id,
+      GRUPOS.NOTIFICACIONES.id,
+      GRUPOS.CONTACTO.id,
+    ];
   }
 }
 
@@ -647,24 +703,24 @@ export class AdministradorMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "administrador";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id];
+    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id, GRUPOS.ADMIN_RAMAS.id];
   }
 }
 ```
 
-| Rol | Raíces por defecto (grupos compartidos de `catalogo-matriz.ts`) |
+| Role | Default roots (shared groups of `catalogo-matriz.ts`) |
 |---|---|
 | `postulante` | Cuenta, Perfiles CV, Analítica, Pipeline, Seguimiento, Consulta de vacantes, Postulación, Alertas, Notificaciones |
-| `recruiter` | Cuenta, Pipeline, Seguimiento, Analítica, Publicaciones, Consulta de vacantes, Notificaciones |
-| `administrador` | Cuenta, Administración de permisos, Administración de usuarios, Administración de respaldos |
+| `recruiter` | Cuenta, Pipeline, Seguimiento, Analítica, Publicaciones, Consulta de vacantes, Notificaciones, Datos de contacto |
+| `administrador` | Cuenta, Administración de permisos, Administración de usuarios, Administración de respaldos, Administración de ramas |
 
-Los grupos son **compartidos**: "Cuenta" es raíz de los tres roles, y "Pipeline", "Seguimiento",
-"Analítica", "Consulta de vacantes" y "Notificaciones" de dos. Los actores de la especificación mandan: el `Recruiter` recibe el
-pipeline (CU-02, 06, 07, 08, 09) y el seguimiento (CU-13); el `Postulante`, los perfiles de CV
-(CU-16); ambos, la analítica (CU-10, 11) y la cuenta. **Las concesiones de pipeline y
-seguimiento del `Postulante` son provisorias**: conserva lo que hoy puede hacer hasta que el
-lado Recruiter del pipeline se separe en su propio trabajo; esas dos raíces se quitarán
-entonces de `PostulanteMatrizFactory`.
+The groups are **shared**: "Cuenta" is a root of the three roles, and "Pipeline", "Seguimiento",
+"Analítica", "Consulta de vacantes" and "Notificaciones" of two. `Postulante` and `Recruiter` both
+hold "Pipeline" and "Seguimiento": the `Recruiter` is the specification's actor for them (CU-02,
+06, 07, 08, 09 and 13) and works on the branches assigned to them, while the `Postulante` needs the
+same actions on their external branches. The matrix decides *which action*; *on which branch* is
+decided by the use case, so a `Postulante` who holds `branch.addHito` can add a Hito to an external
+branch and gets a 404 on a published one.
 
 **Selector (Abstract Factory):**
 
@@ -678,22 +734,23 @@ export function crearFactories(repository: ComponentePermisoRepository): MatrizP
 }
 ```
 
-`MatrizPermisosFactories` (un `Record<PersonaTipo, MatrizPermisosFactory>`, inyectado con el
-token `MATRIZ_PERMISOS_FACTORIES`) es el punto único donde el rol (`PersonaTipo`, un valor de
-`@repo/models`) se traduce a la fábrica concreta: `factories[tipo]`. Si en el futuro se agrega
-un rol nuevo, solo hace falta una nueva fábrica y una entrada en este `Record`. Ningún
-consumidor (caso de uso, seed) necesita cambiar — el beneficio central del patrón: **desacopla
-la definición de los permisos por rol de su consumo**. Las fábricas son clases comunes (no
-`@Injectable`) para que el script del seed pueda construirlas también.
+`MatrizPermisosFactories` (a `Record<PersonaTipo, MatrizPermisosFactory>`, injected with the
+`MATRIZ_PERMISOS_FACTORIES` token) is the single point where the role (`PersonaTipo`, a value of
+`@repo/models`) becomes the concrete factory: `factories[tipo]`. Adding a role would take a new
+factory and one entry in this `Record`; no consumer (use case, seed) has to change — the central
+benefit of the pattern: **it decouples the definition of each role's permissions from their use**.
+The factories are plain classes (not `@Injectable`) so that the seed script can build them too.
 
-### 4.3 Quién usa las fábricas
+### 4.3 Who uses the factories
 
-**Catálogo semilla — `.../domain/catalogo-matriz.ts`.** Datos puros que definen los 9
-`Modulo`s, los 18 `Formulario`s, los 19 grupos por defecto y las 63 `Accion`es. Cada `Accion`
-nombra su `Formulario`, el grupo en que se siembra por primera vez (`grupoPorDefecto`) y los
-casos de uso a los que se traza (`cu`), vacío en las siete de chat y respaldos porque la
-especificación no tiene un caso de uso para ellas. Los identificadores son permanentes: así la
-sincronización reconoce lo que ya escribió.
+**Seed catalog — `.../domain/catalogo-matriz.ts`.** Pure data defining 9 `Modulo`s (Cuenta,
+Pipeline, Perfiles CV, Analítica, Seguimiento, Publicaciones, Alertas, Notificaciones,
+Administración), 22 `Formulario`s, 21 default groups and 77 `Accion`es. Each `Accion` names its
+`Formulario`, the group it is first seeded under (`grupoPorDefecto`) and the use cases it traces to
+(`cu`). Seven `Accion`es have an empty `cu`, because the specification has no use case for them:
+`chat.list`, `chat.send`, `chat.viewAttachment`, `backup.list`, `backup.create`, `backup.verify`
+and `backup.restore`. The identifiers are permanent: that is how the sync recognizes what it
+already wrote.
 
 ```ts
 export interface GrupoDefinicion {
@@ -712,14 +769,14 @@ export interface AccionDefinicion {
 }
 ```
 
-**Alta de una `Persona`.** `RegisterUseCase` toma `this.factories[input.role].raicesPorDefecto()`
-y crea la `Persona` con `CreatePersonaUseCase.execute(input, raices)`, que la persiste junto con
-sus raíces en una sola transacción: una `Persona` nunca existe sin raíces (con una lista vacía
-lanza `PersonaWithoutRootsError`).
+**Creating a `Persona`.** `RegisterUseCase` takes `this.factories[input.role].raicesPorDefecto()`
+and creates the `Persona` with `CreatePersonaUseCase.execute(input, raices)`, which persists it
+together with its roots in one transaction: a `Persona` never exists without roots (with an empty
+list it throws `PersonaWithoutRootsError`).
 
-**Sincronización al arrancar la API.** `SecurityModule.onApplicationBootstrap` ejecuta
-`SincronizarMatrizUseCase`, que deja la base de datos al día con el catálogo; es idempotente.
-Sus pasos (`execute`, resumen):
+**Sync when the API boots.** `SecurityModule.onApplicationBootstrap` runs
+`SincronizarMatrizUseCase`, which brings the database up to date with the catalog; it is
+idempotent. Its steps (`execute`, summary):
 
 ```ts
 await this.componenteRepository.sincronizarModulosYFormularios(MODULOS, FORMULARIOS);
@@ -737,64 +794,66 @@ for (const { personaId, tipo } of personasSinRaices) {
 }
 ```
 
-El último paso es una red de seguridad (filas escritas antes de existir la matriz, o a mano):
-no es la vía normal por la que una `Persona` recibe sus raíces. La sincronización refresca el
-`nombre` y el `Formulario` de las `Accion`es existentes, pero **nunca su grupo padre** — un
-cambio del `Administrador` sobrevive a un reinicio.
+The last step is a safety net (rows written before the matrix existed, or by hand): it is not the
+usual way a `Persona` receives its roots. A default root added to a role later reaches the existing
+`Persona`s through a data migration that runs once (`0009` and `0013` in `apps/api/drizzle/`), so a
+grant an `Administrador` removes afterwards stays removed. The sync refreshes the `nombre` and the
+`Formulario` of existing `Accion`es, but **never their parent group** — a change made by the
+`Administrador` survives a restart.
 
-**Seed.** `pnpm --filter api db:seed` ejecuta la misma sincronización y luego crea el
-`Postulante` y el `Recruiter` de demostración y, solo si están definidas `ADMIN_EMAIL` y `ADMIN_PASSWORD`, el
-primer `Administrador` — cada uno con las raíces por defecto de su fábrica. No hay contraseña
-por defecto para el `Administrador` (ver [`RUNBOOK.md`](./RUNBOOK.md)).
+**Seed.** `pnpm --filter api db:seed` runs the same sync and then creates the demo accounts — two
+`Postulante`s and two `Recruiter`s — and, only if `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set, the
+first `Administrador`, each with the default roots of its factory. There is no default password for
+the `Administrador` (see [`RUNBOOK.md`](./RUNBOOK.md)).
 
 ---
 
-## 5. Cómo se integran ambos patrones (flujo de extremo a extremo)
+## 5. How the two patterns work together (end-to-end flow)
 
 ```
-1. Cliente HTTP: POST /auth/login { email, password }
+1. HTTP client: POST /auth/login { email, password }
                           │
 2. LoginUseCase: ListaUsuarios.buscarPorEmail → usuario.autenticar(password)
-   (si falla: usuario.incrementarIntentos() y 401 con un mensaje único)
-   usuario.obtenerRol() → el `tipo` de su Persona
+   (on failure: usuario.incrementarIntentos() and a 401 with a single message)
+   usuario.obtenerRol() → the `tipo` of its Persona
                           │
-3. IniciarSesionUseCase (login y registro lo usan):
-   · firma el JWT { sub: usuarioId, role }
-   · ResolverPermisosUseCase → carga las raíces de la Persona       ◄── Composite
-     (matriz persistida, §3.3) en un GrupoPermisos transitorio
-   · crea la Sesion (persistida) con SHA-256(token) y la expiración del JWT
+3. IniciarSesionUseCase (used by login and by registration):
+   · signs the JWT { sub: usuarioId, role }
+   · ResolverPermisosUseCase → loads the Persona's roots            ◄── Composite
+     (persisted matrix, §3.3) into a transient GrupoPermisos
+   · creates the Sesion (persisted) with SHA-256(token) and the JWT's expiry
    · sesion.inicializarContextoSeguridad(raiz) → ContextoSeguridad
-   · ContextosSesionStore.guardar(sesion.id, contexto)
-   → devuelve el token
+   · ContextosSesionStore.guardar(sesion.id, contexto, fechaExpiracion)
+   → returns the token
                           │
-4. En cada petición posterior, p. ej. GET /security/matrix con Bearer <token>:
-   JwtAuthGuard: verifica el JWT y llama a ValidarSesionUseCase,
-   que busca la Sesion por SHA-256(token) en la base de datos, exige que esté
-   vigente y recupera su ContextoSeguridad; adjunta user, sesionId y
-   contextoSeguridad al request (si no, 401)
+4. On every later request, e.g. GET /security/matrix with Bearer <token>:
+   JwtAuthGuard: verifies the JWT and calls ValidarSesionUseCase, which looks
+   the Sesion up by SHA-256(token) in the database, requires it to be live and
+   retrieves its ContextoSeguridad; it attaches user, sesionId and
+   contextoSeguridad to the request (otherwise, 401)
                           │
 5. PermissionsGuard (apps/api/src/common/guards/permissions.guard.ts)
-   lee la metadata @RequiereAccion('security.viewMatrix') del handler
-   y llama a contextoSeguridad.tienePermiso('security.viewMatrix')
-   → recorre el árbol Composite (GrupoPermisos → … → Accion)   ◄── Composite
+   reads the handler's @RequiereAccion('security.viewMatrix') metadata
+   and calls contextoSeguridad.tienePermiso('security.viewMatrix')
+   → walks the Composite tree (GrupoPermisos → … → Accion)          ◄── Composite
    → true/false
                           │
-6. Si es false → ForbiddenException (403). Si es true → el controlador ejecuta
-   (sobre qué datos se actúa lo decide el caso de uso, no la matriz).
+6. If false → ForbiddenException (403). If true → the controller runs
+   (which data it acts on is decided by the use case, not by the matrix).
                           │
 7. POST /auth/logout (@RequiereAccion('auth.logout')): CerrarSesionUseCase
-   mueve la expiración de la Sesion a "ahora" — la fila no se borra — y descarta
-   su ContextoSeguridad; el mismo token ya no autentica.
+   moves the Sesion's expiry to "now" — the row is not deleted — and discards
+   its ContextoSeguridad; the same token no longer authenticates.
 ```
 
-La **matriz decide qué acción**; el **caso de uso decide sobre qué datos**: la pertenencia (las
-ramas y los CV propios de un `Postulante`) la aplica cada caso de uso, nunca el Composite. Y
-los permisos se resuelven **una sola vez, cuando la `Sesion` empieza**: su `ContextoSeguridad`
-vive tanto como ella, y un cambio de permisos rige desde el siguiente login. El `Factory`
-participa en los pasos previos a este flujo: define y entrega las raíces con que la `Persona`
-se creó (§4.3).
+The **matrix decides which action**; the **use case decides on which data**: ownership (a
+`Postulante`'s own CV versions and branches, the branches assigned to a `Recruiter`) is applied by
+each use case, never by the Composite. And permissions are resolved **once, when the `Sesion`
+starts**: its `ContextoSeguridad` lives as long as it does, and a change of permissions applies from
+the next login. The `Factory` takes part before this flow: it defines and hands over the roots the
+`Persona` was created with (§4.3).
 
-**La `Sesion` — `apps/api/src/modules/auth/domain/sesion.ts` (resumen):**
+**The `Sesion` — `apps/api/src/modules/auth/domain/sesion.ts` (summary):**
 
 ```ts
 export class Sesion {
@@ -830,12 +889,11 @@ export class Sesion {
 }
 ```
 
-`tokenJWT` guarda el **SHA-256** del JWT (`hashToken`), nunca el token: una filtración de la
-base de datos no expone ninguna sesión viva. Una `Sesion` termina por vencimiento, nunca por
-borrado. Inicializar el contexto dos veces se rechaza para que los permisos no se vuelvan a
-resolver a mitad de la sesión.
+`tokenJWT` holds the **SHA-256** of the JWT (`hashToken`), never the token: a leak of the database
+exposes no live session. A `Sesion` ends by expiry, never by deletion. Initializing the context
+twice is refused so that permissions are not resolved again in the middle of the session.
 
-**Validación de la `Sesion` en cada petición — `.../use-cases/validar-sesion.use-case.ts` (resumen):**
+**Validating the `Sesion` on every request — `.../use-cases/validar-sesion.use-case.ts` (summary):**
 
 ```ts
 async execute(token: string): Promise<SesionVigente | null> {
@@ -859,12 +917,12 @@ async execute(token: string): Promise<SesionVigente | null> {
 }
 ```
 
-Los `ContextoSeguridad` de las sesiones vivas se guardan **en memoria** (`ContextosSesionStore`)
-y el diseño supone **una sola instancia de la API**. Si el proceso se reinicia pierde esos
-contextos y no puede reconstruirlos sin volver a resolver los permisos en plena sesión; por eso
-cada `Sesion` sin contexto se cierra y el usuario inicia sesión de nuevo.
+The `ContextoSeguridad` of the live sessions are kept **in memory** (`ContextosSesionStore`) and
+the design assumes **a single instance of the API**. A process that restarts loses those contexts
+and cannot rebuild them without resolving permissions in the middle of a session; so each `Sesion`
+without a context is closed and the user signs in again.
 
-**Decoradores y guards:**
+**Decorators and guards:**
 
 ```ts
 // apps/api/src/common/decorators/requiere-accion.decorator.ts
@@ -901,19 +959,19 @@ export class PermissionsGuard implements CanActivate {
 }
 ```
 
-`PermissionsGuard` **no resuelve ni cachea permisos**: solo consulta el `ContextoSeguridad`
-que `JwtAuthGuard` dejó en el request. Si se lo usa sin `JwtAuthGuard` antes, deniega. Un
-handler sin `@RequiereAccion` no se evalúa, pero la auditoría de endpoints (§6) garantiza que
-solo el registro, el login y el health queden sin código. Los controladores usan
-`@UseGuards(JwtAuthGuard, PermissionsGuard)` y leen el contexto con `@ContextoActual()`.
+`PermissionsGuard` **neither resolves nor caches permissions**: it only asks the
+`ContextoSeguridad` that `JwtAuthGuard` left on the request. Used without `JwtAuthGuard` before it,
+it denies. A handler without `@RequiereAccion` is not evaluated, but the endpoint audit (§6)
+guarantees that only registration, login and health are left without a code. Controllers use
+`@UseGuards(JwtAuthGuard, PermissionsGuard)` and read the context with `@ContextoActual()`.
 
-**Endpoints que usan ambos patrones:**
+**Endpoints that use both patterns:**
 
-- `GET /security/matrix` (`SecurityController`) — devuelve `PermissionMatrix`: `{ role, modulos }`,
-  las `Accion`es permitidas del llamador agrupadas por `Modulo` y `Formulario`.
-- `GET /auth/me` — devuelve `{ user, permisos }`, donde `permisos` es
-  `contexto.listarAcciones()`. Es la fuente que usa `apps/web` para mostrar solo lo permitido
-  (menú, botones y rutas); el servidor igualmente verifica cada petición.
+- `GET /security/matrix` (`SecurityController`) — returns `PermissionMatrix`: `{ role, modulos }`,
+  the caller's permitted `Accion`es grouped by `Modulo` and `Formulario`.
+- `GET /auth/me` — returns `{ user, permisos }`, where `permisos` is `contexto.listarAcciones()`.
+  It is what `apps/web` uses to show only what is allowed (menu, buttons and routes); the server
+  checks every request anyway.
 
 ```ts
 // apps/api/src/modules/security/presentation/security.controller.ts
@@ -932,88 +990,95 @@ export class SecurityController {
 
 ---
 
-## 6. Pruebas unitarias de los patrones
+## 6. Unit tests of the patterns
 
-Los patrones y su integración están cubiertos por specs Vitest. Salvo donde se indica, son de
-la capa unitaria (sin base de datos):
+The patterns and their integration are covered by Vitest specs. Except where stated, they belong
+to the unit tier (no database):
 
-- **Composite** — `security/domain/contexto-seguridad.spec.ts`: se construye un árbol anidado a
-  mano (`GrupoPermisos` con subgrupos y hojas `Accion`) y se verifica que `tienePermiso`
-  concede una acción sin importar su profundidad y deniega una ausente; que `listarAcciones`
-  aplana las hojas y no repite un código alcanzable desde dos raíces de un grupo transitorio;
-  que `cargarMatriz` reemplaza la raíz; que un `GrupoPermisos` vacío evalúa `false`; que
-  `remover` quita solo al hijo con el mismo `id`; y que `Accion.agregar`/`remover` lanzan —
-  una hoja no admite hijos (invariante del patrón).
-- **Catálogo semilla** — `security/domain/catalogo-matriz.spec.ts`: exactamente 63 `Accion`es,
-  con códigos únicos, cada una con un `Formulario` y un grupo por defecto existentes y trazada
-  a al menos un caso de uso, salvo las siete de chat y respaldos; ninguno de los códigos retirados (`board.*`, `candidate.*`);
-  identificadores UUID distintos; y los auxiliares de recorrido (`subgruposDe`,
-  `conDescendientes`, `accionesPorDefectoDe`).
-- **Factory** — `security/application/factories/matriz-permisos.factory.spec.ts`: cada fábrica
-  concreta tiene las raíces y las concesiones esperadas para su rol (p. ej. el `Recruiter` no
-  tiene ningún `cv.*`; el `Administrador` solo `auth.*`, `security.*`, `usuario.*` y `backup.*`; ningún rol
-  salvo el `Administrador` administra la matriz — regla de negocio BR-4); `crearFactories`
-  entrega una fábrica por rol; todos los grupos y todas las `Accion`es son alcanzables desde
-  alguna fábrica; `otorgarRaices` entrega las raíces del rol; y `sembrar` escribe solo grupos.
-- **Sincronización** — `security/application/use-cases/sincronizar-matriz.use-case.spec.ts`:
-  el orden de los pasos (módulos y formularios, grupos de cada rol, `Accion`es, y solo al final
-  las `Persona`s sin raíces) y que no se entreguen raíces a nadie que ya las tenga.
-- **Sesión** — `auth/domain/sesion.spec.ts` (`estaVigente`, `cerrar` sin extender nunca una
-  sesión terminada, una sola inicialización del contexto),
-  `auth/application/contextos-sesion.store.spec.ts` y
-  `auth/application/use-cases/validar-sesion.use-case.spec.ts` (busca por el hash del token,
-  rechaza la sesión vencida o cerrada por logout, y cierra una sesión viva cuyo contexto este
-  proceso no tiene).
-- **Guards** — `common/guards/permissions.guard.spec.ts` (concede, deniega con 403, y deniega
-  sin contexto en vez de resolver permisos por su cuenta) y
-  `shared/auth/jwt-auth.guard.spec.ts` (sin token, token inválido y token válido sin `Sesion`
-  viva se rechazan; con `Sesion` viva adjunta las claims, el `sesionId` y el contexto).
-- **Auditoría de endpoints** — `common/guards/endpoint-permissions.audit.spec.ts`: recorre por
-  reflexión todos los controladores de `src/modules` y verifica que solo el registro, el login
-  y el health no lleven código; que todo otro handler lleve `JwtAuthGuard` y luego
-  `PermissionsGuard`; que cada código exista en el catálogo; y que ningún código se repita —
-  63 códigos, 63 handlers. Un controlador agregado después queda auditado sin editar el spec.
+- **Composite** — `security/domain/contexto-seguridad.spec.ts`: builds a nested tree by hand
+  (`GrupoPermisos` with subgroups and `Accion` leaves) and checks that `tienePermiso` grants an
+  action whatever its depth and denies a missing one; that `listarAcciones` flattens the leaves and
+  does not repeat a code reachable from two roots of a transient group; that `cargarMatriz`
+  replaces the root; that an empty `GrupoPermisos` evaluates to `false`; that `remover` removes
+  only the child with the same `id`; and that `Accion.agregar`/`remover` throw — a leaf admits no
+  children (an invariant of the pattern).
+- **Seed catalog** — `security/domain/catalogo-matriz.spec.ts`: exactly 77 `Accion`es, with unique
+  codes, each with an existing `Formulario` and default group and traced to at least one use case,
+  except the seven of chat and backups; none of the retired codes (`board.*`, `candidate.*`);
+  distinct UUIDs; and the traversal helpers (`subgruposDe`, `conDescendientes`,
+  `accionesPorDefectoDe`).
+- **Factory** — `security/application/factories/matriz-permisos.factory.spec.ts`: each concrete
+  factory has the roots and grants expected for its role (e.g. the `Recruiter` has no `cv.*`; the
+  `Postulante` has no `branch.viewCv`; the `Administrador` holds `auth.*`, `security.*`,
+  `usuario.*` and `backup.*` plus listing, reassigning and reactivating branches and listing
+  `Recruiter`s; no role but the `Administrador` administers the matrix — business rule BR-4);
+  `crearFactories` yields one factory per role; every group and every `Accion` is reachable from
+  some factory; `otorgarRaices` hands over the roots of the role; and `sembrar` writes only groups.
+- **Sync** — `security/application/use-cases/sincronizar-matriz.use-case.spec.ts`: the order of the
+  steps (modules and forms, groups of each role, `Accion`es, and only at the end the `Persona`s
+  without roots) and that nobody who already holds roots receives any.
+- **Session** — `auth/domain/sesion.spec.ts` (`estaVigente`, `cerrar` never extending an ended
+  session, a single initialization of the context),
+  `auth/application/contextos-sesion.store.spec.ts` and
+  `auth/application/use-cases/validar-sesion.use-case.spec.ts` (looks up by the token's hash,
+  refuses a session expired or closed by logout, and closes a live one whose context this process
+  does not have).
+- **Guards** — `common/guards/permissions.guard.spec.ts` (grants, denies with 403, and denies
+  without a context instead of resolving permissions on its own) and
+  `shared/auth/jwt-auth.guard.spec.ts` (no token, an invalid token and a valid token without a live
+  `Sesion` are refused; with a live `Sesion` it attaches the claims, the `sesionId` and the
+  context).
+- **Endpoint audit** — `common/guards/endpoint-permissions.audit.spec.ts`: walks by reflection all
+  the controllers of `src/modules` and checks that only registration, login and health carry no
+  code; that every other handler carries `JwtAuthGuard` and then `PermissionsGuard`; that each code
+  exists in the catalog; and that no code is repeated — 77 codes, 77 handlers. A controller added
+  later is audited without editing the spec.
 
-Con la base de datos de pruebas levantada, se suman las capas de integración y e2e:
-`security/infrastructure/drizzle-componente-permiso.repository.int.spec.ts` y las suites
+With the test database up, the integration and e2e tiers join in:
+`security/infrastructure/drizzle-componente-permiso.repository.int.spec.ts` and the suites
 `test/security-matrix.e2e-spec.ts`, `test/administracion-matriz.e2e-spec.ts`,
-`test/permisos-por-rol.e2e-spec.ts` y `test/sesion.e2e-spec.ts` (login → me → logout → el mismo
-token deja de funcionar, y un cambio de permisos rige desde el siguiente login).
+`test/permisos-por-rol.e2e-spec.ts` and `test/sesion.e2e-spec.ts` (login → me → logout → the same
+token stops working, and a change of permissions applies from the next login).
 
-Comandos para correrlas:
+Commands to run them:
 
 ```sh
-pnpm --filter api test -- security   # los patrones: Composite, Factory, sincronización
-pnpm --filter api test               # toda la capa unitaria, incl. Sesion, guards y la auditoría
-pnpm --filter api test:db            # integración + e2e (requiere la base de pruebas, ver RUNBOOK)
+pnpm --filter api test -- security   # the patterns: Composite, Factory, sync
+pnpm --filter api test               # the whole unit tier, incl. Sesion, guards and the audit
+pnpm --filter api test:db            # integration + e2e (needs the test database, see the RUNBOOK)
 ```
 
 ---
 
-## 7. Referencias
+## 7. References
 
-- [`.agents/ubiquitous-language.md`](../.agents/ubiquitous-language.md) — glosario de
-  dominio canónico del proyecto (en inglés, con términos SPEC en español) y, junto a él,
-  [`.agents/ubiquitous-language-invariants.md`](../.agents/ubiquitous-language-invariants.md)
-  con los invariantes del producto (el 10 y del 12 al 15 describen la seguridad).
-- Código fuente del módulo: `apps/api/src/modules/security/`, `apps/api/src/modules/auth/`,
-  `apps/api/src/shared/auth/` y `apps/api/src/common/{guards,decorators}/`.
+- [`.agents/ubiquitous-language.md`](../.agents/ubiquitous-language.md) — the project's canonical
+  domain glossary (in English, with the specification's Spanish terms) and, next to it,
+  [`.agents/ubiquitous-language-invariants.md`](../.agents/ubiquitous-language-invariants.md) with
+  the product's invariants (10 and 12 to 15 describe security).
+- Source of the security module: `apps/api/src/modules/security/`, `apps/api/src/modules/auth/`,
+  `apps/api/src/shared/auth/` and `apps/api/src/common/{guards,decorators}/`.
 - Gang of Four, *Design Patterns: Elements of Reusable Object-Oriented Software* — Composite
-  (p. 163) y Factory Method / Abstract Factory (p. 87, 107), los patrones clásicos en los
-  que se basa esta implementación.
+  (p. 163) and Factory Method / Abstract Factory (p. 107, 87), the classic patterns this
+  implementation is based on.
 
-### 7.1 Erratas del documento
+### 7.1 Errata in the academic deliverable
 
-El código de seguridad se alinea con la versión 8.0 de este documento (Evaluación Parcial 1,
-2026-09-27). Como las figuras de la v8.0 se contradicen entre sí, rige la regla del
-[ADR-0101](../.agents/adr/0101-code-follows-the-spec-class-diagram-first.md): **gobierna el
-diagrama de clases 19.13**, la última refinación de la cadena ICONIX del documento; lo que
-19.13 no dibuja se toma del modelo de datos 20.1, las secuencias 19.1–19.2 y la vista de
-métodos 18.10; y una figura que contradice a la gobernante **se registra como errata y nunca se
-implementa**. En seguridad e identidad el código además adopta literalmente los nombres de la
-especificación (`ListaUsuarios`, `nombreCompleto`, `agregar`/`remover`).
+The code follows version 8.0 of the academic deliverable (*Evaluación Final*, 2026-09-27). Its
+figures contradict one another, so the rule of
+[ADR-0101](../.agents/adr/0101-code-follows-the-spec-class-diagram-first.md) applies: **class
+diagram 19.13 governs**, the last refinement of the document's ICONIX chain; what 19.13 does not
+draw is taken from data model 20.1, sequences 19.1–19.2 and methods view 18.10; and a figure that
+contradicts the governing one **is recorded as an erratum and never implemented**. In security and
+identity the code also takes the specification's names literally (`ListaUsuarios`,
+`nombreCompleto`, `agregar`/`remover`).
 
-La lista completa de erratas para la próxima versión del documento (Figs. 18.9, 19.13, 20.1,
-18.10, 19.1, 19.2 y 17.5) está en la sección «Errata for the Document» de la
-[especificación de diseño](../.agents/specs/2026-10-12-security-module-spec-alignment.md#errata-for-the-document);
-no se copia aquí para que exista una sola lista.
+Each list of errata for the next version of the document lives in one place only, and is not copied
+here:
+
+- security (Figs. 18.9, 19.13, 20.1, 18.10, 19.1, 19.2 and 17.5), in the section "Errata for the
+  Document" of the
+  [security alignment specification](../.agents/specs/2026-10-12-security-module-spec-alignment.md#errata-for-the-document),
+  written against the *Evaluación Parcial 1* edition of version 8.0;
+- the job-search domain, in the section of the same name of the
+  [iteration 1 specification](../.agents/specs/2026-12-21-iteration-1-core-gaps.md#errata-for-the-document).

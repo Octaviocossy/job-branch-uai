@@ -33,6 +33,7 @@ No se guarda una copia del texto del mensaje en la auditoría. El mensaje sigue 
 - El Administrador puede consultar la auditoría de todas las ramas.
 - El postulante puede consultar las ramas en las que participa.
 - El recruiter puede consultar las ramas que gestiona.
+- Que se cargó un feedback lo ven solo quien trabaja en la rama y el Administrador.
 - Otra persona no puede consultar la historia de una rama ajena.
 
 ## Privacidad

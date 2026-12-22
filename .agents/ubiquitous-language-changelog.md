@@ -89,3 +89,4 @@
 | 2026-12-22 | **ResultadoTecnologia** names its real type, table and port; **evaluacion.corregida** says that its rows are stored on it; invariant 33 relates an EvaluacionTecnica to them; the Technical evaluations area no longer says part of it is not built | Issue #66: the result of an evaluation by technology (RF25) |
 | 2026-12-22 | **Metrics** says that an approved evaluation counts as an interview in every ROI, and that `TechHeatmap` and `SkillGap` carry what the tests measured | Issue #67: measured results feed the analytics (RF25) |
 | 2026-12-22 | **Recruiter contact** names `recruiterContactoSchema`, the schema it is typed through | The form of an external branch now registers the contact (RF12, CU-12) |
+| 2026-12-22 | **Feedback** says that the audit trail tells the Administrador it was written, and nobody else outside the branch's work | The audit of branches told the Postulante that a Feedback existed |

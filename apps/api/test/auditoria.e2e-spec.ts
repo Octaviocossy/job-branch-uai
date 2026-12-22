@@ -70,6 +70,17 @@ describe("Auditoría de ramas y chat (e2e)", () => {
     expect(JSON.stringify(registros)).not.toMatch(/Pide mucho|Búsqueda pausada/);
   });
 
+  it("hides from the Postulante that the Recruiter wrote a Feedback", async () => {
+    const { timeline } = (await post(recruiter.token, `/branches/${rama.id}/hitos`, { tipo: "RRHH", date: rama.appliedDate }).expect(201)).body as Application;
+    const feedback = { scoreTecnico: 3, scoreCultura: 4, fortalezas: "Clara", debilidades: "Poca práctica", veredicto: "Sigue", habilidadesFaltantes: [] };
+    await post(recruiter.token, `/branches/${rama.id}/hitos/${timeline.at(-1)?.id}/feedback`, feedback).expect(201);
+
+    for (const token of [recruiter.token, admin]) {
+      expect((await auditoria(token)).map(({ action }) => action)).toEqual(["FEEDBACK_ADDED", "HITO_ADDED", "BRANCH_APPLIED"]);
+    }
+    expect((await auditoria(postulante.token)).map(({ action }) => action)).toEqual(["HITO_ADDED", "BRANCH_APPLIED"]);
+  });
+
   it("writes nothing for a change that was refused", async () => {
     await post(postulante.token, `/branches/${rama.id}/archive`, { motivo: "No me toca" }).expect(404);
 

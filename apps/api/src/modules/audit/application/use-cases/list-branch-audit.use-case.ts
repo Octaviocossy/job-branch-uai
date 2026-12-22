@@ -24,7 +24,9 @@ export class ListBranchAuditUseCase {
       throw new NotFoundException("Branch not found");
     }
 
-    const rows = await this.auditRepository.listBranchAudit(branchId);
+    // To the party that does not work on the branch a Feedback does not exist (RF04), so neither does its record.
+    const veFeedback = administrador || party?.puedeGestionar;
+    const rows = (await this.auditRepository.listBranchAudit(branchId)).filter(({ action }) => veFeedback || action !== "FEEDBACK_ADDED");
     this.logger.log(`Branch audit listed branchId=${branchId} viewerId=${viewerId} count=${rows.length}`);
     return rows;
   }

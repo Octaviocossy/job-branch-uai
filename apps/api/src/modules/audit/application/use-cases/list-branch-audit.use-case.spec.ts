@@ -27,6 +27,18 @@ describe("ListBranchAuditUseCase", () => {
     await expect(useCase.execute("branch-1", "party-1")).resolves.toEqual([]);
   });
 
+  it.each([
+    { quien: "who works on the branch", puedeGestionar: true, acciones: ["FEEDBACK_ADDED", "HITO_ADDED"] },
+    { quien: "the other party", puedeGestionar: false, acciones: ["HITO_ADDED"] },
+  ])("shows $quien the actions $acciones", async ({ puedeGestionar, acciones }) => {
+    const audit = { listBranchAudit: vi.fn().mockResolvedValue([{ action: "FEEDBACK_ADDED" }, { action: "HITO_ADDED" }]) } as unknown as AuditRepository;
+    const branches = { findById: vi.fn().mockResolvedValue({ id: "branch-1", puedeGestionar }) } as unknown as BranchRepository;
+    const usuarios = { buscarPorId: vi.fn().mockResolvedValue(null) } as unknown as ListaUsuarios;
+    const useCase = new ListBranchAuditUseCase(audit, branches, usuarios, makeLogger());
+
+    expect((await useCase.execute("branch-1", "party-1")).map(({ action }) => action)).toEqual(acciones);
+  });
+
   it("does not reveal a stranger's branch audit", async () => {
     const audit = { listBranchAudit: vi.fn() } as unknown as AuditRepository;
     const branches = { findById: vi.fn().mockResolvedValue(null) } as unknown as BranchRepository;

@@ -57,7 +57,7 @@ Las rutas protegidas son:
 - `GET /branches/:id/audit`
 - `GET /branches/:id/chat-audit`
 
-Ambas requieren `JwtAuthGuard` y `PermissionsGuard`. La ruta de ramas usa `audit.viewBranch`; la ruta de chat usa `audit.viewChat`. El Administrador puede consultar cualquier rama. El postulante y el recruiter pueden consultar únicamente las ramas de las que forman parte. Un usuario ajeno recibe una respuesta de rama inexistente y no puede descubrir registros.
+Ambas requieren `JwtAuthGuard` y `PermissionsGuard`. La ruta de ramas usa `audit.viewBranch`; la ruta de chat usa `audit.viewChat`. El Administrador puede consultar cualquier rama. El postulante y el recruiter pueden consultar únicamente las ramas de las que forman parte. El registro de un feedback (`FEEDBACK_ADDED`) lo reciben solo quien trabaja en la rama y el Administrador. Un usuario ajeno recibe una respuesta de rama inexistente y no puede descubrir registros.
 
 ## Retención y respaldo
 

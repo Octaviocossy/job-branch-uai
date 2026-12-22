@@ -70,7 +70,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
 | `publicaciones` | A Recruiter's vacancies and their life cycle, and a Postulante's alerts (`Vacante`, `Suscripcion`). Owns `vacante.publicada`; a job at 00:05 records the expired vacancies |
-| `evaluaciones` | The bank of test templates that every Recruiter shares (`PlantillaTest`, `Pregunta`; port `CatalogoPlantillas`): create, publish, derive a new version, archive, and discard a draft. A branch's responsible Recruiter assigns an active one with a deadline (`EvaluacionTecnica`, State pattern; port `RepositorioEvaluaciones`), which emits `evaluacion.asignada`; closing the branch (`branch.archived`, or a `hito.created` in `Oferta` or `Rechazado`) cancels the unfinished ones. Taking and correcting a test are not built yet |
+| `evaluaciones` | The bank of test templates that every Recruiter shares (`PlantillaTest`, `Pregunta`; port `CatalogoPlantillas`): create, publish, derive a new version, archive, and discard a draft. A branch's responsible Recruiter assigns an active one with a deadline (`EvaluacionTecnica`, State pattern; port `RepositorioEvaluaciones`), which emits `evaluacion.asignada`; closing the branch (`branch.archived`, or a `hito.created` in `Oferta` or `Rechazado`) cancels the unfinished ones. A job every minute expires those not started by their deadline, cancels any a lost event left on a closed branch and emits the 24-hour reminder (`evaluacion.por-vencer`); an expiry, found by the job or on opening the evaluation, emits `evaluacion.vencida`. Taking and correcting a test are not built yet |
 | `notificaciones` | The notification center and its preferences. Listeners turn domain events into stored `Notificacion`es; `ServicioNotificaciones` delivers them in-app (Socket.IO, unread count only) and by email (SMTP). A job runs every minute to retry what is still pending |
 | `chat` | The messages between the Postulante and the Recruiter of a branch |
 | `backup` | Database backups: list, create, verify and restore, for the Administrador only, plus a daily automatic one |
@@ -260,6 +260,7 @@ The test tiers point at `postgres-test` via the **committed** [`.env.test`](.env
 |-------|-------|
 | `plantillas_test`, `preguntas`, `opciones_respuesta` | The bank of test templates, one row per version (migration `0017`) |
 | `evaluaciones_tecnicas` | One row per assignment of a template to a branch: deadline, state and outcome (migration `0019`) |
+| `recordatorios` | The follow-up's reminders and, in the rows with an `evaluacion_id`, the reminder of a test's deadline (migration `0020`) |
 
 ## Scripts
 

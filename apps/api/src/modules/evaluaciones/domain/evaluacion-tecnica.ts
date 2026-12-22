@@ -32,6 +32,9 @@ export interface EvaluacionProps {
   aprobada: boolean | null;
 }
 
+/** How long before its deadline an evaluation is reminded. */
+export const ANTICIPACION_RECORDATORIO_MS = 24 * 60 * 60 * 1000;
+
 export interface Asignacion {
   ramaId: string;
   plantilla: PlantillaTest;
@@ -123,6 +126,36 @@ export class EvaluacionTecnica {
     if (cerrada && this.estadoActual.inconclusa) {
       this.estadoActual = this.estadoActual.archivar();
     }
+  }
+
+  /** Its deadline passed and it was never started. One already started is delivered instead (invariant 18). */
+  estaVencida(ahora: Date): boolean {
+    return this.estado === "Asignada" && this.props.fechaLimite <= ahora;
+  }
+
+  /**
+   * Brings it up to date with its branch and the clock: the only place that decides what is overdue. A closed branch
+   * wins over the deadline, so it is cancelled rather than expired. A second call changes nothing.
+   */
+  ponerAlDia(rama: Pick<RamaDeEvaluacion, "archivada" | "status" | "ultimoCierre">, ahora: Date): void {
+    this.cerrarConRama(rama);
+
+    if (!this.estaVencida(ahora)) {
+      return;
+    }
+
+    this.estadoActual = this.estadoActual.vencer();
+    this.hitos.push({
+      tipo: "Evaluación vencida",
+      observaciones: `Venció el ${fechaHoraArgentina(this.props.fechaLimite)} sin que se iniciara.`,
+      autorId: null,
+      momento: this.props.fechaLimite,
+    });
+  }
+
+  /** Assigned with 24 hours of notice or less, the notice of the assignment has just said when it expires. */
+  llevaRecordatorio(): boolean {
+    return this.props.fechaLimite.getTime() - this.props.fechaAsignacion.getTime() > ANTICIPACION_RECORDATORIO_MS;
   }
 
   /** The Hitos recorded since the last call; whoever stores the evaluation appends them to its branch. */

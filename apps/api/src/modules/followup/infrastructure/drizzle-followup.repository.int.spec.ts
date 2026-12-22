@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { ApplicationStatus, CreateRecordatorioInput } from "@repo/models";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { applications, cvVersions, empresas, recordatorios, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, evaluacionesTecnicas, plantillasTest, recordatorios, usuarios, vacantes } from "../../../database/schema/index";
 import { DrizzleFollowupRepository } from "./drizzle-followup.repository";
 
 describe("DrizzleFollowupRepository", () => {
@@ -135,5 +136,57 @@ describe("DrizzleFollowupRepository", () => {
     await Promise.all([repo.upsertRecordatorio(pendiente(externaId)), repo.upsertRecordatorio({ ...pendiente(externaId), estado: "resuelto" })]);
 
     await expect(db.select().from(recordatorios).where(eq(recordatorios.ramaId, externaId))).resolves.toHaveLength(1);
+  });
+
+  /** The reminder of the deadline of a test assigned to the published branch. */
+  async function seedRecordatorioDeEvaluacion() {
+    const [plantilla] = await db
+      .insert(plantillasTest)
+      .values({ titulo: "Backend", tecnologias: ["Node.js"], duracionMinutos: 45, puntajeAprobacion: 60, version: "1.0", familiaId: randomUUID() })
+      .returning();
+
+    if (!plantilla) {
+      throw new Error("Failed to seed the plantilla");
+    }
+
+    const [evaluacion] = await db
+      .insert(evaluacionesTecnicas)
+      .values({
+        ramaId: publicadaId,
+        plantillaId: plantilla.id,
+        recruiterUsuarioId: recruiterId,
+        fechaAsignacion: new Date("2024-01-01T12:00:00Z"),
+        fechaLimite: new Date("2024-03-01T12:00:00Z"),
+        estado: "Asignada",
+        puntajeMaximo: 100,
+      })
+      .returning();
+
+    if (!evaluacion) {
+      throw new Error("Failed to seed the evaluacion");
+    }
+
+    const [recordatorio] = await db
+      .insert(recordatorios)
+      .values({ ...pendiente(publicadaId), fechaVencimiento: "2024-03-01", diasInactividad: 0, evaluacionId: evaluacion.id })
+      .returning();
+
+    if (!recordatorio) {
+      throw new Error("Failed to seed the recordatorio");
+    }
+
+    return recordatorio;
+  }
+
+  it("never reads nor writes over the reminder of a test's deadline", async () => {
+    const delTest = await seedRecordatorioDeEvaluacion();
+
+    await expect(repo.findRecordatorios([publicadaId])).resolves.toEqual(new Map());
+
+    const hecho = await repo.upsertRecordatorio({ ...pendiente(publicadaId), estado: "resuelto" });
+
+    expect(hecho.id).not.toBe(delTest.id);
+    await expect(db.select().from(recordatorios).where(eq(recordatorios.id, delTest.id))).resolves.toEqual([delTest]);
+    await expect(repo.findRecordatorios([publicadaId])).resolves.toEqual(new Map([[publicadaId, hecho]]));
   });
 });

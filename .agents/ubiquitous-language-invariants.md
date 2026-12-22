@@ -103,6 +103,7 @@
   reaching `Oferta` or `Rechazado`, cancels the unfinished one without a verdict. Reopening it never revives a
   cancelled one.
 - **33. Evaluation cardinalities.** `PlantillaTest 1—0..* Pregunta`; `PreguntaOpcionMultiple 1—0..* OpcionRespuesta`;
-  `Application 1—0..* EvaluacionTecnica`, only on a published Vacante; `PlantillaTest 1—0..* EvaluacionTecnica`. An
+  `Application 1—0..* EvaluacionTecnica`, only on a published Vacante; `PlantillaTest 1—0..* EvaluacionTecnica`;
+  `EvaluacionTecnica 1—0..1 Recordatorio`. An
   active PlantillaTest has at least one Pregunta, and each multiple-choice one at least two options. A template family
   has at most one active version, and no two of its versions share a number.

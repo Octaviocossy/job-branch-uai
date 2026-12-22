@@ -68,24 +68,24 @@
 - Package manager: pnpm@9.0.0 (workspaces: `apps/*`, `packages/*`)
 - Node: >=18
 - Monorepo: yes — Turborepo (`turbo` ^2.10.4); run commands from the repo root, Turborepo fans them out and caches results.
-- Apps: `web` (Next.js 16, App Router, React 19; dev on :3000). Consumes `@repo/models`.
+- Apps: `web` (Next.js 16, App Router, React 19; dev on :3000) and `api` (NestJS 11, Postgres via Drizzle; dev on :3001). Both consume `@repo/models`.
 - Packages: `@repo/models` (shared Zod domain schemas), `@repo/typescript-config` (shared tsconfig bases), `@repo/vitest-config` (shared Vitest presets)
 
 ## Commands
 Run from the repo root; scope to one package with Turborepo's `--filter` (e.g. `turbo build --filter=web`, `turbo lint --filter=@repo/models`).
-- Dev: `pnpm dev` (all apps; web on :3000)
+- Dev: `pnpm dev` (all apps; web on :3000, api on :3001). The API needs its Postgres first: `pnpm --filter api db:up`.
 - Build: `pnpm build`
 - Lint: `pnpm lint` (Biome, `biome lint .` per package via Turborepo)
-- Type check: `pnpm check-types` (runs `next typegen && tsc --noEmit`)
-- Test: _none configured — no test runner, no `*.test.*`/`*.spec.*` files; the `test` task is registered in `turbo.json`/`pnpm test` so packages can opt in later, but currently no-ops_
+- Type check: `pnpm check-types` (`next typegen && tsc --noEmit` in `web`, `tsc --noEmit` elsewhere)
+- Test: `pnpm test` (Vitest through Turborepo: `api` unit tier, `web`, `@repo/models`). It needs no database. The two `api` tiers that do are separate: `pnpm --filter api test:int` and `pnpm --filter api test:e2e`, against the `postgres-test` container (`apps/api/.agents/rules/testing-strategy.md`).
 - Format: `pnpm format` (Biome `check --write --linter-enabled=false .` — formatter + `organizeImports`, lint off, whole repo); `pnpm format:check` is the read-only mirror (`check --linter-enabled=false .`). Both rely on `biome.json` `files.includes` + `.gitignore`, so no hardcoded path list to keep in sync.
 
 ## Verification Quirks
-- `check-types` runs `next typegen && tsc --noEmit` for the apps, so type errors can originate from Next's generated route types, not just handwritten code.
+- `check-types` runs `next typegen && tsc --noEmit` for `web`, so its type errors can originate from Next's generated route types, not just handwritten code.
 - Lint and format are driven by a single root `biome.json` (linter `recommended` preset plus `next`/`react` domains, 2-space/double-quote formatter); there is no per-package Biome config.
-- `turbo.json`: `build` and `check-types` depend on `^build` / `^check-types`, so the shared packages (`@repo/models`, the config packages) are built/type-checked before the apps that consume them. `dev` is uncached and persistent; `lint` and `test` rely on Turborepo defaults (no `outputs`/`inputs` override).
-- A change in a shared package (`@repo/models` or the shared configs) affects `web` (and any package that consumes them) — verify with an unfiltered run or `--filter=web`, not only the package you edited.
-- No test suite exists — never claim tests were run. `pnpm test` / `turbo run test` currently succeeds with a "No tasks were executed" warning since no package defines a `test` script yet.
+- `turbo.json`: `build` and `check-types` depend on `^build` / `^check-types`, so the shared packages (`@repo/models`, the config packages) are built/type-checked before the apps that consume them; `test` depends on `^build` too. `dev` is uncached and persistent.
+- A change in a shared package (`@repo/models` or the shared configs) affects both `web` and `api` — verify with an unfiltered run, not only the package you edited.
+- `pnpm test` passing says nothing about SQL or HTTP routes: those are covered only by the `api` `test:int` and `test:e2e` tiers. Say which tiers you ran.
 - The runner, `install-scaffold.sh` and `verify-scaffold.sh` are POSIX `sh`: on Windows, run
   them from Git Bash or WSL.
 
@@ -285,5 +285,7 @@ Re-running is idempotent (done children are detected from the epic branch).
 
 ## Code Structure
 - **apps/web** — the Next.js 16 (App Router, React 19) frontend app, consuming `@repo/models`.
+- **apps/api** — the NestJS 11 REST API in a use-case (hexagonal) layout, with Postgres through Drizzle, consuming `@repo/models`.
+- **packages/models** (`@repo/models`) — the Zod domain schemas and inferred types that both apps share.
 - **packages/typescript-config** (`@repo/typescript-config`) — shared `tsconfig` bases (`base.json`, `nextjs.json`, `react-library.json`) that all workspace `tsconfig.json` files extend.
 - **biome.json** (repo root) — single Biome config for lint + format across the whole workspace (linter `recommended` preset plus `next`/`react` domains, 2-space/double-quote formatter, `.gitignore`-aware via `vcs.useIgnoreFile`). Each app/package's `lint` script runs `biome lint .` scoped to its own directory; formatting is root-only (`pnpm format` / `pnpm format:check`).

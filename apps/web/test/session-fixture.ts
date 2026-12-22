@@ -58,6 +58,7 @@ export const ALL_POSTULANTE_CODES = [
   "evaluacion.viewAttempt",
   "evaluacion.answer",
   "evaluacion.submit",
+  "evaluacion.viewResult",
   "notificacion.list",
   "notificacion.countUnread",
   "notificacion.markAllRead",
@@ -124,6 +125,7 @@ export const RECRUITER_CODES = [
   "evaluacion.viewCorrection",
   "evaluacion.correct",
   "evaluacion.issueVerdict",
+  "evaluacion.viewResult",
 ];
 
 /** What an Administrador holds: the session, security, user, backup and branch-administration codes. */

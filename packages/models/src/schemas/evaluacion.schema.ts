@@ -84,6 +84,17 @@ export const correccionSchema = z.object({
   items: z.array(itemCorreccionSchema),
 });
 
+/** The score of one corrected evaluation for one technology (RF25), approved at its template's own proportion. */
+export const resultadoTecnologiaSchema = z.object({
+  tecnologia: tecnologiaSchema,
+  puntajeObtenido: z.number().int().nonnegative(),
+  puntajeMaximo: z.number().int().positive(),
+  aprobada: z.boolean(),
+});
+
+/** `GET /evaluaciones/:id/resultado`: only once there is a verdict. It carries no key (invariant 31). */
+export const resultadoEvaluacionSchema = z.object({ evaluacion: evaluacionSchema, tecnologias: z.array(resultadoTecnologiaSchema) });
+
 export type EvaluacionEstado = z.infer<typeof evaluacionEstadoSchema>;
 export type Evaluacion = z.infer<typeof evaluacionSchema>;
 export type AsignarEvaluacionInput = z.infer<typeof asignarEvaluacionSchema>;
@@ -95,3 +106,5 @@ export type RespuestaGuardada = z.infer<typeof respuestaGuardadaSchema>;
 export type CalificarRespuestaInput = z.infer<typeof calificarRespuestaSchema>;
 export type ItemCorreccion = z.infer<typeof itemCorreccionSchema>;
 export type Correccion = z.infer<typeof correccionSchema>;
+export type ResultadoTecnologia = z.infer<typeof resultadoTecnologiaSchema>;
+export type ResultadoEvaluacion = z.infer<typeof resultadoEvaluacionSchema>;

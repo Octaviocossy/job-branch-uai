@@ -162,6 +162,26 @@ describe("EvaluacionView", () => {
     expect(await screen.findByRole("link", { name: nombre })).toHaveAttribute("href", `/evaluaciones/${ASIGNADA.id}/correccion`);
   });
 
+  it.each([
+    ["the Postulante", ALL_POSTULANTE_CODES, false, "Corregida"],
+    ["who corrects it", RECRUITER_CODES, true, "Corregida"],
+    ["whoever reads one archived after its verdict", ALL_POSTULANTE_CODES, false, "Archivada"],
+  ] as const)("offers %s the result once there is a verdict", async (_quien, codigos, puedeCorregir, estado) => {
+    vi.mocked(auth_service.me).mockResolvedValue(okResult(sessionWith([...codigos])));
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado, fechaVeredicto: "2026-12-23T10:00:00.000Z", puedeCorregir })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByRole("link", { name: "Ver resultado" })).toHaveAttribute("href", `/evaluaciones/${ASIGNADA.id}/resultado`);
+  });
+
+  it("offers no result without a verdict", async () => {
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado: "PendienteRevision" })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByRole("link", { name: "Ver rama" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ver resultado" })).not.toBeInTheDocument();
+  });
+
   it("offers the Postulante no correction", async () => {
     vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado: "PendienteRevision" })));
     renderWithClient(<EvaluacionView id={ASIGNADA.id} />);

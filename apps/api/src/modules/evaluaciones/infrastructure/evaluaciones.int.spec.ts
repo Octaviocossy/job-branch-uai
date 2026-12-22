@@ -15,6 +15,7 @@ import {
   preguntas,
   recordatorios,
   respuestasCandidato,
+  resultadosTecnologia,
 } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
 import { AppLogger } from "../../../shared/logger/app.logger";
@@ -23,6 +24,7 @@ import { datosDesde } from "../application/datos-plantilla";
 import { AsignarEvaluacionUseCase } from "../application/use-cases/asignar-evaluacion.use-case";
 import { CalificarRespuestaUseCase } from "../application/use-cases/calificar-respuesta.use-case";
 import { CerrarEvaluacionesDeRamaUseCase } from "../application/use-cases/cerrar-evaluaciones-de-rama.use-case";
+import { ConsolidarResultadosUseCase } from "../application/use-cases/consolidar-resultados.use-case";
 import { EmitirVeredictoUseCase } from "../application/use-cases/emitir-veredicto.use-case";
 import { EntregarEvaluacionUseCase } from "../application/use-cases/entregar-evaluacion.use-case";
 import { IniciarEvaluacionUseCase } from "../application/use-cases/iniciar-evaluacion.use-case";
@@ -33,11 +35,13 @@ import { PlantillaTest } from "../domain/plantilla-test";
 import { OpcionRespuesta, PreguntaOpcionMultiple } from "../domain/pregunta";
 import { DrizzleCatalogoPlantillas } from "./drizzle-catalogo-plantillas.repository";
 import { DrizzleRepositorioEvaluaciones } from "./drizzle-evaluaciones.repository";
+import { DrizzleRepositorioResultados } from "./drizzle-resultados.repository";
 
 const { pool, db } = makeTestDb();
 const catalogo = new DrizzleCatalogoPlantillas(db);
 const cipher = Cipher.fromBase64(randomBytes(32).toString("base64"));
 const evaluaciones = new DrizzleRepositorioEvaluaciones(db, cipher);
+const resultados = new DrizzleRepositorioResultados(db);
 
 /** Two questions and two options, saved as a request would be: with ids of their own. */
 const datos = (titulo = "Backend") =>
@@ -469,6 +473,45 @@ describe("DrizzleRepositorioEvaluaciones", () => {
       expect(leida?.evaluacion.estado).toBe("Archivada");
       expect(leida?.evaluacion.datos.fechaVeredicto === null).toBe(!emitido);
       expect(leida?.evaluacion.datos.puntajeObtenido).toBe(emitido ? 45 : null);
+    });
+  });
+
+  describe("DrizzleRepositorioResultados", () => {
+    /** An evaluation of a branch of its own with a verdict, or cancelled before one. */
+    async function sinConsolidar(plantillaId: string, { conVeredicto = true } = {}) {
+      const { id } = await asignarEnRamaNueva(plantillaId);
+      await db
+        .update(evaluacionesTecnicas)
+        .set(conVeredicto ? { estado: "Corregida", fechaVeredicto: new Date(), puntajeObtenido: 0, aprobada: false } : { estado: "Archivada" })
+        .where(eq(evaluacionesTecnicas.id, id));
+
+      return id;
+    }
+
+    const consolidar = (id: string) => new ConsolidarResultadosUseCase(evaluaciones, resultados, new AppLogger()).execute(id);
+
+    it("stores each result once, however many times it is consolidated", async () => {
+      const { plantillaId } = await preparar();
+      const id = await sinConsolidar(plantillaId);
+
+      await Promise.all([consolidar(id), consolidar(id)]);
+
+      expect(await db.select().from(resultadosTecnologia)).toEqual([
+        expect.objectContaining({ evaluacionId: id, tecnologia: "Node.js", puntajeObtenido: 0, puntajeMaximo: 40, aprobada: false }),
+      ]);
+    });
+
+    it("finds what was not consolidated, and skips one stored, one without technologies and one cancelled", async () => {
+      const { plantillaId } = await preparar();
+      const pendiente = await sinConsolidar(plantillaId);
+      await consolidar(await sinConsolidar(plantillaId));
+      await sinConsolidar(plantillaId, { conVeredicto: false });
+      const sinTecnologias = PlantillaTest.borrador(makeDatosPlantilla({ puntajeAprobacion: 40, preguntas: [preguntaNueva()] }));
+      await catalogo.agregar(sinTecnologias);
+      await publicar(sinTecnologias.id);
+      await sinConsolidar(sinTecnologias.id);
+
+      expect(await resultados.buscarSinConsolidar()).toEqual([pendiente]);
     });
   });
 });

@@ -7,6 +7,7 @@ import type {
   PlantillaResumen,
   RegistrarRespuestaInput,
   RespuestaGuardada,
+  ResultadoEvaluacion,
   TResult,
 } from "@/models";
 import { api } from "@/utilities/api.utility";
@@ -18,6 +19,8 @@ export const evaluaciones_service = {
   view: (id: string, signal?: AbortSignal): Promise<TResult<Evaluacion>> => api.get<Evaluacion>(`/evaluaciones/${id}`, undefined, signal),
 
   plantillas: (ramaId: string, signal?: AbortSignal): Promise<TResult<PlantillaResumen[]>> => api.get<PlantillaResumen[]>("/evaluaciones/plantillas", { ramaId }, signal),
+
+  resultado: (id: string, signal?: AbortSignal): Promise<TResult<ResultadoEvaluacion>> => api.get<ResultadoEvaluacion>(`/evaluaciones/${id}/resultado`, undefined, signal),
 
   asignar: (input: AsignarEvaluacionInput): Promise<TResult<Evaluacion>> => api.post<AsignarEvaluacionInput, Evaluacion>("/evaluaciones", input),
 

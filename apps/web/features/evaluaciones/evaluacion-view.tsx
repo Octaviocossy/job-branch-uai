@@ -80,6 +80,7 @@ function Detalle({ evaluacion }: { evaluacion: Evaluacion }) {
 
         <div className="flex flex-wrap gap-2">
           {puedeCorregir ? <Corregir evaluacion={evaluacion} /> : <Rendir evaluacion={evaluacion} />}
+          <VerResultado evaluacion={evaluacion} />
           {canOpen(rama) && (
             <Button asChild variant="outline" size="sm">
               <Link href={rama}>Ver rama</Link>
@@ -109,6 +110,21 @@ function Resultado({ evaluacion }: { evaluacion: Evaluacion }) {
   }
 
   return null;
+}
+
+/** Either party's way into the result by technology, once there is a verdict, archived afterwards or not. */
+function VerResultado({ evaluacion: { id, fechaVeredicto } }: { evaluacion: Evaluacion }) {
+  const { canDo } = usePermissions();
+
+  if (fechaVeredicto === null || !canDo("viewResultado")) {
+    return null;
+  }
+
+  return (
+    <Button asChild size="sm">
+      <Link href={`/evaluaciones/${id}/resultado`}>Ver resultado</Link>
+    </Button>
+  );
 }
 
 /** The responsible Recruiter's way into the correction: to score it, or to read what was scored. */

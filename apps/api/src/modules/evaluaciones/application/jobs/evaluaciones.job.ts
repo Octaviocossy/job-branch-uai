@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { CerrarPendientesUseCase } from "../use-cases/cerrar-pendientes.use-case";
+import { ConsolidarPendientesUseCase } from "../use-cases/consolidar-pendientes.use-case";
 import { RecordarVencimientosUseCase } from "../use-cases/recordar-vencimientos.use-case";
 
 @Injectable()
@@ -11,6 +12,7 @@ export class EvaluacionesJob {
   constructor(
     private readonly cerrarPendientes: CerrarPendientesUseCase,
     private readonly recordarVencimientos: RecordarVencimientosUseCase,
+    private readonly consolidarPendientes: ConsolidarPendientesUseCase,
     private readonly logger: AppLogger,
   ) {
     this.logger.setContext(EvaluacionesJob.name);
@@ -29,6 +31,8 @@ export class EvaluacionesJob {
       // Closing goes first, so that a test about to be cancelled is not reminded.
       await this.intentar("close the pending evaluaciones", () => this.cerrarPendientes.execute());
       await this.intentar("remind the deadlines", () => this.recordarVencimientos.execute());
+      // After closing, which delivers overdue attempts and so can issue verdicts.
+      await this.intentar("consolidate the pending results", () => this.consolidarPendientes.execute());
     } finally {
       this.enCurso = false;
     }

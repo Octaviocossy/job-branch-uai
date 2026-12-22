@@ -128,6 +128,14 @@ export class CorreccionIncompletaError extends EvaluacionesError {
   }
 }
 
+export class ResultadoNoDisponibleError extends EvaluacionesError {
+  readonly codigo = "RESULTADO_NO_DISPONIBLE";
+
+  constructor() {
+    super("Todavía no hay un resultado para mostrar");
+  }
+}
+
 /** The attempt could no longer be acted on: its time or its branch ran out first. `estado` is where that left it. */
 export class IntentoCerradoError extends EvaluacionesError {
   readonly codigo = "INTENTO_CERRADO";

@@ -35,6 +35,7 @@ export const ROUTE_PERMISSIONS = [
   { route: "/evaluaciones/[id]", codigoAccion: "evaluacion.view" },
   { route: "/evaluaciones/[id]/rendir", codigoAccion: "evaluacion.viewAttempt" },
   { route: "/evaluaciones/[id]/correccion", codigoAccion: "evaluacion.viewCorrection" },
+  { route: "/evaluaciones/[id]/resultado", codigoAccion: "evaluacion.viewResult" },
   { route: "/vacantes", codigoAccion: "vacante.list" },
   { route: "/vacantes/[id]", codigoAccion: "vacante.view" },
   { route: "/alertas", codigoAccion: "suscripcion.list" },
@@ -101,6 +102,7 @@ export const ACTION_PERMISSIONS = {
   viewCorreccion: ["evaluacion.viewCorrection"],
   correctEvaluacion: ["evaluacion.correct"],
   issueVeredicto: ["evaluacion.issueVerdict"],
+  viewResultado: ["evaluacion.viewResult"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ActionKey = keyof typeof ACTION_PERMISSIONS;

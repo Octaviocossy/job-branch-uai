@@ -75,6 +75,7 @@ const formulariosPorClave = {
   ASIGNAR_EVALUACION: new Formulario("720d67e5-ceb1-4775-aefd-18a93538c5ef", "Asignar evaluación", modulosPorClave.EVALUACIONES.id),
   RENDIR_EVALUACION: new Formulario("239ff648-ebf2-4331-98fb-d031d5070758", "Rendir evaluación", modulosPorClave.EVALUACIONES.id),
   CORRECCION_EVALUACION: new Formulario("40f29dc5-f5e4-4450-a1be-85e7a709b891", "Corrección de evaluación", modulosPorClave.EVALUACIONES.id),
+  RESULTADO_EVALUACION: new Formulario("3c9f763f-3c28-4d6a-a908-f91760369707", "Resultado de evaluación", modulosPorClave.EVALUACIONES.id),
 };
 
 export const MODULOS: readonly Modulo[] = Object.values(modulosPorClave);
@@ -127,7 +128,7 @@ export const GRUPOS = {
   RENDICION: { id: "fae5c6d8-3c8e-4808-9597-6e153ba10034", nombre: "Rendición de evaluaciones", descripcion: "Take an assigned test (CU-23)", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 96 in all. */
+/** One Accion per protected endpoint, 97 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -472,6 +473,13 @@ export const ACCIONES: readonly AccionDefinicion[] = [
     formularioId: formulariosPorClave.CORRECCION_EVALUACION.id,
     grupoPorDefecto: GRUPOS.EVALUACIONES.id,
     cu: ["CU-24"],
+  },
+  {
+    codigoAccion: "evaluacion.viewResult",
+    nombre: "Ver resultado",
+    formularioId: formulariosPorClave.RESULTADO_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.PIPELINE_EVALUACIONES.id,
+    cu: ["CU-25"],
   },
 ];
 

@@ -15,6 +15,7 @@ export function application(overrides: Partial<Application> = {}): Application {
     role: "Senior Frontend Engineer",
     status: "RRHH",
     cvVersion: "v2.1 — React + TypeScript",
+    cvVersionId: "a2222222-2222-4222-8222-222222222222",
     appliedDate: "2024-01-01",
     lastUpdated: "2024-01-02",
     postulante: { usuarioId: "5f1c1f0e-8f3a-4d1e-9c55-3d2a9a7e2b10", nombre: "Ada Lovelace", email: "ada@example.com" },

@@ -9,10 +9,13 @@ function makeRepo(overrides: Partial<CvVersionRepository> = {}): CvVersionReposi
     findAllByUser: vi.fn(),
     findById: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     updateFile: vi.fn(),
+    findFile: vi.fn(),
     setOutputProfile: vi.fn(),
     setSnapshotVacante: vi.fn(),
     archive: vi.fn(),
+    unarchive: vi.fn(),
     computeRendimiento: vi.fn().mockResolvedValue({ applications: 5, interviews: 2 }),
     ...overrides,
   };
@@ -32,6 +35,8 @@ const seleccionado: CvVersionRecord = {
   tamanioBytes: 1024,
   createdAt: "2024-01-10",
   snapshotVacanteId: null,
+  archivoNombre: null,
+  cartaPresentacion: null,
 };
 
 describe("ArchiveCvVersionUseCase", () => {

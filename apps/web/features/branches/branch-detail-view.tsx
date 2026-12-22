@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, Calendar, Clock, Copy, DollarSign, ExternalLink, FileText, GitBranch, Linkedin, Loader2, Mail, MapPin, Tag, User } from "lucide-react";
+import { Archive, ArrowLeft, Calendar, Clock, Copy, DollarSign, Download, ExternalLink, FileText, GitBranch, Linkedin, Loader2, Mail, MapPin, Tag, User } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ArchivedBadge, StatusBadge } from "@/components/status-badge";
@@ -12,10 +12,12 @@ import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
 import { HitoTimeline } from "@/features/branches/hito-timeline";
 import { ApplicationChat } from "@/features/chat/application-chat";
 import { useApplication } from "@/hooks/use-application";
+import { useDownloadBranchCv } from "@/hooks/use-download-branch-cv";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
 import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
+import { saveAs } from "@/utilities/save-file.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
 interface BranchDetailViewProps {
@@ -190,15 +192,15 @@ function BranchDetail({ app }: { app: Application }) {
         </div>
 
         <div className="min-w-0 space-y-4">
-          <div className="rounded-lg border border-border bg-card p-4">
-            <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Perfil Utilizado</h3>
+          <PerfilUtilizado app={app} />
 
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 shrink-0 text-primary" />
+          {app.cartaPresentacion && (
+            <div className="rounded-lg border border-border bg-card p-4">
+              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Carta de presentación</h3>
 
-              <span className="font-medium text-foreground text-sm">{app.cvVersion}</span>
+              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap text-muted-foreground text-xs leading-relaxed">{app.cartaPresentacion}</p>
             </div>
-          </div>
+          )}
 
           {persona && (
             <div className="rounded-lg border border-border bg-card p-4">
@@ -288,6 +290,53 @@ function BranchDetail({ app }: { app: Application }) {
 
       {cloneOpen && <CloneBranchDialog app={app} onClose={() => setCloneOpen(false)} />}
       {archiveOpen && <ArchiveBranchDialog app={app} onClose={() => setArchiveOpen(false)} />}
+    </div>
+  );
+}
+
+const EXTENSION_POR_TIPO: Record<string, string> = {
+  "application/pdf": ".pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+};
+
+/** The version the branch was sent with, whose file its responsible Recruiter may open. */
+function PerfilUtilizado({ app }: { app: Application }) {
+  const downloadCv = useDownloadBranchCv();
+  const { canDo } = usePermissions();
+  const esResponsable = app.responsable !== null && app.puedeGestionar;
+
+  const verCv = () => {
+    downloadCv.mutate(app.id, {
+      onSuccess: (result) => {
+        if (result.type === EResult.SUCCESS) {
+          saveAs(result.value, `CV ${app.postulante.nombre}${EXTENSION_POR_TIPO[result.value.type] ?? ""}`);
+        }
+      },
+    });
+  };
+
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+      <h3 className="font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Perfil Utilizado</h3>
+
+      <div className="flex items-center gap-2">
+        <FileText className="h-4 w-4 shrink-0 text-primary" />
+
+        <span className="font-medium text-foreground text-sm">{app.cvVersion}</span>
+      </div>
+
+      {esResponsable && canDo("viewBranchCv") && (
+        <Button variant="outline" size="sm" className="gap-1.5 text-xs" disabled={downloadCv.isPending} onClick={verCv}>
+          {downloadCv.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          Ver CV
+        </Button>
+      )}
+
+      {downloadCv.data?.type === EResult.ERROR && (
+        <p role="alert" className="text-destructive text-xs">
+          {downloadCv.data.value.getUserMessage()}
+        </p>
+      )}
     </div>
   );
 }

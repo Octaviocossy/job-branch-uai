@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseFilters, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, StreamableFile, UseFilters, UseGuards } from "@nestjs/common";
 import {
   type ArchiveApplicationInput,
   archiveApplicationSchema,
@@ -23,6 +23,7 @@ import { ArchiveBranchUseCase } from "../application/use-cases/archive-branch.us
 import { CloneBranchUseCase } from "../application/use-cases/clone-branch.use-case";
 import { CreateBranchUseCase } from "../application/use-cases/create-branch.use-case";
 import { GetBranchUseCase } from "../application/use-cases/get-branch.use-case";
+import { GetBranchCvUseCase } from "../application/use-cases/get-branch-cv.use-case";
 import { ListBranchesUseCase } from "../application/use-cases/list-branches.use-case";
 import { PostulacionErrorFilter } from "./postulacion-error.filter";
 
@@ -45,6 +46,7 @@ export class BranchesController {
     private readonly archiveBranchUseCase: ArchiveBranchUseCase,
     private readonly addHitoUseCase: AddHitoUseCase,
     private readonly addFeedbackUseCase: AddFeedbackUseCase,
+    private readonly getBranchCvUseCase: GetBranchCvUseCase,
   ) {}
 
   @Get()
@@ -63,6 +65,18 @@ export class BranchesController {
     }
 
     return branch;
+  }
+
+  @Get(":id/cv")
+  @RequiereAccion("branch.viewCv")
+  async findCv(@CurrentUser() user: JwtPayload, @Param("id", ParseUUIDPipe) id: string): Promise<StreamableFile> {
+    const file = await this.getBranchCvUseCase.execute(id, user.sub);
+
+    if (!file) {
+      throw new NotFoundException(`CV of branch ${id} not found`);
+    }
+
+    return new StreamableFile(file.contenido, { type: file.tipo, disposition: "attachment" });
   }
 
   @Post()

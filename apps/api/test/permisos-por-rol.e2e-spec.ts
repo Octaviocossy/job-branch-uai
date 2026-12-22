@@ -13,6 +13,10 @@ const CHAT = "/chat/00000000-0000-4000-8000-000000000000/messages";
 const CANDIDATOS = "/vacantes/00000000-0000-4000-8000-000000000000/candidatos";
 const CANDIDATO = { postulanteId: "00000000-0000-4000-8000-000000000000" };
 
+/** Editing, unarchiving and opening a CvVersion that does not exist, and the CV of a branch that does not either. */
+const CV_VERSION = "/cv-versions/00000000-0000-4000-8000-000000000000";
+const CV_DE_RAMA = "/branches/00000000-0000-4000-8000-000000000000/cv";
+
 /** Reassigning and reactivating a branch that does not exist: 404 past the permission check. */
 const REASIGNAR = "/admin/branches/00000000-0000-4000-8000-000000000000/reassign";
 const REACTIVAR = "/admin/branches/00000000-0000-4000-8000-000000000000/reactivate";
@@ -68,6 +72,28 @@ describe("Permissions by role (e2e)", () => {
 
   const post = (rol: PersonaTipo, ruta: string, body: object = {}) => request(http).post(ruta).set("Authorization", `Bearer ${tokens[rol]}`).send(body);
   const editarDatos = (rol: PersonaTipo) => request(http).patch("/personas/me").set("Authorization", `Bearer ${tokens[rol]}`).send({ linkedin: null });
+
+  const editarCv = (rol: PersonaTipo) => request(http).patch(CV_VERSION).set("Authorization", `Bearer ${tokens[rol]}`).send({ focus: "Backend" });
+
+  it("postulante passes the permission check of editing, unarchiving and opening a CV version", async () => {
+    expect((await editarCv("postulante")).status).toBe(404);
+    expect((await post("postulante", `${CV_VERSION}/unarchive`)).status).toBe(404);
+    expect((await get("postulante", `${CV_VERSION}/file`)).status).toBe(404);
+  });
+
+  it.each(["recruiter", "administrador"] as const)("%s cannot edit, unarchive or open a CV version", async (rol) => {
+    expect((await editarCv(rol)).status).toBe(403);
+    expect((await post(rol, `${CV_VERSION}/unarchive`)).status).toBe(403);
+    expect((await get(rol, `${CV_VERSION}/file`)).status).toBe(403);
+  });
+
+  it("recruiter passes the permission check of opening the CV of a branch", async () => {
+    expect((await get("recruiter", CV_DE_RAMA)).status).toBe(404);
+  });
+
+  it.each(["postulante", "administrador"] as const)("%s cannot open the CV of a branch", async (rol) => {
+    expect((await get(rol, CV_DE_RAMA)).status).toBe(403);
+  });
 
   it.each(["postulante", "recruiter"] as const)("%s cannot reassign or reactivate a branch", async (rol) => {
     expect((await post(rol, REASIGNAR, RECRUITER)).status).toBe(403);

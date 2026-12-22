@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { CvVersionsModule } from "../cv-versions/cv-versions.module";
 import { PersonaModule } from "../persona/persona.module";
 import { BranchArchivedListener } from "./application/listeners/branch-archived.listener";
 import { HitoCreatedListener } from "./application/listeners/hito-created.listener";
@@ -9,6 +10,7 @@ import { ArchiveBranchUseCase } from "./application/use-cases/archive-branch.use
 import { CloneBranchUseCase } from "./application/use-cases/clone-branch.use-case";
 import { CreateBranchUseCase } from "./application/use-cases/create-branch.use-case";
 import { GetBranchUseCase } from "./application/use-cases/get-branch.use-case";
+import { GetBranchCvUseCase } from "./application/use-cases/get-branch-cv.use-case";
 import { ListBranchesUseCase } from "./application/use-cases/list-branches.use-case";
 import { ListarTodasLasRamasUseCase } from "./application/use-cases/listar-todas-las-ramas.use-case";
 import { PostularseUseCase } from "./application/use-cases/postularse.use-case";
@@ -21,7 +23,7 @@ import { BranchesController } from "./presentation/branches.controller";
 import { PostulacionesController } from "./presentation/postulaciones.controller";
 
 @Module({
-  imports: [PersonaModule],
+  imports: [PersonaModule, CvVersionsModule],
   controllers: [BranchesController, PostulacionesController, AdminBranchesController],
   providers: [
     ListBranchesUseCase,
@@ -36,6 +38,7 @@ import { PostulacionesController } from "./presentation/postulaciones.controller
     ListarTodasLasRamasUseCase,
     ReasignarRamaUseCase,
     ReactivarRamaUseCase,
+    GetBranchCvUseCase,
     HitoCreatedListener,
     BranchArchivedListener,
     { provide: BRANCH_REPOSITORY, useClass: DrizzleBranchRepository },

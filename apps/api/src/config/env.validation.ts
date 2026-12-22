@@ -7,6 +7,8 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
   JWT_EXPIRES_IN: z.string().default("1d"),
+  /** Encrypts CV files and cover letters (ADR-0102). No default: a published key would only look like encryption. */
+  ENCRYPTION_KEY: z.base64("ENCRYPTION_KEY must be base64").refine((key) => Buffer.from(key, "base64").length === 32, "ENCRYPTION_KEY must decode to 32 bytes"),
   // Email copies of notifications. The defaults reach the development Mailpit (`pnpm --filter api mail:up`).
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),

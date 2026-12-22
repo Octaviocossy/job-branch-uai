@@ -77,7 +77,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (72 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (76 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -93,6 +93,7 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter¹ |
 | `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter¹ |
 | `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter¹ |
+| `GET /branches/:id/cv` | `branch.viewCv` | CU-16 | recruiter⁴ |
 | `GET /admin/branches` | `branch.listAll` | CU-09, CU-12 | administrador³ |
 | `POST /admin/branches/:id/reassign` | `branch.reassign` | CU-12 | administrador³ |
 | `POST /admin/branches/:id/reactivate` | `branch.reactivate` | CU-09 | administrador³ |
@@ -108,6 +109,9 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /cv-versions/:id/output` | `cv.setOutput` | CU-16 | postulante |
 | `PATCH /cv-versions/:id/snapshot-vacante` | `cv.setSnapshotVacante` | CU-16 | postulante |
 | `POST /cv-versions/:id/archive` | `cv.archive` | CU-16 | postulante |
+| `PATCH /cv-versions/:id` | `cv.update` | CU-16 | postulante⁵ |
+| `POST /cv-versions/:id/unarchive` | `cv.unarchive` | CU-16 | postulante |
+| `GET /cv-versions/:id/file` | `cv.viewFile` | CU-16 | postulante |
 | `GET /analytics/overview` | `analytics.overview` | CU-10, CU-11 | postulante, recruiter |
 | `GET /followup` | `followup.list` | CU-13 | postulante, recruiter |
 | `POST /followup/:ramaId/done` | `followup.resolve` | CU-13 | postulante, recruiter |
@@ -162,6 +166,12 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 
 ³ Migration `0013` grants the "Administración de ramas" and "Datos de contacto" roots to the accounts that already exist.
 
+⁴ Only the branch's responsible Recruiter gets the file; anyone else gets 404.
+
+⁵ From the first Application that uses a CvVersion, its `name`, cover letter and file are frozen (invariant 27): changing one, or uploading a file, answers 409 `CV_EN_USO`.
+
+The CV file and the cover letter are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
+
 The matrix decides **which action** a caller may perform; the use case decides **on which data** — a Postulante's own branches and CV versions are scoped by owner in the use case, never in the Composite. The Administrador changes the matrix at runtime (groups and a Persona's roots); Acciones, Formularios and Modulos are seed data, because an Accion is bound to an endpoint in code. A change applies from each Persona's next login.
 
 ## Getting started
@@ -183,7 +193,7 @@ pnpm --filter api db:migrate
 pnpm --filter api dev
 ```
 
-Environment is read from `apps/api/.env` (copied from [`.env.example`](.env.example)): `PORT` (`3001`), `CORS_ORIGIN` (`http://localhost:3000`), `DATABASE_URL` (the dev `postgres` service), `JWT_SECRET` (at least 16 characters) and `JWT_EXPIRES_IN` (`1d`; a `Sesion` expires with its token). `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `WEB_URL` configure the email copies of notifications; the defaults reach the development Mailpit (`pnpm --filter api mail:up`, inbox at http://localhost:8025). `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the optional `ADMIN_NOMBRE_COMPLETO` are read only by `db:seed`, which creates the first Administrador when both of the first two are set — there is no default password, and registration cannot create one. Three optional variables come from the process environment and are not in `apps/api/.env`: `UPLOADS_DIR` (`uploads`, the chat attachments), `BACKUP_DIR` (`backups`) and `BACKUP_RETENTION_COUNT` (`7`, the backups the daily one keeps). The permission matrix syncs itself every time the API boots. Every API restart, including a `--watch` reload, ends all sessions, so users sign in again. For the full operational detail — the seed (which is destructive to job-search data), the whole stack in Docker, troubleshooting — see [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
+Environment is read from `apps/api/.env` (copied from [`.env.example`](.env.example)): `PORT` (`3001`), `CORS_ORIGIN` (`http://localhost:3000`), `DATABASE_URL` (the dev `postgres` service), `JWT_SECRET` (at least 16 characters) and `JWT_EXPIRES_IN` (`1d`; a `Sesion` expires with its token). `ENCRYPTION_KEY` (base64 of 32 bytes, `openssl rand -base64 32`, no default: the API does not start without it) encrypts CV files and cover letters, and losing it loses them. `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `WEB_URL` configure the email copies of notifications; the defaults reach the development Mailpit (`pnpm --filter api mail:up`, inbox at http://localhost:8025). `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the optional `ADMIN_NOMBRE_COMPLETO` are read only by `db:seed`, which creates the first Administrador when both of the first two are set — there is no default password, and registration cannot create one. Three optional variables come from the process environment and are not in `apps/api/.env`: `UPLOADS_DIR` (`uploads`, the chat attachments), `BACKUP_DIR` (`backups`) and `BACKUP_RETENTION_COUNT` (`7`, the backups the daily one keeps). The permission matrix syncs itself every time the API boots. Every API restart, including a `--watch` reload, ends all sessions, so users sign in again. For the full operational detail — the seed (which is destructive to job-search data), the whole stack in Docker, troubleshooting — see [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
 
 ## Database & migrations
 

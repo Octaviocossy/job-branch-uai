@@ -12,6 +12,8 @@ export function cvVersion(overrides: Partial<CvVersion> = {}): CvVersion {
     createdAt: "2026-01-01",
     rendimiento: { applications: 0, interviews: 0 },
     snapshotVacanteId: null,
+    archivoNombre: null,
+    cartaPresentacion: null,
     ...overrides,
   };
 }

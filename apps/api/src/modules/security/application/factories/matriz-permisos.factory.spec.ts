@@ -12,6 +12,9 @@ const conPrefijo = (...prefijos: string[]) => CODIGOS.filter((codigo) => prefijo
 /** The `branch.*` codes of the Administrador, who is party to no branch: neither party of one holds them. */
 const RAMAS_DEL_ADMINISTRADOR = ["branch.listAll", "branch.reassign", "branch.reactivate"];
 
+/** The `branch.*` codes only a Recruiter holds: a Postulante opens their CV from their own versions. */
+const RAMAS_DEL_RECRUITER = ["branch.viewCv"];
+
 /** The ContextoSeguridad of a Persona holding the factory's default roots, wrapped like `ResolverPermisosUseCase` does. */
 function contextoDe(factory: MatrizPermisosFactory): ContextoSeguridad {
   const raices = new GrupoPermisos("persona:test", "Raíces de la Persona");
@@ -51,7 +54,7 @@ describe("PostulanteMatrizFactory", () => {
     }
   });
 
-  it("holds every branch.* code but the Administrador's, every chat.*, cv.*, followup.*, suscripcion.*, notificacion.* and preferencia.* one, plus analytics, the account, and listing, viewing and applying to a vacancy", () => {
+  it("holds every branch.* code but the Administrador's and the Recruiter's, every chat.*, cv.*, followup.*, suscripcion.*, notificacion.* and preferencia.* one, plus analytics, the account, and listing, viewing and applying to a vacancy", () => {
     const esperadas = conPrefijo(
       "auth.",
       "security.viewMatrix",
@@ -68,7 +71,9 @@ describe("PostulanteMatrizFactory", () => {
     );
 
     // The exact code: as a prefix it would also take the Recruiter's `vacante.listOwn`.
-    expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !RAMAS_DEL_ADMINISTRADOR.includes(codigo)), "vacante.list"].sort());
+    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RAMAS_DEL_RECRUITER];
+
+    expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !ajenas.includes(codigo)), "vacante.list"].sort());
   });
 
   it("holds no matrix-administration or usuario.* code", () => {

@@ -20,6 +20,7 @@ const validApplication = {
   role: "Senior Frontend Engineer",
   status: "Entrevista Técnica",
   cvVersion: "v2.1 — React + TypeScript",
+  cvVersionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3304",
   appliedDate: "2024-04-28",
   lastUpdated: "2024-05-04",
   postulante: { usuarioId: "3f2504e0-4f89-41d3-9a0c-0305e82c3303", nombre: "Ana Pérez", email: "ana@example.com" },
@@ -75,6 +76,11 @@ describe("applicationSchema", () => {
     };
 
     expect(applicationSchema.parse(full)).toEqual(full);
+  });
+
+  it("names its CvVersion by id too, and may carry its cover letter", () => {
+    expect(applicationSchema.parse({ ...validApplication, cartaPresentacion: "Hola" }).cartaPresentacion).toBe("Hola");
+    expect(applicationSchema.safeParse({ ...validApplication, cvVersionId: "v2.1" }).success).toBe(false);
   });
 
   it("rejects an invalid status", () => {
@@ -195,6 +201,7 @@ describe("createApplicationSchema", () => {
       postulante: validApplication.postulante,
       responsable: null,
       puedeGestionar: true,
+      cartaPresentacion: "Hola",
     });
 
     expect(result).toEqual(validCreate);

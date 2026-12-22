@@ -105,7 +105,7 @@ export const GRUPOS = {
   ADMIN_RAMAS: { id: "cf30bf87-b5e9-4ab9-8c08-9ec92c860eb8", nombre: "Administración de ramas", descripcion: "Reassignment and reactivation (CU-09, CU-12)", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 72 in all. */
+/** One Accion per protected endpoint, 76 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -123,6 +123,8 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "branch.addHito", nombre: "Registrar hito", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_HITOS.id, cu: ["CU-08"] },
   { codigoAccion: "branch.addFeedback", nombre: "Registrar feedback", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_HITOS.id, cu: ["CU-08"] },
   { codigoAccion: "branch.archive", nombre: "Archivar rama", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_ARCHIVAR.id, cu: ["CU-09"] },
+  // In a root that only Recruiters hold: a Postulante opens their CV from their own versions.
+  { codigoAccion: "branch.viewCv", nombre: "Ver CV de la rama", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PUBLICACIONES.id, cu: ["CU-16"] },
   { codigoAccion: "chat.list", nombre: "Ver mensajes", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
   { codigoAccion: "chat.send", nombre: "Enviar mensaje", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
   { codigoAccion: "chat.viewAttachment", nombre: "Ver adjunto del chat", formularioId: formulariosPorClave.DETALLE_RAMA.id, grupoPorDefecto: GRUPOS.PIPELINE_CHAT.id, cu: [] },
@@ -144,6 +146,15 @@ export const ACCIONES: readonly AccionDefinicion[] = [
     cu: ["CU-16"],
   },
   { codigoAccion: "cv.archive", nombre: "Archivar versión de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
+  { codigoAccion: "cv.update", nombre: "Editar versión de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
+  {
+    codigoAccion: "cv.unarchive",
+    nombre: "Desarchivar versión de CV",
+    formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id,
+    grupoPorDefecto: GRUPOS.PERFILES.id,
+    cu: ["CU-16"],
+  },
+  { codigoAccion: "cv.viewFile", nombre: "Ver archivo de CV", formularioId: formulariosPorClave.REPOSITORIO_PERFILES.id, grupoPorDefecto: GRUPOS.PERFILES.id, cu: ["CU-16"] },
   {
     codigoAccion: "analytics.overview",
     nombre: "Ver analítica",

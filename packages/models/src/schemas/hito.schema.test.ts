@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { applicationStatusSchema, createHitoSchema, ESTADO_DE_HITO, hitoSchema, hitoTipoRegistrableSchema, hitoTipoSchema, PIPELINE_STAGES } from "./hito.schema";
+import {
+  applicationStatusSchema,
+  createHitoSchema,
+  ESTADO_DE_HITO,
+  hitoSchema,
+  hitoTipoRegistrableSchema,
+  hitoTipoSchema,
+  PIPELINE_STAGES,
+  TERMINAL_STATUSES,
+} from "./hito.schema";
 
 const validHito = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -30,6 +39,12 @@ describe("applicationStatusSchema", () => {
 describe("PIPELINE_STAGES", () => {
   it("lists every status in board order", () => {
     expect(PIPELINE_STAGES).toEqual(["Enviado", "RRHH", "Entrevista Técnica", "Oferta", "Rechazado"]);
+  });
+});
+
+describe("TERMINAL_STATUSES", () => {
+  it("ends a process with an offer or a rejection", () => {
+    expect(TERMINAL_STATUSES).toEqual(["Oferta", "Rechazado"]);
   });
 });
 

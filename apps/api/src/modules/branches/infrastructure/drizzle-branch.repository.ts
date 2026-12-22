@@ -1,18 +1,19 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type {
-  Application,
-  ApplicationStatus,
-  CloneApplicationInput,
-  CreateApplicationInput,
-  CreateFeedbackInput,
-  CvVersionEstado,
-  Feedback,
-  Hito,
-  HitoTipo,
-  Parte,
-  Recruiter,
+import {
+  type Application,
+  type ApplicationStatus,
+  type CloneApplicationInput,
+  type CreateApplicationInput,
+  type CreateFeedbackInput,
+  type CvVersionEstado,
+  type Feedback,
+  type Hito,
+  type HitoTipo,
+  type Parte,
+  type Recruiter,
+  TERMINAL_STATUSES,
 } from "@repo/models";
-import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import { alias, type PgDatabase } from "drizzle-orm/pg-core";
 import { DRIZZLE } from "../../../database/database.constants";
@@ -259,7 +260,7 @@ export class DrizzleBranchRepository implements BranchRepository {
         return null;
       }
 
-      const hitoId = await this.insertarHito(tx, { ramaId: id, tipo: "Archivo", date: today(), status: updated.status, observaciones: motivo, autorId: userId });
+      const hitoId = await this.insertarHito(tx, { ramaId: id, tipo: "Archivo", date: hoyArgentina(), status: updated.status, observaciones: motivo, autorId: userId });
       const application = await this.exigirRama(tx, id, userId);
 
       return {
@@ -273,11 +274,12 @@ export class DrizzleBranchRepository implements BranchRepository {
 
   async addHito(id: string, userId: string, hito: NuevoHito): Promise<AddHitoResult | null> {
     return this.db.transaction(async (tx) => {
-      // The update goes first: it locks the branch, so that it cannot be archived before the Hito is in.
+      // The update goes first: it locks the branch and checks it again (invariant 9), so that a request that lost the
+      // race to an archiving or to the end of the process writes nothing.
       const [owned] = await tx
         .update(applications)
         .set({ status: hito.status, lastUpdated: today() })
-        .where(and(eq(applications.id, id), this.gestionadaPor(userId), eq(applications.archived, false)))
+        .where(and(eq(applications.id, id), this.gestionadaPor(userId), eq(applications.archived, false), notInArray(applications.status, [...TERMINAL_STATUSES])))
         .returning({ usuarioId: applications.usuarioId, recruiterUsuarioId: applications.recruiterUsuarioId });
 
       if (!owned) {
@@ -575,7 +577,13 @@ export class DrizzleBranchRepository implements BranchRepository {
     const timelines = new Map<string, Hito[]>();
 
     for (const { fila, autorNombre } of rows) {
-      const dueno = duenos.get(fila.ramaId) ?? "";
+      const dueno = duenos.get(fila.ramaId);
+
+      // With no owner to compare against, the other party could read the owner's texts, so the read stops.
+      if (!dueno) {
+        throw new Error(`Failed to resolve the owner of branch ${fila.ramaId}`);
+      }
+
       const hito = this.toHito(fila, autorNombre);
 
       // Left out here, so that a text the caller may not read never leaves the API (invariant 25).

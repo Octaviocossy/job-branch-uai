@@ -1,11 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
-import { type Application, type CreateHitoInput, ESTADO_DE_HITO } from "@repo/models";
+import { type Application, type CreateHitoInput, ESTADO_DE_HITO, TERMINAL_STATUSES } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { BRANCH_REPOSITORY, type BranchRepository } from "../../domain/branch.repository";
 import { PostulacionArchivadaError, PostulacionFinalizadaError } from "../../domain/errors/postulacion.errors";
 import { HITO_CREATED_EVENT, type HitoCreatedEvent } from "../../domain/events/hito-created.event";
-import { TERMINAL_STATUSES } from "../../domain/terminal-statuses";
 
 @Injectable()
 export class AddHitoUseCase {

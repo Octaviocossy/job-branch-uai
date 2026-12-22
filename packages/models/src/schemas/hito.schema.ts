@@ -6,6 +6,9 @@ export type ApplicationStatus = z.infer<typeof applicationStatusSchema>;
 
 export const PIPELINE_STAGES: ApplicationStatus[] = ["Enviado", "RRHH", "Entrevista Técnica", "Oferta", "Rechazado"];
 
+/** Statuses that end a process. Archiving is not one of them: it is a flag on the Application, which keeps its status. */
+export const TERMINAL_STATUSES: ApplicationStatus[] = ["Oferta", "Rechazado"];
+
 /** What happened. The four recorded by hand move the Application; the system's own actions write the rest. */
 export const hitoTipoSchema = z.enum(["Postulación", "RRHH", "Entrevista Técnica", "Oferta", "Candidato Rechazado", "Archivo", "Asignación de responsable", "Reactivación"]);
 

@@ -8,8 +8,8 @@ import { renderWithClient } from "@/test/test-utils";
 vi.mock("@/services/applications.service", () => ({ applications_service: { archive: vi.fn() } }));
 
 import { applications_service } from "@/services/applications.service";
-import { AVISO_TEXTO_PRIVADO } from "./add-hito-form";
 import { ArchiveBranchDialog } from "./archive-branch-dialog";
+import { AVISO_TEXTO_PRIVADO } from "./aviso-texto-privado";
 
 const EXTERNA = application();
 

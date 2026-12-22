@@ -15,7 +15,8 @@ vi.mock("@/services/auth.service", () => ({ auth_service: { me: vi.fn(), login: 
 
 import { applications_service } from "@/services/applications.service";
 import { auth_service } from "@/services/auth.service";
-import { AddHitoForm, AVISO_TEXTO_PRIVADO } from "./add-hito-form";
+import { AddHitoForm } from "./add-hito-form";
+import { AVISO_TEXTO_PRIVADO } from "./aviso-texto-privado";
 
 const EXTERNA = application();
 const PUBLICADA = application({ responsable: RECLUTADORA, puedeGestionar: true });

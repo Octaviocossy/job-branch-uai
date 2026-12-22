@@ -10,7 +10,7 @@ import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
 import { CreateBranchDialog } from "@/features/branches/create-branch-dialog";
 import { useApplications } from "@/hooks/use-applications";
 import { usePermissions } from "@/hooks/use-permissions";
-import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
+import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES, TERMINAL_STATUSES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
@@ -177,7 +177,7 @@ interface BranchCardProps {
 function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
   const { canDo } = usePermissions();
   const daysSince = differenceInDays(new Date(), new Date(app.lastUpdated));
-  const isGhosting = daysSince >= 7 && !app.archived && app.status !== "Oferta" && app.status !== "Rechazado";
+  const isGhosting = daysSince >= 7 && !app.archived && !TERMINAL_STATUSES.includes(app.status);
   const visibleStages: ApplicationStatus[] = PIPELINE_STAGES.filter((s) => s !== "Rechazado");
   const stageIdx = visibleStages.indexOf(app.status);
 

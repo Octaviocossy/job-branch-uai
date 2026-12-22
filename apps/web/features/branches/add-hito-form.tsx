@@ -9,15 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { AVISO_TEXTO_PRIVADO } from "@/features/branches/aviso-texto-privado";
 import { useAddHito } from "@/hooks/use-add-hito";
 import { usePermissions } from "@/hooks/use-permissions";
-import { type Application, type ApplicationStatus, type CreateHitoInput, createHitoSchema, EResult, hitoTipoRegistrableSchema } from "@/models";
+import { type Application, type CreateHitoInput, createHitoSchema, EResult, hitoTipoRegistrableSchema, TERMINAL_STATUSES } from "@/models";
 import { diaLocal } from "@/utilities/date.utility";
-
-const TERMINAL_STATUSES: ApplicationStatus[] = ["Oferta", "Rechazado"];
-
-/** On a published branch the text of a Hito never reaches the other party. */
-export const AVISO_TEXTO_PRIVADO = "Solo lo ves vos y quien quede a cargo del proceso; el candidato no.";
 
 /** The toggle that opens the form, offered only to whoever works on an open branch. */
 export function AddHitoForm({ app }: { app: Application }) {

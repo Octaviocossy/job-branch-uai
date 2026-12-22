@@ -1,12 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ApplicationStatus, CreateRecordatorioInput, Recordatorio, RecordatorioEstado, Recruiter } from "@repo/models";
+import { type ApplicationStatus, type CreateRecordatorioInput, type Recordatorio, type RecordatorioEstado, type Recruiter, TERMINAL_STATUSES } from "@repo/models";
 import { and, eq, notInArray, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { applications, empresas, recordatorios, vacantes } from "../../../database/schema/index";
 import type { FollowupBranch, FollowupRepository } from "../domain/followup.repository";
-
-const INACTIVE_BRANCH_STATUSES: string[] = ["Oferta", "Rechazado"];
 
 @Injectable()
 export class DrizzleFollowupRepository implements FollowupRepository {
@@ -37,7 +35,7 @@ export class DrizzleFollowupRepository implements FollowupRepository {
       .from(applications)
       .innerJoin(vacantes, eq(applications.vacanteId, vacantes.id))
       .innerJoin(empresas, eq(vacantes.empresaId, empresas.id))
-      .where(and(filtro, eq(applications.archived, false), notInArray(applications.status, INACTIVE_BRANCH_STATUSES)));
+      .where(and(filtro, eq(applications.archived, false), notInArray(applications.status, [...TERMINAL_STATUSES])));
 
     return rows.map(toFollowupBranch);
   }

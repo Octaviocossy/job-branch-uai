@@ -1,9 +1,9 @@
 import "dotenv/config";
+import { type ApplicationStatus, TERMINAL_STATUSES } from "@repo/models";
 import bcrypt from "bcrypt";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { TERMINAL_STATUSES } from "../modules/branches/domain/terminal-statuses";
 import { insertarPersonaConRaices } from "../modules/persona/infrastructure/drizzle-persona.repository";
 import { crearFactories } from "../modules/security/application/factories/matriz-permisos.factory";
 import { SincronizarMatrizUseCase } from "../modules/security/application/use-cases/sincronizar-matriz.use-case";
@@ -442,7 +442,7 @@ async function seedApplications(db: Executor, usuarioId: string, cvVersionsByNam
       }
     }
 
-    if (!rama.archived && !TERMINAL_STATUSES.includes(rama.status as (typeof TERMINAL_STATUSES)[number])) {
+    if (!rama.archived && !TERMINAL_STATUSES.includes(rama.status as ApplicationStatus)) {
       await db.insert(schema.recordatorios).values({
         ramaId: rama.id,
         fechaVencimiento: addDays(application.lastUpdated, FOLLOWUP_DUE_DAYS),

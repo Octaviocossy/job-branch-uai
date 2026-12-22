@@ -47,7 +47,7 @@ export interface BranchRepository {
   agregarCandidato(recruiterId: string, vacanteId: string, postulanteId: string): Promise<AddHitoResult>;
   /** Flags the branch as archived, keeping its status; null when the caller does not manage it or it is archived already. */
   archive(id: string, userId: string, motivo: string): Promise<ArchiveResult | null>;
-  /** Null when the caller does not manage the branch or it is archived. */
+  /** Null when the caller does not manage the branch, it is archived or its process has ended. */
   addHito(id: string, userId: string, hito: NuevoHito): Promise<AddHitoResult | null>;
   addFeedback(branchId: string, hitoId: string, userId: string, input: CreateFeedbackInput): Promise<Feedback | null>;
 }

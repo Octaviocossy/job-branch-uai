@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { applications, cvVersions, empresas, hitos, usuarios, vacantes } from "../../../database/schema/index";
+import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { NuevoHito } from "../domain/branch.repository";
 import { CvNoDisponibleError, DestinoDeClonInvalidoError } from "../domain/errors/postulacion.errors";
 import { DrizzleBranchRepository } from "./drizzle-branch.repository";
@@ -223,7 +224,13 @@ describe("DrizzleBranchRepository", () => {
       expect(archived?.application).toMatchObject({ archived: true, status: "RRHH", lastUpdated: hoy() });
       expect(archived?.application.timeline).toHaveLength(2);
       expect(archived?.hito).toEqual(archived?.application.timeline.at(-1));
-      expect(archived?.hito).toMatchObject({ tipo: "Archivo", status: "RRHH", observaciones: "Acepté otra oferta", emisor: { usuarioId: userId, nombre: "Demo" } });
+      expect(archived?.hito).toMatchObject({
+        tipo: "Archivo",
+        date: hoyArgentina(),
+        status: "RRHH",
+        observaciones: "Acepté otra oferta",
+        emisor: { usuarioId: userId, nombre: "Demo" },
+      });
     });
 
     it("takes neither another hito nor a second archiving once archived", async () => {
@@ -233,6 +240,14 @@ describe("DrizzleBranchRepository", () => {
       await expect(repo.addHito(branch.id, userId, hitoRrhh)).resolves.toBeNull();
       await expect(repo.archive(branch.id, userId, "Otro motivo")).resolves.toBeNull();
       await expect(repo.findById(branch.id, userId)).resolves.toMatchObject({ status: "Enviado", timeline: [{ tipo: "Postulación" }, { tipo: "Archivo" }] });
+    });
+
+    it.each(["Oferta", "Rechazado"] as const)("takes no hito once the process ended in %s, even past the use case's check", async (status) => {
+      const branch = await repo.create(userId, baseInput());
+      await repo.addHito(branch.id, userId, { ...hitoRrhh, status });
+
+      await expect(repo.addHito(branch.id, userId, hitoRrhh)).resolves.toBeNull();
+      await expect(repo.findById(branch.id, userId)).resolves.toMatchObject({ status, timeline: [{ tipo: "Postulación" }, { status }] });
     });
 
     it("addHito appends exactly the created hito, with the server's date as the branch's last update", async () => {

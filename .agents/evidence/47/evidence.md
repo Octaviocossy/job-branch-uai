@@ -14,19 +14,23 @@ Not captured — needs migration 0010_hito_audit (and 0011_hito_drop_note). Thes
 
 ## Backend
 
-The returns below come from a throwaway invocation of the use cases and of `puedeLeer` over a repository double, deleted after the capture.
+The returns below come from a throwaway script, deleted after the capture, that ran the real use cases and the Drizzle repository against a disposable Postgres container holding made-up data. The container was removed afterwards; no shared database was touched. Objects are written on fewer lines.
 
 ### Recording a Hito (`AddHitoUseCase`, behind `POST /branches/:id/hitos`)
 
 - Test: `AddHitoUseCase`, its 12 cases — `pnpm --filter api exec vitest run -c vitest.config.ts src/modules/branches/application/use-cases/add-hito.use-case.spec.ts --reporter=verbose` — passed
-- Returned for a `Candidato Rechazado` on an open branch, then for the three refusals (`null` is the controller's 404):
+- Returned: the new Hito, then each refusal (`null` is the controller's 404):
 
   ```
-    event hito.created
-  add-hito: {"status":"Rechazado"}
-  add-hito on a finished process refused: POSTULACION_FINALIZADA "El proceso ya terminó: no admite nuevos hitos."
-  add-hito on an archived branch refused: POSTULACION_ARCHIVADA "Esta postulación está archivada."
-  add-hito by the other party: null
+  add-hito: status=RRHH
+  { "tipo": "RRHH", "date": "2026-12-22", "status": "RRHH", "daysInStage": 0,
+    "registradoEn": "2026-12-22T06:08:07.242Z", "observaciones": "Buena comunicación",
+    "emisor": { "usuarioId": "00000000-0000-4000-8000-000000000002", "nombre": "Rita Recruiter" } }
+  add-hito by the Postulante: null
+  add-hito once archived: POSTULACION_ARCHIVADA "Esta postulación está archivada."
+  add-hito on a finished process: POSTULACION_FINALIZADA "El proceso ya terminó: no admite nuevos hitos."
+  repository write that skips the use case's check: null
+  status afterwards: Rechazado
   ```
 
 ### Archiving (`ArchiveBranchUseCase`, behind `POST /branches/:id/archive`)
@@ -35,24 +39,47 @@ The returns below come from a throwaway invocation of the use cases and of `pued
 - Returned for a branch in `RRHH`, then for one archived already:
 
   ```
-    event branch.archived hitoId=h3
-  archive-branch: {"status":"RRHH","archived":true}
-  archive-branch twice refused: POSTULACION_ARCHIVADA "Esta postulación está archivada."
+  archive-branch: status=RRHH archived=true
+  { "tipo": "Archivo", "date": "2026-12-22", "status": "RRHH",
+    "registradoEn": "2026-12-22T06:08:07.251Z", "observaciones": "Búsqueda cancelada",
+    "emisor": { "usuarioId": "00000000-0000-4000-8000-000000000002", "nombre": "Rita Recruiter" } }
+  archive-branch twice: POSTULACION_ARCHIVADA "Esta postulación está archivada."
   ```
 
-### Who reads a Hito's text (`puedeLeer`)
+### Who reads a Hito's text
 
 - Test: `puedeLeer`, its 18 cases — `pnpm --filter api exec vitest run -c vitest.config.ts src/modules/branches/domain/visibilidad-hito.spec.ts --reporter=verbose` — passed
-- Returned:
+- Returned by the repository for the same branch, to each party:
 
   ```
-  written by the Postulante: Postulante reads=true Recruiter reads=false
-  written by the Recruiter: Postulante reads=false Recruiter reads=true
-  written by SYSTEM: Postulante reads=true Recruiter reads=true
-  written by the Recruiter (Asignación de responsable): Postulante reads=true Recruiter reads=true
+  Postulante reads:
+    Postulación · Pat Postulante · (no text)
+    Asignación de responsable · SYSTEM · Responsable: Rita Recruiter, quien publicó la vacante.
+    RRHH · Rita Recruiter · (no text)
+    Archivo · Rita Recruiter · (no text)
+  Recruiter reads:
+    Postulación · Pat Postulante · (no text)
+    Asignación de responsable · SYSTEM · Responsable: Rita Recruiter, quien publicó la vacante.
+    RRHH · Rita Recruiter · Buena comunicación
+    Archivo · Rita Recruiter · Búsqueda cancelada
   ```
 
-Not observed: that the SQL keeps the status when archiving, orders two Hitos of one transaction and leaves the other party's text out of what the API returns. The adapter and end-to-end tests for that are written and were not run (they need the test Postgres). Neither migration was applied to any database, and the seed was type-checked but not run.
+### Rows written before the migration
+
+- Test: none — rows of the old shape were inserted after `0009`, then `0010_hito_audit` and `0011_hito_drop_note` ran over them in one transaction
+- Returned by the repository:
+
+  ```
+  branch archived before the migration: status=RRHH archived=true
+    2024-02-15 · Postulación · Enviado · Pat Postulante · (no text)
+    2024-02-20 · RRHH · RRHH · Pat Postulante · Nota del postulante
+    2024-03-01 · Archivo · RRHH · Pat Postulante · (no text)
+    2024-03-01 · Archivo · RRHH · Pat Postulante · (no text)
+  published branch from before, Postulante reads: [null,"Texto viejo del postulante",null]
+  published branch from before, Recruiter reads: [null,null,"Motivo del recruiter"]
+  ```
+
+Not observed: the HTTP routes, so what the API returns is still to be proven. The adapter and end-to-end tests are written and were not run; they are to run before the epic is merged. The seed was type-checked but not run.
 
 ## Database
 
@@ -76,5 +103,5 @@ erDiagram
   }
 ```
 
-- Not in the diagram: `registrado_en` defaults to `clock_timestamp()`; `0010_hito_audit` fills a null `tipo` with `Postulación` before requiring it. No index, policy, function or trigger changes.
+- Not in the diagram: `registrado_en` defaults to `clock_timestamp()`. Before requiring `tipo`, `0010_hito_audit` rewrites existing rows: server time from the execution date, a missing issuer set to the branch's Postulante, a type, and the old `Archivado` status replaced by the previous one with `archived` set. No index, policy, function or trigger changes.
 - Totals: Tables 20→20 · columns 142→142 · indexes 5→5 · unique 8→8

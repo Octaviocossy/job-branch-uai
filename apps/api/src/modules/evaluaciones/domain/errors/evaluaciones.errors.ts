@@ -103,6 +103,31 @@ export class RespuestaInvalidaError extends EvaluacionesError {
   }
 }
 
+/** It is not an answered code item of this evaluation: nobody scores it by hand. */
+export class RespuestaNoCorregibleError extends EvaluacionesError {
+  readonly codigo = "RESPUESTA_NO_CORREGIBLE";
+
+  constructor() {
+    super("Ese ítem no se corrige a mano");
+  }
+}
+
+export class PuntajeFueraDeRangoError extends EvaluacionesError {
+  readonly codigo = "PUNTAJE_FUERA_DE_RANGO";
+
+  constructor(maximo: number) {
+    super(`El puntaje tiene que estar entre 0 y ${maximo}`);
+  }
+}
+
+export class CorreccionIncompletaError extends EvaluacionesError {
+  readonly codigo = "CORRECCION_INCOMPLETA";
+
+  constructor(pendientes: number) {
+    super(pendientes === 1 ? "Falta corregir 1 ítem de código" : `Falta corregir ${pendientes} ítems de código`);
+  }
+}
+
 /** The attempt could no longer be acted on: its time or its branch ran out first. `estado` is where that left it. */
 export class IntentoCerradoError extends EvaluacionesError {
   readonly codigo = "INTENTO_CERRADO";

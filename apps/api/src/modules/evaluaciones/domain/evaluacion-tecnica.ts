@@ -1,10 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { type Evaluacion, type EvaluacionEstado, type HitoDeEvaluacionTipo, type Intento, TERMINAL_STATUSES } from "@repo/models";
+import { type Correccion, type Evaluacion, type EvaluacionEstado, type HitoDeEvaluacionTipo, type Intento, type ItemCorreccion, TERMINAL_STATUSES } from "@repo/models";
 import { fechaHoraArgentina } from "../../../shared/time/fecha-argentina";
-import { FechaLimiteInvalidaError, IntentoCerradoError, PlantillaNoActivaError, RespuestaInvalidaError } from "./errors/evaluaciones.errors";
+import { CorreccionManual } from "./correccion-manual";
+import {
+  CorreccionIncompletaError,
+  FechaLimiteInvalidaError,
+  IntentoCerradoError,
+  PlantillaNoActivaError,
+  PuntajeFueraDeRangoError,
+  RespuestaInvalidaError,
+  RespuestaNoCorregibleError,
+} from "./errors/evaluaciones.errors";
 import { type EstadoEvaluacion, estadoDe } from "./estado-evaluacion";
 import type { RamaDeEvaluacion } from "./evaluaciones.repository";
 import type { PlantillaTest } from "./plantilla-test";
+import { PreguntaCodigo } from "./pregunta";
 import { RespuestaCandidato } from "./respuesta-candidato";
 
 /** A Hito of its branch that an evaluation asks to have recorded. */
@@ -49,6 +59,13 @@ export interface Asignacion {
   plantilla: PlantillaTest;
   recruiterUsuarioId: string;
   fechaLimite: Date;
+}
+
+/** What a Recruiter enters to score one code item. */
+export interface Calificacion {
+  puntaje: number;
+  observaciones: string;
+  evaluadorId: string;
 }
 
 /** One assignment of a PlantillaTest to a branch (RF22): its deadline, its single attempt and its verdict. */
@@ -246,10 +263,35 @@ export class EvaluacionTecnica {
     this.emitirVeredicto(momento, null);
   }
 
+  /** Scores one answered code item, or scores it again: until the verdict it is a draft (RF24). */
+  calificar(respuestaId: string, { puntaje, observaciones, evaluadorId }: Calificacion, ahora: Date): void {
+    this.estadoActual = this.estadoActual.calificar();
+    const respuesta = [...this.respuestas.values()].find((candidata) => candidata.id === respuestaId);
+    const pregunta = this.props.plantilla.datos.preguntas.find((candidata) => candidata.id === respuesta?.preguntaId);
+
+    if (!respuesta?.requiereRevision || !pregunta) {
+      throw new RespuestaNoCorregibleError();
+    }
+
+    if (puntaje < 0 || puntaje > pregunta.puntaje) {
+      throw new PuntajeFueraDeRangoError(pregunta.puntaje);
+    }
+
+    const id = respuesta.correccion?.id ?? randomUUID();
+    respuesta.aplicarCorreccion(new CorreccionManual({ id, evaluadorId, fechaCorreccion: ahora, observaciones, puntajeAjustado: puntaje }));
+    this.respuestasCambiadas.add(respuesta.preguntaId);
+  }
+
   /** Adds up the scores against the template's cut. `evaluadorId` is null when no person had to score anything. */
   emitirVeredicto(momento: Date, evaluadorId: string | null): void {
-    this.estadoActual = this.estadoActual.emitirVeredicto();
+    const siguiente = this.estadoActual.emitirVeredicto();
+    const pendientes = [...this.respuestas.values()].filter((respuesta) => respuesta.requiereRevision && !respuesta.correccion).length;
 
+    if (pendientes > 0) {
+      throw new CorreccionIncompletaError(pendientes);
+    }
+
+    this.estadoActual = siguiente;
     const { titulo, puntajeAprobacion } = this.props.plantilla.datos;
     const puntaje = [...this.respuestas.values()].reduce((total, respuesta) => total + (respuesta.puntajeAsignado ?? 0), 0);
     const aprobada = puntaje >= puntajeAprobacion;
@@ -317,6 +359,52 @@ export class EvaluacionTecnica {
       empresa,
       segundosRestantes: this.tiempoRestante(ahora),
       preguntas: preguntas.map((pregunta) => pregunta.toIntento(this.respuestas.get(pregunta.id)?.contenido ?? null)),
+    };
+  }
+
+  /**
+   * As whoever scores it reads it: the answered code items with their rubrics and what was scored so far, and what the
+   * system scored on its own. `evaluadores` names, by its Usuario, whoever scored each item.
+   */
+  toCorreccion(rama: RamaDeEvaluacion, lectorId: string, evaluadores: ReadonlyMap<string, string>): Correccion {
+    const items: ItemCorreccion[] = [];
+    let maximoDeItems = 0;
+    let corregido = 0;
+
+    for (const pregunta of this.props.plantilla.datos.preguntas) {
+      const respuesta = this.respuestas.get(pregunta.id);
+
+      if (!(pregunta instanceof PreguntaCodigo) || !respuesta?.requiereRevision) {
+        continue;
+      }
+
+      const { correccion } = respuesta;
+      maximoDeItems += pregunta.puntaje;
+      corregido += correccion?.puntajeAjustado ?? 0;
+      items.push({
+        respuestaId: respuesta.id,
+        enunciado: pregunta.enunciado,
+        tecnologia: pregunta.tecnologia,
+        lenguaje: pregunta.lenguaje,
+        rubrica: pregunta.rubrica,
+        contenido: respuesta.contenido,
+        puntajeMaximo: pregunta.puntaje,
+        correccion: correccion && {
+          puntaje: correccion.puntajeAjustado,
+          observaciones: correccion.observaciones,
+          evaluador: evaluadores.get(correccion.evaluadorId) ?? "",
+          fecha: correccion.fechaCorreccion.toISOString(),
+        },
+      });
+    }
+
+    const obtenido = [...this.respuestas.values()].reduce((total, respuesta) => total + (respuesta.requiereRevision ? 0 : (respuesta.puntajeAsignado ?? 0)), 0);
+
+    return {
+      evaluacion: this.toModel(rama, lectorId),
+      automatico: { obtenido, maximo: this.props.puntajeMaximo - maximoDeItems },
+      puntajeParcial: obtenido + corregido,
+      items,
     };
   }
 

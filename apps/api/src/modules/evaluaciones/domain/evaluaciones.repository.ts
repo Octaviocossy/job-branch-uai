@@ -41,6 +41,8 @@ export interface RepositorioEvaluaciones {
   /** Those of the branches the Usuario is a party to, or of one of them, the latest assigned first. */
   listar(usuarioId: string, ramaId?: string): Promise<EvaluacionConRama[]>;
   buscarPorRama(ramaId: string): Promise<EvaluacionTecnica[]>;
+  /** The names, by Usuario id, of whoever scored an item of the evaluation. */
+  nombresDeEvaluadores(evaluacionId: string): Promise<Map<string, string>>;
   /**
    * Ids of the evaluations the sweep has to close: not started by their deadline, being taken past the end of their
    * attempt, or unfinished and assigned before their branch last closed, even if it is open again.

@@ -79,7 +79,7 @@ function Detalle({ evaluacion }: { evaluacion: Evaluacion }) {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {!puedeCorregir && <Rendir evaluacion={evaluacion} />}
+          {puedeCorregir ? <Corregir evaluacion={evaluacion} /> : <Rendir evaluacion={evaluacion} />}
           {canOpen(rama) && (
             <Button asChild variant="outline" size="sm">
               <Link href={rama}>Ver rama</Link>
@@ -109,6 +109,23 @@ function Resultado({ evaluacion }: { evaluacion: Evaluacion }) {
   }
 
   return null;
+}
+
+/** The responsible Recruiter's way into the correction: to score it, or to read what was scored. */
+function Corregir({ evaluacion }: { evaluacion: Evaluacion }) {
+  const { id, estado, fechaVeredicto } = evaluacion;
+  const { canDo } = usePermissions();
+  const pendiente = estado === "PendienteRevision";
+
+  if ((!pendiente && fechaVeredicto === null) || !canDo("viewCorreccion")) {
+    return null;
+  }
+
+  return (
+    <Button asChild size="sm" variant={pendiente ? "default" : "outline"}>
+      <Link href={`/evaluaciones/${id}/correccion`}>{pendiente ? "Corregir" : "Ver corrección"}</Link>
+    </Button>
+  );
 }
 
 /** The Postulante's way into the attempt: starting it, or going back to the one in progress. */

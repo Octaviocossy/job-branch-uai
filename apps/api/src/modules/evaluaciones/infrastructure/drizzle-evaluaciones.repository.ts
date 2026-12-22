@@ -3,8 +3,21 @@ import { type ApplicationStatus, evaluacionEstadoSchema, TERMINAL_STATUSES, type
 import { and, desc, eq, exists, getTableColumns, gt, inArray, isNotNull, lt, lte, max, not, or, type SQL, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import { applications, empresas, evaluacionesTecnicas, hitos, plantillasTest, recordatorios, respuestasCandidato, usuarios, vacantes } from "../../../database/schema/index";
+import {
+  applications,
+  correccionesManuales,
+  empresas,
+  evaluacionesTecnicas,
+  hitos,
+  plantillasTest,
+  recordatorios,
+  respuestasCandidato,
+  usuarios,
+  vacantes,
+} from "../../../database/schema/index";
+import { Cipher } from "../../../shared/crypto/cipher";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
+import { CorreccionManual } from "../domain/correccion-manual";
 import { estadoDe } from "../domain/estado-evaluacion";
 import { ANTICIPACION_RECORDATORIO_MS, EvaluacionTecnica } from "../domain/evaluacion-tecnica";
 import type { EvaluacionConRama, RamaDeEvaluacion, RepositorioEvaluaciones } from "../domain/evaluaciones.repository";
@@ -78,23 +91,32 @@ async function cargarRamas(db: Conexion, ids: readonly string[]): Promise<Map<st
   );
 }
 
-/** The answers of each of the given evaluations, by its id. */
-async function cargarRespuestas(db: Conexion, ids: readonly string[]): Promise<Map<string, RespuestaCandidato[]>> {
+/** The row of a CorreccionManual as the domain holds it, its observations in clear. */
+function correccionDe(cipher: Cipher, fila: typeof correccionesManuales.$inferSelect): CorreccionManual {
+  const { id, evaluadorUsuarioId, fechaCorreccion, observaciones, puntajeAjustado } = fila;
+
+  return new CorreccionManual({ id, evaluadorId: evaluadorUsuarioId, fechaCorreccion, observaciones: cipher.decryptText(observaciones), puntajeAjustado });
+}
+
+/** The answers of each of the given evaluations, by its id, each with its correction. */
+async function cargarRespuestas(db: Conexion, cipher: Cipher, ids: readonly string[]): Promise<Map<string, RespuestaCandidato[]>> {
   const filas = await db
-    .select()
+    .select({ respuesta: getTableColumns(respuestasCandidato), correccion: getTableColumns(correccionesManuales) })
     .from(respuestasCandidato)
+    .leftJoin(correccionesManuales, eq(correccionesManuales.respuestaId, respuestasCandidato.id))
     .where(inArray(respuestasCandidato.evaluacionId, [...ids]));
   const porEvaluacion = new Map<string, RespuestaCandidato[]>(ids.map((id) => [id, []]));
 
-  for (const { evaluacionId, ...fila } of filas) {
-    porEvaluacion.get(evaluacionId)?.push(new RespuestaCandidato(fila));
+  for (const { respuesta, correccion } of filas) {
+    const { evaluacionId, ...datos } = respuesta;
+    porEvaluacion.get(evaluacionId)?.push(new RespuestaCandidato({ ...datos, correccion: correccion && correccionDe(cipher, correccion) }));
   }
 
   return porEvaluacion;
 }
 
 /** Rebuilds the evaluations of the given rows, each with the template it was assigned from and its answers. */
-async function cargarEvaluaciones(db: Conexion, filas: readonly FilaEvaluacion[]): Promise<EvaluacionTecnica[]> {
+async function cargarEvaluaciones(db: Conexion, cipher: Cipher, filas: readonly FilaEvaluacion[]): Promise<EvaluacionTecnica[]> {
   if (filas.length === 0) {
     return [];
   }
@@ -107,6 +129,7 @@ async function cargarEvaluaciones(db: Conexion, filas: readonly FilaEvaluacion[]
 
   const respuestas = await cargarRespuestas(
     db,
+    cipher,
     filas.map((fila) => fila.id),
   );
 
@@ -116,8 +139,8 @@ async function cargarEvaluaciones(db: Conexion, filas: readonly FilaEvaluacion[]
 }
 
 /** Each evaluation of the given rows with its branch, in the same order. */
-async function conSusRamas(db: Conexion, filas: readonly FilaEvaluacion[]): Promise<EvaluacionConRama[]> {
-  const evaluaciones = await cargarEvaluaciones(db, filas);
+async function conSusRamas(db: Conexion, cipher: Cipher, filas: readonly FilaEvaluacion[]): Promise<EvaluacionConRama[]> {
+  const evaluaciones = await cargarEvaluaciones(db, cipher, filas);
   const ramas = await cargarRamas(db, [...new Set(filas.map((fila) => fila.ramaId))]);
 
   return evaluaciones.map((evaluacion) => ({ evaluacion, rama: ramas.get(evaluacion.datos.ramaId) as RamaDeEvaluacion }));
@@ -141,19 +164,28 @@ async function guardarHitos(tx: Transaccion, evaluacion: EvaluacionTecnica, rama
   }
 }
 
-/** Writes the answers the evaluation changed; a cleared one loses its row. */
-async function guardarRespuestas(tx: Transaccion, evaluacion: EvaluacionTecnica): Promise<void> {
+/** Writes the answers the evaluation changed, each with its correction; a cleared one loses its row. */
+async function guardarRespuestas(tx: Transaccion, cipher: Cipher, evaluacion: EvaluacionTecnica): Promise<void> {
   for (const { preguntaId, respuesta } of evaluacion.tomarRespuestas()) {
     if (!respuesta) {
       await tx.delete(respuestasCandidato).where(and(eq(respuestasCandidato.evaluacionId, evaluacion.id), eq(respuestasCandidato.preguntaId, preguntaId)));
       continue;
     }
 
-    const { id, ...datos } = respuesta.datos;
+    const { id, correccion: _aparte, ...datos } = respuesta.datos;
     await tx
       .insert(respuestasCandidato)
       .values({ id, evaluacionId: evaluacion.id, ...datos })
       .onConflictDoUpdate({ target: [respuestasCandidato.evaluacionId, respuestasCandidato.preguntaId], set: datos });
+
+    if (respuesta.correccion) {
+      const { id: correccionId, evaluadorId, observaciones, ...resto } = respuesta.correccion.datos;
+      const fila = { ...resto, evaluadorUsuarioId: evaluadorId, observaciones: cipher.encryptText(observaciones) };
+      await tx
+        .insert(correccionesManuales)
+        .values({ id: correccionId, respuestaId: id, ...fila })
+        .onConflictDoUpdate({ target: correccionesManuales.respuestaId, set: fila });
+    }
   }
 }
 
@@ -163,7 +195,10 @@ async function guardarRespuestas(tx: Transaccion, evaluacion: EvaluacionTecnica)
  */
 @Injectable()
 export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
-  constructor(@Inject(DRIZZLE) private readonly db: Database) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Database,
+    private readonly cipher: Cipher,
+  ) {}
 
   async agregar(
     ramaId: string,
@@ -182,7 +217,7 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
         return null;
       }
 
-      const existentes = await cargarEvaluaciones(tx, await tx.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.ramaId, ramaId)));
+      const existentes = await cargarEvaluaciones(tx, this.cipher, await tx.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.ramaId, ramaId)));
       const evaluacion = crear(rama, plantilla, existentes);
       // A new one has no answers.
       const { plantilla: asignada, respuestas: _sinRespuestas, ...datos } = evaluacion.datos;
@@ -213,7 +248,7 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
 
       await tx.select({ id: applications.id }).from(applications).where(eq(applications.id, encontrada.ramaId)).for("update");
       const filas = await tx.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.id, id)).for("update");
-      const [hallada] = await conSusRamas(tx, filas);
+      const [hallada] = await conSusRamas(tx, this.cipher, filas);
 
       if (!hallada) {
         return null;
@@ -223,7 +258,7 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
       cambio(evaluacion, rama);
       const { estado, fechaInicio, fechaEntrega, fechaVeredicto, puntajeObtenido, aprobada } = evaluacion.datos;
       await tx.update(evaluacionesTecnicas).set({ estado, fechaInicio, fechaEntrega, fechaVeredicto, puntajeObtenido, aprobada }).where(eq(evaluacionesTecnicas.id, id));
-      await guardarRespuestas(tx, evaluacion);
+      await guardarRespuestas(tx, this.cipher, evaluacion);
       await guardarHitos(tx, evaluacion, rama);
 
       return { evaluacion, rama };
@@ -232,7 +267,7 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
 
   async buscarPorId(id: string): Promise<EvaluacionConRama | null> {
     const filas = await this.db.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.id, id));
-    const [hallada] = await conSusRamas(this.db, filas);
+    const [hallada] = await conSusRamas(this.db, this.cipher, filas);
 
     return hallada ?? null;
   }
@@ -245,11 +280,22 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
       .where(and(or(eq(applications.usuarioId, usuarioId), eq(applications.recruiterUsuarioId, usuarioId)), ramaId === undefined ? undefined : eq(applications.id, ramaId)))
       .orderBy(desc(evaluacionesTecnicas.fechaAsignacion));
 
-    return conSusRamas(this.db, filas);
+    return conSusRamas(this.db, this.cipher, filas);
   }
 
   async buscarPorRama(ramaId: string): Promise<EvaluacionTecnica[]> {
-    return cargarEvaluaciones(this.db, await this.db.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.ramaId, ramaId)));
+    return cargarEvaluaciones(this.db, this.cipher, await this.db.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.ramaId, ramaId)));
+  }
+
+  async nombresDeEvaluadores(evaluacionId: string): Promise<Map<string, string>> {
+    const filas = await this.db
+      .select({ id: usuarios.id, nombre: usuarios.nombreCompleto })
+      .from(correccionesManuales)
+      .innerJoin(respuestasCandidato, eq(correccionesManuales.respuestaId, respuestasCandidato.id))
+      .innerJoin(usuarios, eq(correccionesManuales.evaluadorUsuarioId, usuarios.id))
+      .where(eq(respuestasCandidato.evaluacionId, evaluacionId));
+
+    return new Map(filas.map(({ id, nombre }) => [id, nombre]));
   }
 
   async buscarPorCerrar(ahora: Date): Promise<string[]> {
@@ -303,7 +349,7 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
         ),
       );
 
-    return conSusRamas(this.db, filas);
+    return conSusRamas(this.db, this.cipher, filas);
   }
 
   async tecnologiasDeRama(ramaId: string, recruiterId: string): Promise<Tecnologia[] | null> {

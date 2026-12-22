@@ -175,6 +175,13 @@ export const makeRepositorioEvaluaciones = (
     // Every evaluation is a candidate: what closes each one is decided by the evaluation itself.
     buscarPorCerrar: vi.fn(async () => evaluaciones.map((evaluacion) => evaluacion.id)),
     reclamarRecordatorios: vi.fn(async () => []),
+    nombresDeEvaluadores: vi.fn(
+      async () =>
+        new Map([
+          ["recruiter-1", "Bruno Sosa"],
+          ["recruiter-2", "Carla Díaz"],
+        ]),
+    ),
     tecnologiasDeRama: vi.fn(async (ramaId, recruiterId) => (rama !== null && rama.id === ramaId && rama.recruiterUsuarioId === recruiterId ? (["React"] as const).slice() : null)),
     ...overrides,
   };

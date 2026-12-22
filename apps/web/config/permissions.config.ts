@@ -34,6 +34,7 @@ export const ROUTE_PERMISSIONS = [
   { route: "/evaluaciones", codigoAccion: "evaluacion.list" },
   { route: "/evaluaciones/[id]", codigoAccion: "evaluacion.view" },
   { route: "/evaluaciones/[id]/rendir", codigoAccion: "evaluacion.viewAttempt" },
+  { route: "/evaluaciones/[id]/correccion", codigoAccion: "evaluacion.viewCorrection" },
   { route: "/vacantes", codigoAccion: "vacante.list" },
   { route: "/vacantes/[id]", codigoAccion: "vacante.view" },
   { route: "/alertas", codigoAccion: "suscripcion.list" },
@@ -97,6 +98,9 @@ export const ACTION_PERMISSIONS = {
   assignEvaluacion: ["evaluacion.assign", "evaluacion.listPlantillas"], // the dialog lists the templates it assigns
   takeEvaluacion: ["evaluacion.viewAttempt", "evaluacion.answer", "evaluacion.submit"],
   startEvaluacion: ["evaluacion.start", "evaluacion.viewAttempt", "evaluacion.answer", "evaluacion.submit"], // starting opens the attempt
+  viewCorreccion: ["evaluacion.viewCorrection"],
+  correctEvaluacion: ["evaluacion.correct"],
+  issueVeredicto: ["evaluacion.issueVerdict"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ActionKey = keyof typeof ACTION_PERMISSIONS;

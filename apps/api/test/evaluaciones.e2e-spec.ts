@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import type { Application, AuthResponse, Evaluacion, GuardarPlantillaInput, Intento, Notificacion, PlantillaResumen } from "@repo/models";
+import type { Application, AuthResponse, Correccion, Evaluacion, GuardarPlantillaInput, Intento, Notificacion, PlantillaResumen } from "@repo/models";
 import { eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -187,6 +187,45 @@ describe("Evaluaciones técnicas (e2e)", () => {
     await get(recruiter, `${ruta}/intento`).expect(403);
     await request(http).put(`${ruta}/respuestas/${asignada.id}`).set("Authorization", `Bearer ${recruiter.token}`).send({ contenido: "x" }).expect(403);
     await post(recruiter, `${ruta}/entregar`).expect(403);
+  });
+
+  it("corrects a code item over HTTP and issues the verdict, the observations for the Recruiter only", async () => {
+    const conCodigo: GuardarPlantillaInput = {
+      ...PLANTILLA,
+      titulo: "Backend con código",
+      preguntas: [
+        { tipo: "codigo", enunciado: "Implementá un debounce", puntaje: 10, tecnologia: null, lenguaje: "TypeScript", rubrica: "Cancela la anterior", plantillaCodigo: null },
+      ],
+    };
+    const { body: plantilla } = await post(recruiter, "/plantillas", conCodigo).expect(201);
+    await post(recruiter, `/plantillas/${plantilla.id}/publicar`).expect(200);
+    plantillaId = plantilla.id;
+    const { body: asignada } = await asignar(recruiter).expect(201);
+    const ruta = `/evaluaciones/${asignada.id}`;
+    await post(postulante, `${ruta}/iniciar`).expect(200);
+    const [pregunta] = ((await get(postulante, `${ruta}/intento`).expect(200)).body as Intento).preguntas;
+    await request(http).put(`${ruta}/respuestas/${pregunta?.id}`).set("Authorization", `Bearer ${postulante.token}`).send({ contenido: "const x = 1;" }).expect(200);
+    expect((await get(recruiter, `${ruta}/correccion`).expect(409)).body).toMatchObject({ codigo: "TRANSICION_INVALIDA" });
+    expect((await post(postulante, `${ruta}/entregar`).expect(200)).body).toMatchObject({ estado: "PendienteRevision", puntajeObtenido: null });
+
+    await get(postulante, `${ruta}/correccion`).expect(403);
+    await get(colega, `${ruta}/correccion`).expect(404);
+    const correccion = (await get(recruiter, `${ruta}/correccion`).expect(200)).body as Correccion;
+    const calificar = (puntaje: number) =>
+      request(http)
+        .put(`${ruta}/correcciones/${correccion.items[0]?.respuestaId}`)
+        .set("Authorization", `Bearer ${recruiter.token}`)
+        .send({ puntaje, observaciones: "No cancela la anterior" });
+
+    expect((await post(recruiter, `${ruta}/veredicto`).expect(409)).body).toMatchObject({ codigo: "CORRECCION_INCOMPLETA" });
+    expect((await calificar(11).expect(400)).body).toMatchObject({ codigo: "PUNTAJE_FUERA_DE_RANGO", message: "El puntaje tiene que estar entre 0 y 10" });
+    expect((await calificar(7).expect(200)).body).toMatchObject({ puntajeParcial: 7 });
+    expect((await post(recruiter, `${ruta}/veredicto`).expect(200)).body).toMatchObject({ estado: "Corregida", puntajeObtenido: 7, aprobada: true });
+    expect((await calificar(8).expect(409)).body).toMatchObject({ codigo: "TRANSICION_INVALIDA" });
+
+    const leida = JSON.stringify((await get(postulante, ruta).expect(200)).body);
+    expect(leida).not.toContain("No cancela la anterior");
+    expect(leida).not.toContain("Cancela la anterior");
   });
 
   it("migration 0022 gives an existing Postulante the root, once", async () => {

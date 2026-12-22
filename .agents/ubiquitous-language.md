@@ -139,9 +139,8 @@ becomes one stored Notificacion; delivery is a **Strategy** per channel.
 
 Iteration D (RF21–RF25, SPEC 19.20): a Recruiter assigns a timed test to an Application and its
 result feeds the analytics. Built so far: the
-bank of test templates, the assignment of one to an Application and taking it, with its automatic correction
-(`apps/api/src/modules/evaluaciones/`); the Recruiter's correction is not. The code
-takes the spec's names.
+bank of test templates, the assignment of one to an Application, taking it, with its automatic correction, and the
+Recruiter's correction (`apps/api/src/modules/evaluaciones/`). The code takes the spec's names.
 
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
@@ -151,8 +150,8 @@ takes the spec's names.
 | Pregunta | abstract class + `PreguntaOpcionMultiple`, `PreguntaCodigo` (`domain/pregunta.ts`); `PreguntaIntento` (`evaluacion.schema.ts`) without the key; tables `preguntas`, `opciones_respuesta` | — | One scored item of a PlantillaTest, tagged with the Tecnologia it measures, or with none: it then counts only toward the overall score. Multiple choice corrects itself against its only correct OpcionRespuesta; code carries a language and a rubric and is never executed: an answered one needs a CorreccionManual, a blank one scores zero (invariant 19). |
 | OpcionRespuesta | class (`domain/pregunta.ts`); table `opciones_respuesta` | *answer* (that is a RespuestaCandidato) | One choice of a PreguntaOpcionMultiple: its text and whether it is the correct one, which a Postulante never learns (invariant 31). |
 | EvaluacionTecnica | class (`domain/evaluacion-tecnica.ts`); `Evaluacion` (`evaluacion.schema.ts`); table `evaluaciones_tecnicas` | *PlantillaTest*, *Feedback* | One assignment of a PlantillaTest to an Application: its `fechaLimite`, its single attempt and its verdict. Not the template it instantiates, and not Feedback, which is an opinion attached to a Hito. `estado` follows the lifecycle below, one class per state (State pattern). |
-| RespuestaCandidato | class (`domain/respuesta-candidato.ts`); `registrarRespuestaSchema`, `respuestaGuardadaSchema`; table `respuestas_candidato` | — | The Postulante's answer to one Pregunta within an EvaluacionTecnica, saved as it is entered; an unanswered Pregunta has none. `puntajeAsignado` is its score once corrected, and `requiereRevision` marks the ones that wait for a CorreccionManual. |
-| CorreccionManual | class (SPEC 19.20) | *Feedback* | A Recruiter's scoring of one RespuestaCandidato to a code item against its rubric, recording the evaluator, the date and the observations, which are encrypted like a Feedback's (ADR-0102). It can be changed until the verdict is issued. |
+| RespuestaCandidato | class (`domain/respuesta-candidato.ts`); `registrarRespuestaSchema`, `respuestaGuardadaSchema`; table `respuestas_candidato` | — | The Postulante's answer to one Pregunta within an EvaluacionTecnica, saved as it is entered; an unanswered Pregunta has none. `puntajeAsignado` is its score once corrected, and `requiereRevision` marks the ones that a person scores, through a CorreccionManual. |
+| CorreccionManual | class (`domain/correccion-manual.ts`); `calificarRespuestaSchema`, `Correccion` (`evaluacion.schema.ts`); table `correcciones_manuales` | *Feedback* | A Recruiter's scoring of one RespuestaCandidato to a code item against its rubric, recording the evaluator, the date and the observations, which are encrypted like a Feedback's (ADR-0102). One per answer: it can be replaced until the verdict is issued. |
 | ResultadoTecnologia | class (SPEC 19.20) | *SkillGap* | The score of one corrected EvaluacionTecnica for one technology, approved at the same proportion its PlantillaTest requires overall. Measured evidence: for the same Postulante and Tecnologia, the skill gap prefers it to a rejection and to a Feedback. |
 
 ### Read models

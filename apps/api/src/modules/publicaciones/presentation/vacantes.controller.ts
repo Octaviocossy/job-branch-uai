@@ -21,6 +21,7 @@ import { ConsultarAlcanceUseCase } from "../application/use-cases/consultar-alca
 import { CrearVacanteUseCase } from "../application/use-cases/crear-vacante.use-case";
 import { DescartarVacanteUseCase } from "../application/use-cases/descartar-vacante.use-case";
 import { ListarMisPublicacionesUseCase } from "../application/use-cases/listar-mis-publicaciones.use-case";
+import { ListarVacantesUseCase } from "../application/use-cases/listar-vacantes.use-case";
 import { PausarVacanteUseCase } from "../application/use-cases/pausar-vacante.use-case";
 import { ReanudarVacanteUseCase } from "../application/use-cases/reanudar-vacante.use-case";
 import { RenovarVacanteUseCase } from "../application/use-cases/renovar-vacante.use-case";
@@ -42,7 +43,14 @@ export class VacantesController {
     private readonly descartarVacante: DescartarVacanteUseCase,
     private readonly consultarAlcance: ConsultarAlcanceUseCase,
     private readonly verVacante: VerVacanteUseCase,
+    private readonly listarVacantes: ListarVacantesUseCase,
   ) {}
+
+  @Get()
+  @RequiereAccion("vacante.list")
+  listar(@CurrentUser() user: JwtPayload, @Query(new ZodValidationPipe(criteriosQuerySchema)) criterios: CriteriosBusqueda) {
+    return this.listarVacantes.execute(criterios, user.sub);
+  }
 
   @Get("mias")
   @RequiereAccion("vacante.listOwn")

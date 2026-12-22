@@ -26,7 +26,7 @@ import { useNotificacionesSocket } from "@/hooks/use-notificaciones-socket";
 import { auth_service } from "@/services/auth.service";
 import { notificaciones_service } from "@/services/notificaciones.service";
 
-const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Analítica", "Follow-up", "Perfiles CV", "Alertas", "Configuración"];
+const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Vacantes", "Analítica", "Follow-up", "Perfiles CV", "Alertas", "Configuración"];
 
 describe("Sidebar", () => {
   isolateLocalStorage();
@@ -64,6 +64,7 @@ describe("Sidebar", () => {
 
     expect(await screen.findByRole("link", { name: "Publicaciones" })).toHaveAttribute("href", "/publicaciones");
     expect(screen.queryByRole("link", { name: "Alertas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Vacantes" })).not.toBeInTheDocument();
   });
 
   it("shows how many notifications are unread", async () => {

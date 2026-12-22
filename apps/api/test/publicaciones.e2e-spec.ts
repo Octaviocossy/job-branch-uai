@@ -1,5 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
-import type { Application, AuthResponse, Vacante } from "@repo/models";
+import type { Application, AuthResponse, Vacante, VacantesPublicadas } from "@repo/models";
 import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -61,6 +61,25 @@ describe("Publicaciones y postulaciones (e2e)", () => {
     await post(recruiter, `/vacantes/${borrador.id}/reanudar`).expect(200);
     await post(recruiter, `/vacantes/${borrador.id}/cerrar`, { confirmar: false }).expect(200);
     await post(recruiter, `/vacantes/${borrador.id}/reanudar`).expect(409);
+  });
+
+  it("lists the published vacancies to a Postulante, narrowed by the query", async () => {
+    const backend = await publicar();
+    await publicar({ titulo: "Go Engineer", tecnologias: ["Go"], modalidad: "Presencial" });
+    await post(recruiter, "/vacantes", { publicar: false, titulo: "Borrador" }).expect(201);
+    const listar = async (query = ""): Promise<VacantesPublicadas> => (await get(postulante, `/vacantes${query}`).expect(200)).body;
+
+    const todas = await listar();
+    expect(todas.items.map(({ titulo }) => titulo)).toEqual(["Go Engineer", "Backend Engineer"]);
+    expect(todas.items[1]).toMatchObject({ id: backend.id, empresa: "Acme", recruiterNombre: "Rita Recruiter", ramaPropiaId: null });
+    expect((await listar("?tecnologias=Node.js&modalidad=Remoto&seniority=Senior")).items).toMatchObject([{ id: backend.id }]);
+    expect((await listar("?tecnologias=Node.js&modalidad=Presencial")).items).toEqual([]);
+    await get(postulante, "/vacantes?modalidad=Nocturna").expect(400);
+
+    const rama = (await postularse(backend.id).expect(201)).body as Application;
+    expect((await listar("?tecnologias=Node.js")).items).toMatchObject([{ id: backend.id, ramaPropiaId: rama.id }]);
+
+    await get(recruiter, "/vacantes").expect(403);
   });
 
   it("rejects publishing without the required data, or with a past date", async () => {

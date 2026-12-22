@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Bell, Briefcase, Clock, FileText, GitBranch, LayoutDashboard, ShieldCheck, SlidersHorizontal, Target } from "lucide-react";
+import { BarChart3, Bell, Briefcase, Clock, FileText, GitBranch, LayoutDashboard, Search, ShieldCheck, SlidersHorizontal, Target } from "lucide-react";
 
 /** Every screen and the codigoAccion its data needs (decision 14). Dynamic segments use `[param]`. */
 export const ROUTE_PERMISSIONS = [
@@ -12,6 +12,7 @@ export const ROUTE_PERMISSIONS = [
   { route: "/publicaciones", codigoAccion: "vacante.listOwn" },
   { route: "/publicaciones/nueva", codigoAccion: "vacante.create" },
   { route: "/publicaciones/[id]/editar", codigoAccion: "vacante.update" },
+  { route: "/vacantes", codigoAccion: "vacante.list" },
   { route: "/vacantes/[id]", codigoAccion: "vacante.view" },
   { route: "/alertas", codigoAccion: "suscripcion.list" },
   { route: "/notificaciones", codigoAccion: "notificacion.list" },
@@ -66,6 +67,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/branches", icon: GitBranch, label: "Ramas" },
+  { href: "/vacantes", icon: Search, label: "Vacantes" },
   { href: "/publicaciones", icon: Briefcase, label: "Publicaciones" },
   { href: "/analytics", icon: BarChart3, label: "Analítica" },
   { href: "/followup", icon: Clock, label: "Follow-up" },

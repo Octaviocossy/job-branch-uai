@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { criteriosQuerySchema, guardarVacanteSchema, vacanteSchema } from "./vacante.schema";
+import { criteriosQuerySchema, guardarVacanteSchema, vacantePublicadaSchema, vacanteSchema, vacantesPublicadasSchema } from "./vacante.schema";
 
 const externa = {
   id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -80,5 +80,41 @@ describe("criteriosQuerySchema", () => {
 
   it("reads a missing tecnologias as none", () => {
     expect(criteriosQuerySchema.parse({}).tecnologias).toEqual([]);
+  });
+});
+
+describe("vacantePublicadaSchema", () => {
+  const publicada = {
+    ...externa,
+    recruiterUsuarioId: "3f2504e0-4f89-41d3-9a0c-0305e82c3303",
+    estado: "Publicada",
+    modalidad: "Remoto",
+    seniority: "Senior",
+    fechaPublicacion: "2026-12-01T12:00:00.000Z",
+    fechaVencimiento: "2030-01-31",
+    empresa: "Acme",
+    recruiterNombre: "Rita Recruiter",
+    ramaPropiaId: null,
+  };
+
+  it("parses a listed vacante, with or without the caller's Application", () => {
+    const postulada = { ...publicada, ramaPropiaId: "3f2504e0-4f89-41d3-9a0c-0305e82c3304" };
+
+    expect(vacantesPublicadasSchema.parse({ items: [publicada, postulada] })).toEqual({ items: [publicada, postulada] });
+  });
+
+  it("accepts a vacante with no empresa", () => {
+    expect(vacantePublicadaSchema.safeParse({ ...publicada, empresa: null }).success).toBe(true);
+  });
+
+  it.each(["empresa", "recruiterNombre", "ramaPropiaId"])("requires %s on top of the vacante", (campo) => {
+    const result = vacantePublicadaSchema.safeParse({ ...publicada, [campo]: undefined });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toContain(campo);
+  });
+
+  it("rejects a ramaPropiaId that is not a UUID", () => {
+    expect(vacantePublicadaSchema.safeParse({ ...publicada, ramaPropiaId: "rama-1" }).success).toBe(false);
   });
 });

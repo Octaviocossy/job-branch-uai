@@ -11,9 +11,9 @@ const CHAT = "/chat/00000000-0000-4000-8000-000000000000/messages";
 
 /** What each role's default matrix serves (200) and refuses (403) on a representative read route per Modulo. */
 const POR_ROL: Record<PersonaTipo, { permitidas: string[]; rechazadas: string[] }> = {
-  postulante: { permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup"], rechazadas: ["/users", "/security/groups", "/backup"] },
-  recruiter: { permitidas: ["/branches", "/analytics/overview", "/followup"], rechazadas: ["/cv-versions", "/backup"] },
-  administrador: { permitidas: ["/users", "/security/groups", "/backup"], rechazadas: ["/branches", "/cv-versions", CHAT] },
+  postulante: { permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup", "/vacantes"], rechazadas: ["/users", "/security/groups", "/backup"] },
+  recruiter: { permitidas: ["/branches", "/analytics/overview", "/followup"], rechazadas: ["/cv-versions", "/backup", "/vacantes"] },
+  administrador: { permitidas: ["/users", "/security/groups", "/backup"], rechazadas: ["/branches", "/cv-versions", "/vacantes", CHAT] },
 };
 
 describe("Permissions by role (e2e)", () => {

@@ -10,8 +10,7 @@ export const applications = pgTable("applications", {
     .notNull()
     .references(() => usuarios.id),
 
-  recruiterUsuarioId: uuid("recruiter_usuario_id")
-    .references(() => usuarios.id),
+  recruiterUsuarioId: uuid("recruiter_usuario_id").references(() => usuarios.id),
 
   vacanteId: uuid("vacante_id")
     .notNull()

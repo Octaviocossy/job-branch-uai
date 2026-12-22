@@ -77,7 +77,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (63 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (64 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -105,6 +105,7 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `GET /analytics/overview` | `analytics.overview` | CU-10, CU-11 | postulante, recruiter |
 | `GET /followup` | `followup.list` | CU-13 | postulante¹, recruiter |
 | `POST /followup/:ramaId/done` | `followup.resolve` | CU-13 | postulante¹, recruiter |
+| `GET /vacantes` | `vacante.list` | CU-02 | postulante |
 | `GET /vacantes/mias` | `vacante.listOwn` | CU-26 | recruiter |
 | `GET /vacantes/alcance` | `vacante.reach` | CU-26 | recruiter |
 | `GET /vacantes/:id` | `vacante.view` | CU-26, CU-29 | postulante, recruiter |

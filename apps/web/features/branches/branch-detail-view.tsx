@@ -1,22 +1,6 @@
 "use client";
 
-import {
-  Archive,
-  ArrowLeft,
-  Calendar,
-  Clock,
-  Copy,
-  DollarSign,
-  ExternalLink,
-  FileText,
-  GitBranch,
-  Linkedin,
-  Loader2,
-  Mail,
-  MapPin,
-  Tag,
-  User,
-} from "lucide-react";
+import { Archive, ArrowLeft, Calendar, Clock, Copy, DollarSign, ExternalLink, FileText, GitBranch, Linkedin, Loader2, Mail, MapPin, Tag, User } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
@@ -29,20 +13,11 @@ import { useArchiveApplication } from "@/hooks/use-archive-application";
 import { useCloneApplication } from "@/hooks/use-clone-application";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
-import {
-  type Application,
-  type ApplicationStatus,
-  EResult,
-  PIPELINE_STAGES,
-} from "@/models";
+import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
-const TERMINAL_STATUSES: ApplicationStatus[] = [
-  "Oferta",
-  "Rechazado",
-  "Archivado",
-];
+const TERMINAL_STATUSES: ApplicationStatus[] = ["Oferta", "Rechazado", "Archivado"];
 
 interface BranchDetailViewProps {
   id: string;
@@ -52,9 +27,7 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
   const applicationQuery = useApplication(id);
 
   if (applicationQuery.isPending || !applicationQuery.data) {
-    return (
-      <div className="p-6 text-sm text-muted-foreground">Cargando rama...</div>
-    );
+    return <div className="p-6 text-sm text-muted-foreground">Cargando rama...</div>;
   }
 
   const result = applicationQuery.data;
@@ -62,17 +35,12 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
   if (result.type === EResult.ERROR) {
     return (
       <div className="mx-auto max-w-5xl space-y-4 p-6">
-        <Link
-          href="/branches"
-          className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
+        <Link href="/branches" className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver a Ramas
         </Link>
 
-        <p className="text-sm text-destructive">
-          {result.value.getUserMessage()}
-        </p>
+        <p className="text-sm text-destructive">{result.value.getUserMessage()}</p>
       </div>
     );
   }
@@ -81,28 +49,18 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
 }
 
 function BranchDetail({ app }: { app: Application }) {
-  const daysSinceUpdate = differenceInDays(
-    new Date(),
-    new Date(app.lastUpdated),
-  );
+  const daysSinceUpdate = differenceInDays(new Date(), new Date(app.lastUpdated));
 
   const cloneApplication = useCloneApplication();
   const archiveApplication = useArchiveApplication();
   const { canDo } = usePermissions();
 
-  const {
-    user,
-    isPending: isSessionPending,
-    isError: isSessionError,
-  } = useSession();
+  const { user, isPending: isSessionPending, isError: isSessionError } = useSession();
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <div>
-        <Link
-          href="/branches"
-          className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
+        <Link href="/branches" className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver a Ramas
         </Link>
@@ -110,9 +68,7 @@ function BranchDetail({ app }: { app: Application }) {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <div className="mb-1 flex items-center gap-3">
-              <h1 className="font-bold text-2xl text-foreground">
-                {app.company}
-              </h1>
+              <h1 className="font-bold text-2xl text-foreground">{app.company}</h1>
 
               <StatusBadge status={app.status} />
             </div>
@@ -155,35 +111,15 @@ function BranchDetail({ app }: { app: Application }) {
 
           <div className="flex shrink-0 items-center gap-2">
             {canDo("cloneBranch") && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                disabled={cloneApplication.isPending}
-                onClick={() => cloneApplication.mutate(app.id)}
-              >
-                {cloneApplication.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={cloneApplication.isPending} onClick={() => cloneApplication.mutate(app.id)}>
+                {cloneApplication.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}
                 Clonar
               </Button>
             )}
 
             {canDo("archiveBranch") && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                disabled={archiveApplication.isPending || app.archived}
-                onClick={() => archiveApplication.mutate(app.id)}
-              >
-                {archiveApplication.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Archive className="h-3.5 w-3.5" />
-                )}
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={archiveApplication.isPending || app.archived} onClick={() => archiveApplication.mutate(app.id)}>
+                {archiveApplication.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
                 Archivar
               </Button>
             )}
@@ -192,37 +128,26 @@ function BranchDetail({ app }: { app: Application }) {
       </div>
 
       <div className="rounded-lg border border-border bg-card p-5">
-        <h2 className="mb-4 font-semibold text-foreground text-sm">
-          Estado del Proceso
-        </h2>
+        <h2 className="mb-4 font-semibold text-foreground text-sm">Estado del Proceso</h2>
 
         <div className="flex items-center gap-0">
           {PIPELINE_STAGES.map((stage, index) => {
             const config = STATUS_CONFIG[stage];
 
-            const currentIndex = PIPELINE_STAGES.indexOf(
-              app.status as ApplicationStatus,
-            );
+            const currentIndex = PIPELINE_STAGES.indexOf(app.status as ApplicationStatus);
 
             const isRejected = app.status === "Rechazado";
             const reached = index <= currentIndex;
             const isCurrent = stage === app.status;
 
             return (
-              <div
-                key={stage}
-                className="flex flex-1 items-center last:flex-none"
-              >
+              <div key={stage} className="flex flex-1 items-center last:flex-none">
                 <div className="flex flex-col items-center gap-1.5">
                   <div
                     className={cn(
                       "flex h-8 w-8 items-center justify-center rounded-full border-2 font-bold text-xs transition-all",
                       isCurrent
-                        ? cn(
-                            config.dot,
-                            "border-transparent text-background",
-                            "ring-2 ring-current/30 ring-offset-2 ring-offset-card",
-                          )
+                        ? cn(config.dot, "border-transparent text-background", "ring-2 ring-current/30 ring-offset-2 ring-offset-card")
                         : reached && !isRejected
                           ? "border-current/40 bg-secondary text-muted-foreground"
                           : "border-border bg-transparent text-muted-foreground/40",
@@ -231,25 +156,11 @@ function BranchDetail({ app }: { app: Application }) {
                     {reached && !isCurrent ? "✓" : index + 1}
                   </div>
 
-                  <span
-                    className={cn(
-                      "max-w-15 text-center text-[10px] font-medium leading-tight",
-                      isCurrent ? config.color : "text-muted-foreground/50",
-                    )}
-                  >
-                    {stage}
-                  </span>
+                  <span className={cn("max-w-15 text-center text-[10px] font-medium leading-tight", isCurrent ? config.color : "text-muted-foreground/50")}>{stage}</span>
                 </div>
 
                 {index < PIPELINE_STAGES.length - 1 && (
-                  <div
-                    className={cn(
-                      "mx-1 h-0.5 flex-1 rounded transition-colors",
-                      index < currentIndex && !isRejected
-                        ? "bg-border"
-                        : "bg-border/40",
-                    )}
-                  />
+                  <div className={cn("mx-1 h-0.5 flex-1 rounded transition-colors", index < currentIndex && !isRejected ? "bg-border" : "bg-border/40")} />
                 )}
               </div>
             );
@@ -278,22 +189,15 @@ function BranchDetail({ app }: { app: Application }) {
                       className={cn(
                         "absolute left-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-background",
                         config.dot,
-                        isLast &&
-                          "ring-2 ring-current/20 ring-offset-2 ring-offset-card",
+                        isLast && "ring-2 ring-current/20 ring-offset-2 ring-offset-card",
                       )}
                     >
-                      <span className="font-bold text-[8px] text-background">
-                        {index + 1}
-                      </span>
+                      <span className="font-bold text-[8px] text-background">{index + 1}</span>
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="mb-0.5 flex items-center justify-between gap-2">
-                        <span
-                          className={cn("font-semibold text-xs", config.color)}
-                        >
-                          {event.status}
-                        </span>
+                        <span className={cn("font-semibold text-xs", config.color)}>{event.status}</span>
 
                         <span className="font-mono text-[11px] text-muted-foreground">
                           {new Date(`${event.date}T00:00:00`).toLocaleDateString("es-AR", {
@@ -301,19 +205,11 @@ function BranchDetail({ app }: { app: Application }) {
                             month: "short",
                           })}
 
-                          {event.daysInStage !== undefined && (
-                            <span className="ml-2 text-muted-foreground/60">
-                              +{event.daysInStage}d
-                            </span>
-                          )}
+                          {event.daysInStage !== undefined && <span className="ml-2 text-muted-foreground/60">+{event.daysInStage}d</span>}
                         </span>
                       </div>
 
-                      {event.note && (
-                        <p className="text-muted-foreground text-xs">
-                          {event.note}
-                        </p>
-                      )}
+                      {event.note && <p className="text-muted-foreground text-xs">{event.note}</p>}
                     </div>
                   </div>
                 );
@@ -334,32 +230,24 @@ function BranchDetail({ app }: { app: Application }) {
 
         <div className="min-w-0 space-y-4">
           <div className="rounded-lg border border-border bg-card p-4">
-            <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
-              Perfil Utilizado
-            </h3>
+            <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Perfil Utilizado</h3>
 
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 shrink-0 text-primary" />
 
-              <span className="font-medium text-foreground text-sm">
-                {app.cvVersion}
-              </span>
+              <span className="font-medium text-foreground text-sm">{app.cvVersion}</span>
             </div>
           </div>
 
           {app.recruiter && (
             <div className="rounded-lg border border-border bg-card p-4">
-              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
-                Reclutador
-              </h3>
+              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Reclutador</h3>
 
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2">
                   <User className="h-3.5 w-3.5 text-muted-foreground" />
 
-                  <span className="text-foreground text-sm">
-                    {app.recruiter.name}
-                  </span>
+                  <span className="text-foreground text-sm">{app.recruiter.name}</span>
                 </div>
 
                 {app.recruiter.linkedin && (
@@ -375,10 +263,7 @@ function BranchDetail({ app }: { app: Application }) {
                 )}
 
                 {app.recruiter.email && (
-                  <a
-                    href={`mailto:${app.recruiter.email}`}
-                    className="flex items-center gap-2 text-muted-foreground text-xs transition-colors hover:text-foreground"
-                  >
+                  <a href={`mailto:${app.recruiter.email}`} className="flex items-center gap-2 text-muted-foreground text-xs transition-colors hover:text-foreground">
                     <Mail className="h-3.5 w-3.5" />
                     {app.recruiter.email}
                   </a>
@@ -395,9 +280,7 @@ function BranchDetail({ app }: { app: Application }) {
               </div>
             </div>
           ) : isSessionError || !user ? (
-            <div className="rounded-lg border border-border bg-card p-4 text-muted-foreground text-sm">
-              No se pudo identificar al usuario autenticado.
-            </div>
+            <div className="rounded-lg border border-border bg-card p-4 text-muted-foreground text-sm">No se pudo identificar al usuario autenticado.</div>
           ) : !canDo("viewChat") ? null : (
             <ApplicationChat
               applicationId={app.id}
@@ -417,10 +300,7 @@ function BranchDetail({ app }: { app: Application }) {
 
             <div className="flex flex-wrap gap-1.5">
               {app.techStack.map((technology) => (
-                <span
-                  key={technology}
-                  className="rounded bg-secondary px-2 py-1 font-mono text-muted-foreground text-xs"
-                >
+                <span key={technology} className="rounded bg-secondary px-2 py-1 font-mono text-muted-foreground text-xs">
                   {technology}
                 </span>
               ))}
@@ -429,13 +309,9 @@ function BranchDetail({ app }: { app: Application }) {
 
           {app.notes && (
             <div className="rounded-lg border border-border bg-card p-4">
-              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
-                Post-Mortem / Notas
-              </h3>
+              <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Post-Mortem / Notas</h3>
 
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                {app.notes}
-              </p>
+              <p className="text-muted-foreground text-xs leading-relaxed">{app.notes}</p>
             </div>
           )}
 
@@ -470,11 +346,7 @@ function AddHitoForm({ app }: { app: Application }) {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mt-2 text-primary text-xs transition-colors hover:text-primary/80"
-      >
+      <button type="button" onClick={() => setOpen(true)} className="mt-2 text-primary text-xs transition-colors hover:text-primary/80">
         + Agregar hito
       </button>
     );
@@ -505,16 +377,11 @@ function AddHitoForm({ app }: { app: Application }) {
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="mt-3 space-y-2.5 border-border/50 border-t pt-3"
-    >
+    <form onSubmit={handleSubmit} className="mt-3 space-y-2.5 border-border/50 border-t pt-3">
       <div className="flex items-center gap-2">
         <select
           value={status}
-          onChange={(event) =>
-            setStatus(event.target.value as ApplicationStatus)
-          }
+          onChange={(event) => setStatus(event.target.value as ApplicationStatus)}
           className="rounded-md border border-border bg-secondary px-2 py-1.5 text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring/40"
         >
           {PIPELINE_STAGES.map((stage) => (
@@ -533,26 +400,15 @@ function AddHitoForm({ app }: { app: Application }) {
         />
       </div>
 
-      {addHito.data?.type === EResult.ERROR && (
-        <p className="text-destructive text-xs">
-          {addHito.data.value.getUserMessage()}
-        </p>
-      )}
+      {addHito.data?.type === EResult.ERROR && <p className="text-destructive text-xs">{addHito.data.value.getUserMessage()}</p>}
 
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={addHito.isPending}>
-          {addHito.isPending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : null}
+          {addHito.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           Guardar hito
         </Button>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setOpen(false)}
-        >
+        <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
           Cancelar
         </Button>
       </div>

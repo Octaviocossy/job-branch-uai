@@ -55,6 +55,20 @@ describe("EvaluacionView", () => {
     expect(screen.queryByText(SIN_VEREDICTO)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["the Postulante", false, ""],
+    ["who corrects it", true, " Si hace falta, podés asignar una nueva desde la rama."],
+  ])("tells %s when an expired one did so", async (_quien, puedeCorregir, agregado) => {
+    const fechaLimite = new Date(2026, 11, 28, 15, 5).toISOString();
+    vi.mocked(evaluaciones_service.view).mockResolvedValue(okResult(evaluacion({ estado: "Vencida", fechaLimite, puedeCorregir })));
+    renderWithClient(<EvaluacionView id={ASIGNADA.id} />);
+
+    expect(await screen.findByText(/sin que se iniciara/)).toHaveTextContent(`Venció el 28 dic 2026, 15:05 sin que se iniciara. No cuenta en ninguna métrica.${agregado}`, {
+      normalizeWhitespace: true,
+    });
+    expect(screen.queryByText(SIN_VEREDICTO)).not.toBeInTheDocument();
+  });
+
   it("shows the server's error", async () => {
     vi.mocked(evaluaciones_service.view).mockResolvedValue(errorResult(404, { codigo: "EVALUACION_NO_ENCONTRADA", message: "La evaluación no existe" }));
     renderWithClient(<EvaluacionView id={ASIGNADA.id} />);

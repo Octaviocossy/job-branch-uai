@@ -7,6 +7,7 @@ import type { RamaDeEvaluacion } from "./evaluaciones.repository";
 
 const AHORA = new Date("2026-12-22T12:00:00Z");
 const LIMITE = new Date("2026-12-31T02:59:00Z");
+const AHORA_VENCIDA = new Date("2027-01-01T12:00:00Z");
 const activa = () => makePlantilla({ activa: true, fechaPublicacion: PUBLICADA });
 const asignar = (cambios: Partial<Parameters<typeof EvaluacionTecnica.asignar>[0]> = {}) =>
   EvaluacionTecnica.asignar({ ramaId: "rama-1", plantilla: activa(), recruiterUsuarioId: "recruiter-1", fechaLimite: LIMITE, ...cambios }, AHORA);
@@ -92,6 +93,72 @@ describe("cerrarConRama", () => {
 
     expect(evaluacion.datos).toMatchObject({ estado: "Archivada", puntajeObtenido: 80, aprobada: true, fechaAsignacion: ASIGNADA });
     expect(evaluacion.tomarHitos()).toEqual([]);
+  });
+});
+
+describe("ponerAlDia", () => {
+  const VENCE = new Date("2026-12-31T02:59:00Z");
+  const UN_SEGUNDO_ANTES = new Date("2026-12-31T02:58:59Z");
+  const pendiente = () => makeEvaluacion({ fechaLimite: VENCE });
+
+  it("expires one not started exactly at its deadline, with a Hito by SYSTEM dated at the deadline", () => {
+    const evaluacion = pendiente();
+
+    evaluacion.ponerAlDia(makeRama(), VENCE);
+
+    expect(evaluacion.estado).toBe("Vencida");
+    expect(evaluacion.tomarHitos()).toEqual([{ tipo: "Evaluación vencida", observaciones: "Venció el 30/12/2026, 23:59 sin que se iniciara.", autorId: null, momento: VENCE }]);
+  });
+
+  it("leaves it waiting one second before its deadline", () => {
+    const evaluacion = pendiente();
+
+    evaluacion.ponerAlDia(makeRama(), UN_SEGUNDO_ANTES);
+
+    expect(evaluacion.estado).toBe("Asignada");
+    expect(evaluacion.tomarHitos()).toEqual([]);
+  });
+
+  it.each<[string, Partial<RamaDeEvaluacion>]>([
+    ["archived", { archivada: true }],
+    ["rejected", { status: "Rechazado" }],
+    ["reactivated after closing", { ultimoCierre: new Date("2026-12-11T12:00:00Z") }],
+  ])("cancels an overdue one instead of expiring it when its branch is %s", (_caso, rama) => {
+    const evaluacion = pendiente();
+
+    evaluacion.ponerAlDia(makeRama(rama), AHORA_VENCIDA);
+
+    expect(evaluacion.estado).toBe("Archivada");
+    expect(evaluacion.tomarHitos()).toEqual([]);
+  });
+
+  it("changes nothing the second time", () => {
+    const evaluacion = pendiente();
+    evaluacion.ponerAlDia(makeRama(), AHORA_VENCIDA);
+    evaluacion.tomarHitos();
+
+    evaluacion.ponerAlDia(makeRama(), AHORA_VENCIDA);
+
+    expect(evaluacion.estado).toBe("Vencida");
+    expect(evaluacion.tomarHitos()).toEqual([]);
+  });
+
+  it.each<EvaluacionEstado>(["EnCurso", "Entregada", "PendienteRevision", "Corregida"])("never expires one that is %s", (estado) => {
+    const evaluacion = makeEvaluacion({ estado, fechaLimite: VENCE });
+
+    evaluacion.ponerAlDia(makeRama(), AHORA_VENCIDA);
+
+    expect(evaluacion.estado).toBe(estado);
+  });
+});
+
+describe("llevaRecordatorio", () => {
+  it.each([
+    ["more than 24 hours", "2026-12-11T12:00:01Z", true],
+    ["exactly 24 hours", "2026-12-11T12:00:00Z", false],
+    ["less than 24 hours", "2026-12-11T11:00:00Z", false],
+  ])("with %s of notice: %s", (_caso, fechaLimite, esperado) => {
+    expect(makeEvaluacion({ fechaLimite: new Date(fechaLimite) }).llevaRecordatorio()).toBe(esperado);
   });
 });
 

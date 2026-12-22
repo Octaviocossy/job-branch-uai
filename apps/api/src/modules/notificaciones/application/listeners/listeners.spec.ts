@@ -188,6 +188,44 @@ describe("EvaluacionListener", () => {
     });
   });
 
+  it("reminds the Postulante of the deadline, apart from the notice of the assignment", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handlePorVencer(evento);
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "p1",
+      tipo: "EVALUACION_PENDIENTE",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:recordatorio",
+      titulo: "Tu test vence pronto: Backend",
+      mensaje: 'Tenés tiempo hasta el 30/12/2026, 23:59 para rendir "Frontend semi senior" de Acme.',
+    });
+  });
+
+  it("tells the Recruiter, and not the Postulante, that a test expired", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleVencida({
+      evaluacionId: "e1",
+      ramaId: "rama-1",
+      recruiterUsuarioId: "r1",
+      postulante: "Ana Pérez",
+      titulo: "Frontend semi senior",
+    });
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "r1",
+      tipo: "RESULTADO_EVALUACION",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:vencida",
+      titulo: "Test vencido: Backend",
+      mensaje: 'Ana Pérez no inició "Frontend semi senior" a tiempo.',
+    });
+  });
+
   it("keeps a failure away from the assignment that caused it", async () => {
     const { emitir, origenes } = setup(vi.fn().mockRejectedValue(new Error("boom")));
 

@@ -171,6 +171,9 @@ export const makeRepositorioEvaluaciones = (
     }),
     listar: vi.fn(async (usuarioId, ramaId) => (esParte(usuarioId) ? evaluaciones.filter((evaluacion) => !ramaId || evaluacion.datos.ramaId === ramaId).map(conRama) : [])),
     buscarPorRama: vi.fn(async (ramaId) => evaluaciones.filter((evaluacion) => evaluacion.datos.ramaId === ramaId)),
+    // Every evaluation is a candidate: what closes each one is decided by the evaluation itself.
+    buscarPorCerrar: vi.fn(async () => evaluaciones.map((evaluacion) => evaluacion.id)),
+    reclamarRecordatorios: vi.fn(async () => []),
     tecnologiasDeRama: vi.fn(async (ramaId, recruiterId) => (rama !== null && rama.id === ramaId && rama.recruiterUsuarioId === recruiterId ? (["React"] as const).slice() : null)),
     ...overrides,
   };

@@ -72,6 +72,8 @@
 | branch.reactivated | Domain events |
 | branch.reassigned | Domain events |
 | evaluacion.asignada | Domain events |
+| evaluacion.por-vencer | Domain events |
+| evaluacion.vencida | Domain events |
 | hito.created | Domain events |
 | mensaje.enviado | Domain events |
 | persona.created | Domain events |

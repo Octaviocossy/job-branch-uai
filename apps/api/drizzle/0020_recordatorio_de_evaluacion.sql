@@ -1,0 +1,3 @@
+ALTER TABLE "recordatorios" ADD COLUMN "evaluacion_id" uuid;--> statement-breakpoint
+ALTER TABLE "recordatorios" ADD CONSTRAINT "recordatorios_evaluacion_id_evaluaciones_tecnicas_id_fk" FOREIGN KEY ("evaluacion_id") REFERENCES "public"."evaluaciones_tecnicas"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "recordatorios" ADD CONSTRAINT "recordatorios_evaluacion_id_unique" UNIQUE("evaluacion_id");

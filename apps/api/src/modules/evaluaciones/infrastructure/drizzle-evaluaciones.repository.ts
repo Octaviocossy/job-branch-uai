@@ -1,11 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { type ApplicationStatus, TERMINAL_STATUSES, type Tecnologia } from "@repo/models";
-import { and, desc, eq, getTableColumns, inArray, isNotNull, lt, max, or } from "drizzle-orm";
+import { type ApplicationStatus, evaluacionEstadoSchema, TERMINAL_STATUSES, type Tecnologia } from "@repo/models";
+import { and, desc, eq, exists, getTableColumns, gt, inArray, isNotNull, lt, lte, max, not, or, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import { applications, empresas, evaluacionesTecnicas, hitos, plantillasTest, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, empresas, evaluacionesTecnicas, hitos, plantillasTest, recordatorios, usuarios, vacantes } from "../../../database/schema/index";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
-import { EvaluacionTecnica } from "../domain/evaluacion-tecnica";
+import { estadoDe } from "../domain/estado-evaluacion";
+import { ANTICIPACION_RECORDATORIO_MS, EvaluacionTecnica } from "../domain/evaluacion-tecnica";
 import type { EvaluacionConRama, RamaDeEvaluacion, RepositorioEvaluaciones } from "../domain/evaluaciones.repository";
 import type { PlantillaTest } from "../domain/plantilla-test";
 import { cargarPlantillas } from "./drizzle-catalogo-plantillas.repository";
@@ -13,6 +14,28 @@ import { cargarPlantillas } from "./drizzle-catalogo-plantillas.repository";
 type Transaccion = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Conexion = Database | Transaccion;
 type FilaEvaluacion = typeof evaluacionesTecnicas.$inferSelect;
+
+const ESTADOS_INCONCLUSOS = evaluacionEstadoSchema.options.filter((estado) => estadoDe(estado).inconclusa);
+
+/** The Hitos that close a branch: archiving it, or taking it to a terminal status. */
+const ES_CIERRE = or(eq(hitos.tipo, "Archivo"), inArray(hitos.status, [...TERMINAL_STATUSES]));
+
+/**
+ * True of an evaluation, joined to its branch, that the branch closing cancels: the branch is closed, or closed after
+ * the evaluation was assigned. The SQL side of `EvaluacionTecnica.cerrarConRama`.
+ */
+function ramaCerroParaLaEvaluacion(db: Conexion): SQL {
+  return or(
+    eq(applications.archived, true),
+    inArray(applications.status, [...TERMINAL_STATUSES]),
+    exists(
+      db
+        .select({ id: hitos.id })
+        .from(hitos)
+        .where(and(eq(hitos.ramaId, evaluacionesTecnicas.ramaId), ES_CIERRE, gt(hitos.registradoEn, evaluacionesTecnicas.fechaAsignacion))),
+    ),
+  ) as SQL;
+}
 
 /** The published branches among the given ones, by id. */
 async function cargarRamas(db: Conexion, ids: readonly string[]): Promise<Map<string, RamaDeEvaluacion>> {
@@ -39,7 +62,7 @@ async function cargarRamas(db: Conexion, ids: readonly string[]): Promise<Map<st
   const cierres = await db
     .select({ ramaId: hitos.ramaId, ultimo: max(hitos.registradoEn) })
     .from(hitos)
-    .where(and(inArray(hitos.ramaId, [...ids]), or(eq(hitos.tipo, "Archivo"), inArray(hitos.status, [...TERMINAL_STATUSES]))))
+    .where(and(inArray(hitos.ramaId, [...ids]), ES_CIERRE))
     .groupBy(hitos.ramaId);
   const ultimoCierre = new Map(cierres.map(({ ramaId, ultimo }) => [ramaId, ultimo]));
 
@@ -123,6 +146,16 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
       await tx.insert(evaluacionesTecnicas).values({ ...datos, plantillaId: asignada.id });
       await guardarHitos(tx, evaluacion, rama);
 
+      if (evaluacion.llevaRecordatorio()) {
+        await tx.insert(recordatorios).values({
+          ramaId,
+          evaluacionId: evaluacion.id,
+          fechaVencimiento: hoyArgentina(datos.fechaLimite),
+          diasInactividad: 0,
+          estado: "pendiente",
+        });
+      }
+
       return { evaluacion, rama };
     });
   }
@@ -173,6 +206,58 @@ export class DrizzleRepositorioEvaluaciones implements RepositorioEvaluaciones {
 
   async buscarPorRama(ramaId: string): Promise<EvaluacionTecnica[]> {
     return cargarEvaluaciones(this.db, await this.db.select().from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.ramaId, ramaId)));
+  }
+
+  async buscarPorCerrar(ahora: Date): Promise<string[]> {
+    const filas = await this.db
+      .select({ id: evaluacionesTecnicas.id })
+      .from(evaluacionesTecnicas)
+      .innerJoin(applications, eq(evaluacionesTecnicas.ramaId, applications.id))
+      .where(
+        or(
+          and(eq(evaluacionesTecnicas.estado, "Asignada"), lte(evaluacionesTecnicas.fechaLimite, ahora)),
+          and(inArray(evaluacionesTecnicas.estado, ESTADOS_INCONCLUSOS), ramaCerroParaLaEvaluacion(this.db)),
+        ),
+      );
+
+    return filas.map(({ id }) => id);
+  }
+
+  async reclamarRecordatorios(ahora: Date): Promise<EvaluacionConRama[]> {
+    const porVencer = this.db
+      .select({ id: evaluacionesTecnicas.id })
+      .from(evaluacionesTecnicas)
+      .innerJoin(applications, eq(evaluacionesTecnicas.ramaId, applications.id))
+      .where(
+        and(
+          eq(evaluacionesTecnicas.estado, "Asignada"),
+          gt(evaluacionesTecnicas.fechaLimite, ahora),
+          lte(evaluacionesTecnicas.fechaLimite, new Date(ahora.getTime() + ANTICIPACION_RECORDATORIO_MS)),
+          not(ramaCerroParaLaEvaluacion(this.db)),
+        ),
+      );
+    // One statement, so that two sweeps cannot claim the same reminder.
+    const reclamados = await this.db
+      .update(recordatorios)
+      .set({ estado: "notificado" })
+      .where(and(eq(recordatorios.estado, "pendiente"), inArray(recordatorios.evaluacionId, porVencer)))
+      .returning({ evaluacionId: recordatorios.evaluacionId });
+
+    if (reclamados.length === 0) {
+      return [];
+    }
+
+    const filas = await this.db
+      .select()
+      .from(evaluacionesTecnicas)
+      .where(
+        inArray(
+          evaluacionesTecnicas.id,
+          reclamados.map(({ evaluacionId }) => evaluacionId as string),
+        ),
+      );
+
+    return conSusRamas(this.db, filas);
   }
 
   async tecnologiasDeRama(ramaId: string, recruiterId: string): Promise<Tecnologia[] | null> {

@@ -28,7 +28,7 @@ export interface EvaluacionConRama {
 export interface RepositorioEvaluaciones {
   /**
    * Hands `crear` the branch, the template and the branch's evaluations while no other request can change them, and
-   * stores the new one. Null when the branch or the template does not exist, or the branch is external.
+   * stores the new one, with its deadline reminder if it takes one. Null when the branch or the template does not exist, or the branch is external.
    */
   agregar(
     ramaId: string,
@@ -41,6 +41,10 @@ export interface RepositorioEvaluaciones {
   /** Those of the branches the Usuario is a party to, or of one of them, the latest assigned first. */
   listar(usuarioId: string, ramaId?: string): Promise<EvaluacionConRama[]>;
   buscarPorRama(ramaId: string): Promise<EvaluacionTecnica[]>;
+  /** Ids of the evaluations the sweep has to close: not started by their deadline, or unfinished and assigned before their branch last closed, even if it is open again. */
+  buscarPorCerrar(ahora: Date): Promise<string[]>;
+  /** Marks as `notificado` the pending reminders whose deadline is at most 24 hours away, and returns their evaluations. */
+  reclamarRecordatorios(ahora: Date): Promise<EvaluacionConRama[]>;
   /** The technologies that the branch's Vacante asks for; null unless the Recruiter is its responsible. */
   tecnologiasDeRama(ramaId: string, recruiterId: string): Promise<Tecnologia[] | null>;
 }

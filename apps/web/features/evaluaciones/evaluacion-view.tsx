@@ -53,6 +53,13 @@ function Detalle({ evaluacion }: { evaluacion: Evaluacion }) {
           <p className="text-muted-foreground text-sm">Se archivó sin veredicto al cerrarse el proceso. No cuenta en ninguna métrica.</p>
         )}
 
+        {estado === "Vencida" && (
+          <p className="text-muted-foreground text-sm">
+            Venció el {formatearFechaHora(new Date(fechaLimite))} sin que se iniciara. No cuenta en ninguna métrica.
+            {puedeCorregir && " Si hace falta, podés asignar una nueva desde la rama."}
+          </p>
+        )}
+
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Dato label="Fecha límite" valor={formatearFechaHora(new Date(fechaLimite))} />
           <Dato label="Duración" valor={`${plantilla.duracionMinutos} min`} />

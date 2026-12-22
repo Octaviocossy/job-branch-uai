@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { makeDatosPlantilla } from "../../../../test/setup/evaluaciones-doubles";
 import { sembrarRama } from "../../../../test/setup/ramas";
-import { applications, evaluacionesTecnicas, hitos, opcionesRespuesta, plantillasTest, preguntas } from "../../../database/schema/index";
+import { applications, evaluacionesTecnicas, hitos, opcionesRespuesta, plantillasTest, preguntas, recordatorios } from "../../../database/schema/index";
 import { AppLogger } from "../../../shared/logger/app.logger";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import { datosDesde } from "../application/datos-plantilla";
@@ -249,5 +249,84 @@ describe("DrizzleRepositorioEvaluaciones", () => {
     await cerrar(datos.ramaId);
 
     expect((await evaluaciones.buscarPorId(id))?.evaluacion.estado).toBe("Asignada");
+  });
+
+  /** The deadline `asignar` gives, and instants around it. */
+  const LIMITE = new Date("2099-01-31T23:59:00-03:00");
+  const horasAntes = (horas: number) => new Date(LIMITE.getTime() - horas * 60 * 60 * 1000);
+
+  /** An evaluation of the active template on a branch of its own. */
+  async function asignarEnRamaNueva(plantillaId: string) {
+    const rama = await sembrarRama(db);
+    const { id } = await asignar({ plantillaId, ...rama });
+
+    return { id, ...rama };
+  }
+
+  const registrarArchivo = (ramaId: string) => db.insert(hitos).values({ ramaId, date: hoyArgentina(), status: "Entrevista Técnica", tipo: "Archivo" });
+
+  const archivar = async (ramaId: string) => {
+    await registrarArchivo(ramaId);
+    await db.update(applications).set({ archived: true }).where(eq(applications.id, ramaId));
+  };
+
+  it("writes the deadline's reminder with the evaluation, unless it has a day of notice or less", async () => {
+    const datos = await preparar();
+    const { id } = await asignar(datos);
+    const { ramaId, recruiterId } = await sembrarRama(db);
+    await new AsignarEvaluacionUseCase(evaluaciones, new EventEmitter2(), new AppLogger()).execute(recruiterId, {
+      ramaId,
+      plantillaId: datos.plantillaId,
+      fechaLimite: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+
+    expect(await db.select().from(recordatorios)).toEqual([
+      expect.objectContaining({ ramaId: datos.ramaId, evaluacionId: id, fechaVencimiento: "2099-01-31", diasInactividad: 0, estado: "pendiente" }),
+    ]);
+  });
+
+  it("finds for the sweep what is overdue or left behind by a closed branch, and nothing else", async () => {
+    const { plantillaId, ...abierta } = await preparar();
+    const { id: vigente } = await asignar({ plantillaId, ...abierta });
+    const archivada = await asignarEnRamaNueva(plantillaId);
+    await archivar(archivada.ramaId);
+    const reactivada = await asignarEnRamaNueva(plantillaId);
+    await registrarArchivo(reactivada.ramaId);
+    const corregida = await asignarEnRamaNueva(plantillaId);
+    await db.update(evaluacionesTecnicas).set({ estado: "Corregida" }).where(eq(evaluacionesTecnicas.id, corregida.id));
+    await archivar(corregida.ramaId);
+    // Assigned after the branch was archived and reactivated.
+    const posterior = await sembrarRama(db);
+    await registrarArchivo(posterior.ramaId);
+    const { id: asignadaDespues } = await asignar({ plantillaId, ...posterior });
+
+    expect((await evaluaciones.buscarPorCerrar(new Date())).sort()).toEqual([archivada.id, reactivada.id].sort());
+    expect((await evaluaciones.buscarPorCerrar(LIMITE)).sort()).toEqual([vigente, archivada.id, reactivada.id, asignadaDespues].sort());
+  });
+
+  it("claims a reminder once, within the day before the deadline", async () => {
+    const datos = await preparar();
+    const { id } = await asignar(datos);
+
+    expect(await evaluaciones.reclamarRecordatorios(horasAntes(25))).toEqual([]);
+    expect(await evaluaciones.reclamarRecordatorios(LIMITE)).toEqual([]);
+
+    const reclamos = await Promise.all([evaluaciones.reclamarRecordatorios(horasAntes(24)), evaluaciones.reclamarRecordatorios(horasAntes(24))]);
+
+    expect(reclamos.flat().map(({ evaluacion }) => evaluacion.id)).toEqual([id]);
+    expect(await evaluaciones.reclamarRecordatorios(horasAntes(1))).toEqual([]);
+    expect(await db.select().from(recordatorios)).toEqual([expect.objectContaining({ estado: "notificado" })]);
+  });
+
+  it("reminds neither a test already started nor one of a closed branch", async () => {
+    const { plantillaId, ...abierta } = await preparar();
+    const { id: empezada } = await asignar({ plantillaId, ...abierta });
+    await db.update(evaluacionesTecnicas).set({ estado: "EnCurso" }).where(eq(evaluacionesTecnicas.id, empezada));
+    const archivada = await asignarEnRamaNueva(plantillaId);
+    await archivar(archivada.ramaId);
+    const reactivada = await asignarEnRamaNueva(plantillaId);
+    await registrarArchivo(reactivada.ramaId);
+
+    expect(await evaluaciones.reclamarRecordatorios(horasAntes(1))).toEqual([]);
   });
 });

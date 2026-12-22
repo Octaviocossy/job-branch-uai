@@ -98,7 +98,7 @@ function CamposDelHito({ app, onClose }: { app: Application; onClose: () => void
         </p>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={addHito.isPending}>
           {addHito.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           Registrar hito

@@ -36,7 +36,7 @@ export function BranchDetailView({ id }: BranchDetailViewProps) {
 
   if (result.type === EResult.ERROR) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4 p-6">
+      <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
         <Link href="/branches" className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver a Ramas
@@ -78,7 +78,7 @@ function BranchDetail({ app }: { app: Application }) {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <div>
         <Link href="/branches" className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -86,9 +86,9 @@ function BranchDetail({ app }: { app: Application }) {
         </Link>
 
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div>
-            <div className="mb-1 flex items-center gap-3">
-              <h1 className="font-bold text-2xl text-foreground">{app.company}</h1>
+          <div className="min-w-0">
+            <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 xl:flex-nowrap">
+              <h1 className="min-w-0 wrap-break-word font-bold text-2xl text-foreground">{app.company}</h1>
 
               <StatusBadge status={app.status} />
               {app.archived && <ArchivedBadge />}
@@ -130,7 +130,7 @@ function BranchDetail({ app }: { app: Application }) {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {app.puedeGestionar && canDo("cloneBranch") && (
               <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setCloneOpen(true)}>
                 <Copy className="h-3.5 w-3.5" />
@@ -151,46 +151,48 @@ function BranchDetail({ app }: { app: Application }) {
       <div className="rounded-lg border border-border bg-card p-5">
         <h2 className="mb-4 font-semibold text-foreground text-sm">Estado del Proceso</h2>
 
-        <div className="flex items-center gap-0">
-          {PIPELINE_STAGES.map((stage, index) => {
-            const config = STATUS_CONFIG[stage];
+        <div className="-m-1 overflow-x-auto p-1">
+          <div className="flex min-w-80 items-center gap-0">
+            {PIPELINE_STAGES.map((stage, index) => {
+              const config = STATUS_CONFIG[stage];
 
-            const currentIndex = PIPELINE_STAGES.indexOf(app.status as ApplicationStatus);
+              const currentIndex = PIPELINE_STAGES.indexOf(app.status as ApplicationStatus);
 
-            const isRejected = app.status === "Rechazado";
-            const reached = index <= currentIndex;
-            const isCurrent = stage === app.status;
+              const isRejected = app.status === "Rechazado";
+              const reached = index <= currentIndex;
+              const isCurrent = stage === app.status;
 
-            return (
-              <div key={stage} className="flex flex-1 items-center last:flex-none">
-                <div className="flex flex-col items-center gap-1.5">
-                  <div
-                    className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-full border-2 font-bold text-xs transition-all",
-                      isCurrent
-                        ? cn(config.dot, "border-transparent text-background", "ring-2 ring-current/30 ring-offset-2 ring-offset-card")
-                        : reached && !isRejected
-                          ? "border-current/40 bg-secondary text-muted-foreground"
-                          : "border-border bg-transparent text-muted-foreground/40",
-                    )}
-                  >
-                    {reached && !isCurrent ? "✓" : index + 1}
+              return (
+                <div key={stage} className="flex flex-1 items-center last:flex-none">
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div
+                      className={cn(
+                        "flex h-8 w-8 items-center justify-center rounded-full border-2 font-bold text-xs transition-all",
+                        isCurrent
+                          ? cn(config.dot, "border-transparent text-background", "ring-2 ring-current/30 ring-offset-2 ring-offset-card")
+                          : reached && !isRejected
+                            ? "border-current/40 bg-secondary text-muted-foreground"
+                            : "border-border bg-transparent text-muted-foreground/40",
+                      )}
+                    >
+                      {reached && !isCurrent ? "✓" : index + 1}
+                    </div>
+
+                    <span className={cn("max-w-15 text-center text-[10px] font-medium leading-tight", isCurrent ? config.color : "text-muted-foreground/50")}>{stage}</span>
                   </div>
 
-                  <span className={cn("max-w-15 text-center text-[10px] font-medium leading-tight", isCurrent ? config.color : "text-muted-foreground/50")}>{stage}</span>
+                  {index < PIPELINE_STAGES.length - 1 && (
+                    <div className={cn("mx-1 h-0.5 flex-1 rounded transition-colors", index < currentIndex && !isRejected ? "bg-border" : "bg-border/40")} />
+                  )}
                 </div>
-
-                {index < PIPELINE_STAGES.length - 1 && (
-                  <div className={cn("mx-1 h-0.5 flex-1 rounded transition-colors", index < currentIndex && !isRejected ? "bg-border" : "bg-border/40")} />
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-        <div className="rounded-lg border border-border bg-card p-5 lg:col-span-2">
+        <div className="min-w-0 rounded-lg border border-border bg-card p-5 lg:col-span-2">
           <h2 className="mb-4 flex items-center gap-2 font-semibold text-foreground text-sm">
             <Clock className="h-4 w-4 text-muted-foreground" />
             Timeline de Hitos
@@ -216,7 +218,7 @@ function BranchDetail({ app }: { app: Application }) {
             <div className="rounded-lg border border-border bg-card p-4">
               <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Carta de presentación</h3>
 
-              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap text-muted-foreground text-xs leading-relaxed">{app.cartaPresentacion}</p>
+              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap wrap-break-word text-muted-foreground text-xs leading-relaxed">{app.cartaPresentacion}</p>
             </div>
           )}
 
@@ -226,9 +228,9 @@ function BranchDetail({ app }: { app: Application }) {
 
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <User className="h-3.5 w-3.5 text-muted-foreground" />
+                  <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 
-                  <span className="text-foreground text-sm">{persona.nombre}</span>
+                  <span className="min-w-0 wrap-break-word text-foreground text-sm">{persona.nombre}</span>
                 </div>
 
                 {persona.linkedinHref && (
@@ -236,16 +238,16 @@ function BranchDetail({ app }: { app: Application }) {
                     href={persona.linkedinHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-blue-400 text-xs transition-colors hover:text-blue-300"
+                    className="flex items-center gap-2 wrap-anywhere text-blue-400 text-xs transition-colors hover:text-blue-300"
                   >
-                    <Linkedin className="h-3.5 w-3.5" />
+                    <Linkedin className="h-3.5 w-3.5 shrink-0" />
                     LinkedIn
                   </a>
                 )}
 
                 {persona.email && (
-                  <a href={`mailto:${persona.email}`} className="flex items-center gap-2 text-muted-foreground text-xs transition-colors hover:text-foreground">
-                    <Mail className="h-3.5 w-3.5" />
+                  <a href={`mailto:${persona.email}`} className="flex items-center gap-2 wrap-anywhere text-muted-foreground text-xs transition-colors hover:text-foreground">
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
                     {persona.email}
                   </a>
                 )}
@@ -292,7 +294,7 @@ function BranchDetail({ app }: { app: Application }) {
             <div className="rounded-lg border border-border bg-card p-4">
               <h3 className="mb-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">Post-Mortem / Notas</h3>
 
-              <p className="text-muted-foreground text-xs leading-relaxed">{app.notes}</p>
+              <p className="wrap-break-word text-muted-foreground text-xs leading-relaxed">{app.notes}</p>
             </div>
           )}
 
@@ -341,7 +343,7 @@ function PerfilUtilizado({ app }: { app: Application }) {
       <div className="flex items-center gap-2">
         <FileText className="h-4 w-4 shrink-0 text-primary" />
 
-        <span className="font-medium text-foreground text-sm">{app.cvVersion}</span>
+        <span className="min-w-0 wrap-break-word font-medium text-foreground text-sm">{app.cvVersion}</span>
       </div>
 
       {esResponsable && canDo("viewBranchCv") && (

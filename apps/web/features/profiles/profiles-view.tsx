@@ -26,8 +26,8 @@ export function ProfilesView() {
   const [createOpen, setCreateOpen] = useState(false);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-semibold text-foreground text-xl">Perfiles CV</h1>
           <p className="mt-0.5 text-muted-foreground text-sm">Gestiona y versiona tus distintas configuraciones de perfil</p>
@@ -67,7 +67,7 @@ function ProfilesList({ versions }: { versions: CvVersion[] }) {
       {bestPerformer && (
         <div className="flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3">
           <Star className="h-4 w-4 shrink-0 text-primary" />
-          <div>
+          <div className="min-w-0 wrap-break-word">
             <span className="font-semibold text-primary text-sm">Mejor rendimiento: </span>
             <span className="text-foreground text-sm">{bestPerformer.name}</span>
             <span className="ml-2 text-muted-foreground text-xs">— {interviewRate(bestPerformer)}% tasa de entrevistas</span>

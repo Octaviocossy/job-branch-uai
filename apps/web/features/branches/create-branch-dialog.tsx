@@ -85,7 +85,7 @@ export function CreateBranchDialog({ open, onOpenChange }: CreateBranchDialogPro
             <Input id="branch-role" type="text" placeholder="Frontend Engineer" {...register("role")} />
             {errors.role && <p className="text-destructive text-xs">{errors.role.message}</p>}
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="branch-status">Estado</Label>
               <Controller

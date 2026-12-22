@@ -66,8 +66,8 @@ export function VacantesView() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex items-start justify-between gap-4">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Vacantes</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Buscá entre las vacantes publicadas y postulate</p>
@@ -79,7 +79,7 @@ export function VacantesView() {
         )}
       </div>
 
-      <div className="grid items-start gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-4">
         <div className="md:col-span-2">
           <Label htmlFor="vacantes-tecnologias" className="sr-only">
             Tecnologías
@@ -122,7 +122,7 @@ function VacanteCard({ vacante }: { vacante: VacantePublicada }) {
     <article aria-labelledby={`vacante-${id}`} className="space-y-3 rounded-lg border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-0.5">
-          <h2 id={`vacante-${id}`} className="font-medium text-foreground">
+          <h2 id={`vacante-${id}`} className="wrap-break-word font-medium text-foreground">
             <Link href={`/vacantes/${id}`} className="hover:underline">
               {titulo}
             </Link>

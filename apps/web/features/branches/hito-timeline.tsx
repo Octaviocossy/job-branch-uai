@@ -31,7 +31,7 @@ export function HitoTimeline({ timeline, renderActions }: { timeline: Hito[]; re
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="mb-0.5 flex items-center justify-between gap-2">
+                <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2">
                   <span className={cn("font-semibold text-xs", config.color)}>{hito.tipo}</span>
 
                   <span className="font-mono text-[11px] text-muted-foreground">
@@ -41,7 +41,7 @@ export function HitoTimeline({ timeline, renderActions }: { timeline: Hito[]; re
                   </span>
                 </div>
 
-                {hito.observaciones && <p className="text-muted-foreground text-xs">{hito.observaciones}</p>}
+                {hito.observaciones && <p className="wrap-break-word text-muted-foreground text-xs">{hito.observaciones}</p>}
 
                 <p className="mt-0.5 text-[11px] text-muted-foreground/60">
                   Registrado por {hito.emisor.nombre} · {formatearFechaHora(new Date(hito.registradoEn))}

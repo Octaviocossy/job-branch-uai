@@ -150,7 +150,7 @@ export function VacanteForm({ borrador }: VacanteFormProps) {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-6">
+    <div className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6">
       <div>
         <p className="text-xs text-muted-foreground">
           <Link href="/publicaciones" className="text-primary hover:underline">
@@ -161,7 +161,7 @@ export function VacanteForm({ borrador }: VacanteFormProps) {
         <h1 className="mt-1 text-xl font-semibold text-foreground">{borrador ? "Editar borrador" : "Nueva vacante"}</h1>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <form
           noValidate
           className="space-y-4 rounded-lg border border-border bg-card p-5 lg:col-span-2"
@@ -283,7 +283,7 @@ function VistaPrevia({ valores }: { valores: VacanteFormValues }) {
   return (
     <section aria-label="Vista previa para postulantes" className="space-y-2 rounded-lg border border-border bg-card p-4">
       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Vista previa para postulantes</p>
-      <p className="font-semibold text-foreground">{valores.titulo || "Título del puesto"}</p>
+      <p className="wrap-break-word font-semibold text-foreground">{valores.titulo || "Título del puesto"}</p>
       <p className="text-xs text-muted-foreground">{[valores.empresa || "Empresa", valores.modalidad, valores.seniority].filter(Boolean).join(" · ")}</p>
       <div className="flex flex-wrap gap-1">
         {valores.tecnologias.map((tecnologia) => (
@@ -323,12 +323,12 @@ function Alcance({ criterios }: { criterios: CriteriosBusqueda }) {
 
 function VacantePublicada({ id, titulo }: { id: string; titulo: string }) {
   return (
-    <div className="mx-auto max-w-xl space-y-4 p-10 text-center">
-      <p role="status" className="text-lg font-semibold text-foreground">
+    <div className="mx-auto max-w-xl space-y-4 p-4 text-center sm:p-10">
+      <p role="status" className="wrap-break-word text-lg font-semibold text-foreground">
         Publicaste "{titulo}"
       </p>
       <p className="text-sm text-muted-foreground">Ya recibe postulaciones, y avisamos a los postulantes con una alerta que coincide.</p>
-      <div className="flex justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <Button asChild variant="outline">
           <Link href={`/vacantes/${id}`}>Ver vacante</Link>
         </Button>

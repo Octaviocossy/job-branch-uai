@@ -31,11 +31,11 @@ function VacanteDetail({ vacante }: { vacante: VacanteDetalle }) {
   const [enviada, setEnviada] = useState(false);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-foreground">{vacante.titulo}</h1>
+    <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-60 space-y-1">
+          <div className="flex flex-wrap items-center gap-3 xl:flex-nowrap">
+            <h1 className="min-w-0 wrap-break-word text-xl font-semibold text-foreground">{vacante.titulo}</h1>
             {vacante.estado && <VacanteEstadoBadge estado={vacante.estado} />}
           </div>
           <p className="text-sm text-muted-foreground">{[vacante.empresa, vacante.modalidad, vacante.seniority].filter(Boolean).join(" · ")}</p>
@@ -67,7 +67,7 @@ function VacanteDetail({ vacante }: { vacante: VacanteDetalle }) {
             <TecnologiaChip key={tecnologia}>{tecnologia}</TecnologiaChip>
           ))}
         </div>
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{vacante.descripcion}</p>
+        <p className="whitespace-pre-wrap wrap-break-word text-sm leading-relaxed text-foreground">{vacante.descripcion}</p>
         {vacante.fechaVencimiento && vacante.admiteRamas && <p className="text-xs text-muted-foreground">Recibe postulaciones hasta el {formatearDia(vacante.fechaVencimiento)}</p>}
       </section>
 

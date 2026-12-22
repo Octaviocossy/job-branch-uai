@@ -93,13 +93,13 @@ export function NotificacionesView() {
   const ahora = new Date();
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-6">
-      <div className="flex items-start justify-between">
+    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Notificaciones</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Todo lo que pasó en tus procesos, en un solo lugar</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {codigoPreferencias && can(codigoPreferencias) && (
             <Button asChild variant="outline">
               <Link href={PREFERENCIAS_HREF}>
@@ -214,7 +214,7 @@ function NotificacionFila({ notificacion, ahora, onAbrir, onNoLeida, onArchivar 
         <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md", config.className)}>
           <config.icon className="h-4 w-4" />
         </span>
-        <span className="min-w-0">
+        <span className="min-w-0 wrap-break-word">
           <span className="block text-xs text-muted-foreground">
             {config.label} · {formatearMomento(new Date(fechaEmision), ahora)}
           </span>

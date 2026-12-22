@@ -67,8 +67,8 @@ function BranchesList({ applications: todas, cvVersionId }: { applications: Appl
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Ramas</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
@@ -104,15 +104,15 @@ function BranchesList({ applications: todas, cvVersionId }: { applications: Appl
             placeholder="Buscar empresa, rol, tecnología…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="w-full rounded-md border border-border bg-card py-2 pr-4 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/40"
+            className="w-full rounded-md border border-border bg-card py-2 pr-4 pl-9 text-base text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/40 sm:text-sm"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value as ApplicationStatus | "Todas")}
-              className="cursor-pointer appearance-none rounded-md border border-border bg-card py-2 pr-8 pl-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+              className="cursor-pointer appearance-none rounded-md border border-border bg-card py-2 pr-8 pl-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 sm:text-sm"
             >
               {ALL_STATUSES.map((status) => (
                 <option key={status} value={status}>
@@ -220,7 +220,7 @@ function BranchCard({ app, inactive, onClone, onArchive }: BranchCardProps) {
             )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
           {app.archived && <ArchivedBadge size="sm" />}
           <StatusBadge status={app.status} size="sm" />
         </div>
@@ -269,9 +269,9 @@ function BranchCard({ app, inactive, onClone, onArchive }: BranchCardProps) {
         {app.techStack.length > 4 && <span className="text-[10px] text-muted-foreground/60">+{app.techStack.length - 4}</span>}
       </div>
 
-      <div className="mt-3 flex items-center justify-between border-border/50 border-t pt-3">
-        <span className="rounded bg-secondary px-2 py-0.5 font-mono text-[11px] text-muted-foreground/70">{app.cvVersion.split(" — ")[0]}</span>
-        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="mt-3 flex items-center justify-between gap-2 border-border/50 border-t pt-3">
+        <span className="min-w-0 truncate rounded bg-secondary px-2 py-0.5 font-mono text-[11px] text-muted-foreground/70">{app.cvVersion.split(" — ")[0]}</span>
+        <div className="flex items-center gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
           {app.puedeGestionar && canDo("cloneBranch") && (
             <button
               type="button"
@@ -279,7 +279,7 @@ function BranchCard({ app, inactive, onClone, onArchive }: BranchCardProps) {
                 e.preventDefault();
                 onClone();
               }}
-              className="rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="rounded p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground md:p-1"
               title="Clonar rama"
               aria-label={`Clonar rama de ${app.company}`}
             >
@@ -293,7 +293,7 @@ function BranchCard({ app, inactive, onClone, onArchive }: BranchCardProps) {
                 e.preventDefault();
                 onArchive();
               }}
-              className="rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="rounded p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground md:p-1"
               title="Archivar"
               aria-label={`Archivar rama de ${app.company}`}
             >

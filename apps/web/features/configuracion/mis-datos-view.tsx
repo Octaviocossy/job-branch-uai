@@ -36,7 +36,7 @@ function MisDatosForm({ datos }: { datos: MisDatos }) {
   const puedeEditar = canDo("editMisDatos");
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 p-6">
+    <div className="mx-auto max-w-2xl space-y-5 p-4 sm:p-6">
       <div>
         <p className="text-xs text-muted-foreground">Configuración / Mis datos</p>
         <h1 className="mt-1 text-xl font-semibold text-foreground">Mis datos</h1>

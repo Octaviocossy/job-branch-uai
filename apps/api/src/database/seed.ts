@@ -14,6 +14,8 @@ import * as schema from "./schema/index";
 
 const DEMO_EMAIL = "demo@jobbranch.dev";
 const DEMO_RECRUITER_EMAIL = "recruiter@jobbranch.dev";
+/** Has no vacancy: someone for the Administrador to reassign a branch to. */
+const DEMO_SECOND_RECRUITER_EMAIL = "recruiter2@jobbranch.dev";
 const DEMO_CANDIDATE_EMAIL = "demo2@jobbranch.dev";
 const DEMO_PASSWORD = "JobBranch#2024";
 
@@ -270,7 +272,9 @@ async function seedDemoUser(db: Executor, email: string, nombreCompleto: string)
   return created;
 }
 
-async function seedDemoPersona(db: Executor, tipo: "postulante" | "recruiter", usuarioId: string, raices: readonly string[]) {
+type PersonaDemo = { tipo: "postulante" } | { tipo: "recruiter"; perApellido: string; linkedin: string | null };
+
+async function seedDemoPersona(db: Executor, demo: PersonaDemo, usuarioId: string, raices: readonly string[]) {
   const [existing] = await db.select().from(schema.personas).where(eq(schema.personas.usuarioId, usuarioId));
 
   if (existing) {
@@ -279,9 +283,9 @@ async function seedDemoPersona(db: Executor, tipo: "postulante" | "recruiter", u
 
   return insertarPersonaConRaices(
     db,
-    tipo === "postulante"
-      ? { tipo, usuarioId, puestoCorporativo: null, habilidadesMaster: [] }
-      : { tipo, usuarioId, puestoCorporativo: null, perNombre: "Demo", perApellido: "Recruiter", fechaContratacion: hoyArgentina() },
+    demo.tipo === "postulante"
+      ? { tipo: demo.tipo, usuarioId, puestoCorporativo: null, habilidadesMaster: [] }
+      : { ...demo, usuarioId, puestoCorporativo: null, perNombre: "Demo", fechaContratacion: hoyArgentina() },
     raices,
   );
 }
@@ -607,12 +611,15 @@ async function main() {
     await tx.delete(schema.empresas);
 
     const demoUser = await seedDemoUser(tx, DEMO_EMAIL, "Demo Postulante");
-    await seedDemoPersona(tx, "postulante", demoUser.id, factories.postulante.raicesPorDefecto());
+    await seedDemoPersona(tx, { tipo: "postulante" }, demoUser.id, factories.postulante.raicesPorDefecto());
     const demoRecruiter = await seedDemoUser(tx, DEMO_RECRUITER_EMAIL, "Demo Recruiter");
-    await seedDemoPersona(tx, "recruiter", demoRecruiter.id, factories.recruiter.raicesPorDefecto());
+    const perfilPublico = "https://www.linkedin.com/company/jobbranch-demo";
+    await seedDemoPersona(tx, { tipo: "recruiter", perApellido: "Recruiter", linkedin: perfilPublico }, demoRecruiter.id, factories.recruiter.raicesPorDefecto());
+    const segundoRecruiter = await seedDemoUser(tx, DEMO_SECOND_RECRUITER_EMAIL, "Demo Recruiter 2");
+    await seedDemoPersona(tx, { tipo: "recruiter", perApellido: "Recruiter 2", linkedin: null }, segundoRecruiter.id, factories.recruiter.raicesPorDefecto());
     await seedAdministrador(tx, factories.administrador.raicesPorDefecto());
     const candidata = await seedDemoUser(tx, DEMO_CANDIDATE_EMAIL, "Demo Candidata");
-    await seedDemoPersona(tx, "postulante", candidata.id, factories.postulante.raicesPorDefecto());
+    await seedDemoPersona(tx, { tipo: "postulante" }, candidata.id, factories.postulante.raicesPorDefecto());
     await seedCvVersions(tx, candidata.id, [CV_CANDIDATA]);
     const cvVersionsByName = await seedCvVersions(tx, demoUser.id, CV_VERSIONS);
     const cvVersionId = cvVersionsByName.get("v2.1 — React + TypeScript");
@@ -633,6 +640,7 @@ async function main() {
     `Seeded demo user ${DEMO_EMAIL} with ${CV_VERSIONS.length} CV versions, ${APPLICATIONS.length} applications, ${recordatorioCount} recordatorios, and ${feedbackCount} feedback entries.`,
   );
   console.log(`Seeded demo recruiter ${DEMO_RECRUITER_EMAIL} with one vacante per state and four applications of the demo user.`);
+  console.log(`Seeded demo recruiter ${DEMO_SECOND_RECRUITER_EMAIL} with no vacante, for the Administrador to reassign a branch to.`);
   console.log(`Seeded ${DEMO_CANDIDATE_EMAIL} with an Output Profile and no application, for the recruiter to add.`);
 }
 

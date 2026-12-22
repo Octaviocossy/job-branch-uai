@@ -49,7 +49,8 @@ Feature modules live under `src/modules/`, one per bounded concern:
 - `users` — the `Usuario` domain entity (`autenticar`, `incrementarIntentos`, `obtenerRol`) and
   the `ListaUsuarios` catalog port; `GET /users` and `GET /users/:id` (Administrador only).
 - `persona` — the `Persona`/`Recruiter`/`Postulante`/`Administrador` actor hierarchy, composing
-  `Usuario` via `usuario_id`; a Persona is created holding its role's root groups.
+  `Usuario` via `usuario_id`; a Persona is created holding its role's root groups. A Recruiter edits
+  their own LinkedIn (`/personas/me`).
 - `auth` — register, login, logout, `GET /auth/me`; the persisted `Sesion` and the in-memory
   `ContextosSesionStore`.
 - `security` — the persisted permission matrix: Composite (`ComponentePermiso`,
@@ -62,7 +63,9 @@ Feature modules live under `src/modules/`, one per bounded concern:
   (in-app over Socket.IO, email over SMTP), and a job retries what is pending.
 - `chat` — the messages between the Postulante and the Recruiter of a branch.
 - `backup` — database backup and restore (Administrador only), plus a daily automatic backup.
-- `cv-versions`, `branches`, `analytics`, `followup`, `health`.
+- `branches` — the application branches of both kinds; `/admin/branches` lets the Administrador,
+  party to none, reassign a published one and reactivate an archived one.
+- `cv-versions`, `analytics`, `followup`, `health`.
 
 `modules/persona/` follows the same use-case layout as every other module
 (`domain/persona.ts`, `persona.repository.ts`, `create-persona.use-case.ts`,

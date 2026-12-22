@@ -94,9 +94,11 @@ export const RECRUITER_CODES = [
   "preferencia.view",
   "preferencia.update",
   "preferencia.reset",
+  "persona.viewOwn",
+  "persona.updateOwn",
 ];
 
-/** What an Administrador holds: only the session, security and user codes. */
+/** What an Administrador holds: the session, security, user, backup and branch-administration codes. */
 export const ADMINISTRADOR_CODES = [
   "auth.me",
   "auth.logout",
@@ -115,4 +117,8 @@ export const ADMINISTRADOR_CODES = [
   "backup.create",
   "backup.verify",
   "backup.restore",
+  "branch.listAll",
+  "branch.reassign",
+  "branch.reactivate",
+  "recruiter.list",
 ];

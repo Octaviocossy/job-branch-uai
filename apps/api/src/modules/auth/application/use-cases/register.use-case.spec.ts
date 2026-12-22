@@ -157,6 +157,7 @@ describe("RegisterUseCase", () => {
       perNombre: "Rita",
       perApellido: "",
       fechaContratacion: "2026-07-13",
+      linkedin: null,
     });
     const factories = makeFactories();
     const iniciarSesion = makeIniciarSesion();
@@ -178,6 +179,7 @@ describe("RegisterUseCase", () => {
         perNombre: "Rita",
         perApellido: "",
         fechaContratacion: "2026-07-13",
+        linkedin: null,
       },
       RAICES.recruiter,
     );

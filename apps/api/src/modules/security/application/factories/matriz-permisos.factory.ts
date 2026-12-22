@@ -86,7 +86,16 @@ export class RecruiterMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "recruiter";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.PIPELINE.id, GRUPOS.SEGUIMIENTO.id, GRUPOS.ANALITICA.id, GRUPOS.PUBLICACIONES.id, GRUPOS.CONSULTA_VACANTES.id, GRUPOS.NOTIFICACIONES.id];
+    return [
+      GRUPOS.CUENTA.id,
+      GRUPOS.PIPELINE.id,
+      GRUPOS.SEGUIMIENTO.id,
+      GRUPOS.ANALITICA.id,
+      GRUPOS.PUBLICACIONES.id,
+      GRUPOS.CONSULTA_VACANTES.id,
+      GRUPOS.NOTIFICACIONES.id,
+      GRUPOS.CONTACTO.id,
+    ];
   }
 }
 
@@ -94,7 +103,7 @@ export class AdministradorMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "administrador";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id];
+    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id, GRUPOS.ADMIN_RAMAS.id];
   }
 }
 

@@ -14,6 +14,18 @@ export const parteSchema = z.object({
   email: z.email(),
 });
 
+/** Only an https address of linkedin.com, because the web renders it as a link. */
+export const linkedinUrlSchema = z.url({
+  protocol: /^https$/,
+  hostname: /(^|\.)linkedin\.com$/,
+  // Kept as the URL it was read as: "https:linkedin.com" would otherwise render as a link relative to the page.
+  normalize: true,
+  error: "Ingresá una dirección https de linkedin.com",
+});
+
+/** The account of a Recruiter, with the LinkedIn they chose to show. */
+export const recruiterResponsableSchema = parteSchema.extend({ linkedin: linkedinUrlSchema.optional() });
+
 export const applicationSchema = z.object({
   id: z.uuid(),
   /** The Vacante it applies to. */
@@ -28,7 +40,7 @@ export const applicationSchema = z.object({
   recruiter: recruiterSchema.optional(),
   postulante: parteSchema,
   /** The Responsible Recruiter's account; null on an external branch (invariant 16). */
-  responsable: parteSchema.nullable(),
+  responsable: recruiterResponsableSchema.nullable(),
   /** Whether the caller may add Hitos and Feedback, clone and archive (invariant 26). */
   puedeGestionar: z.boolean(),
   techStack: z.array(z.string()),
@@ -39,6 +51,16 @@ export const applicationSchema = z.object({
   archived: z.boolean().optional(),
   timeline: z.array(hitoSchema),
 });
+
+/** `GET /admin/branches`: enough to reassign or reactivate, without notes, texts or timeline. */
+export const branchSummarySchema = applicationSchema
+  .pick({ id: true, company: true, role: true, status: true, appliedDate: true, lastUpdated: true, postulante: true, responsable: true })
+  .extend({ archived: z.boolean() });
+
+export const branchSummariesSchema = z.object({ items: z.array(branchSummarySchema) });
+
+/** `POST /admin/branches/:id/reassign`: the Recruiter who takes the branch over. */
+export const reassignBranchSchema = z.object({ recruiterId: z.uuid("Elegí un reclutador") });
 
 /** A branch may start at any stage but a rejection, which needs its reason and so is recorded as a Hito. */
 export const estadoInicialSchema = applicationStatusSchema.exclude(["Rechazado"]);
@@ -62,6 +84,10 @@ export const cloneApplicationSchema = z.discriminatedUnion("destino", [
 export const archiveApplicationSchema = z.object({ motivo: z.string().trim().min(1, "Ingresá el motivo").max(2000) });
 
 export type Parte = z.infer<typeof parteSchema>;
+export type RecruiterResponsable = z.infer<typeof recruiterResponsableSchema>;
+export type BranchSummary = z.infer<typeof branchSummarySchema>;
+export type BranchSummaries = z.infer<typeof branchSummariesSchema>;
+export type ReassignBranchInput = z.infer<typeof reassignBranchSchema>;
 export type ArchiveApplicationInput = z.infer<typeof archiveApplicationSchema>;
 export type CloneApplicationInput = z.infer<typeof cloneApplicationSchema>;
 export type Recruiter = z.infer<typeof recruiterSchema>;

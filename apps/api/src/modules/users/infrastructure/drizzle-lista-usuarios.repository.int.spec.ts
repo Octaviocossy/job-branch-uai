@@ -32,7 +32,7 @@ describe("DrizzleListaUsuarios", () => {
 
   it("buscarPorEmail returns the Persona's tipo as the role once a Persona exists", async () => {
     const created = await lista.agregarUsuario({ email: "rita@example.com", nombreCompleto: "Rita", passwordHash: null });
-    await db.insert(personas).values({ usuarioId: created.id, tipo: "recruiter", perNombre: "Rita", perApellido: "", fechaContratacion: "2026-07-13" });
+    await db.insert(personas).values({ usuarioId: created.id, tipo: "recruiter", perNombre: "Rita", perApellido: "", fechaContratacion: "2026-07-13", linkedin: null });
 
     const found = await lista.buscarPorEmail("rita@example.com");
 

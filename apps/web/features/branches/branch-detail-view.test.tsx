@@ -128,6 +128,27 @@ describe("BranchDetailView by kind of branch", () => {
     expect(screen.getByRole("link", { name: RECLUTADORA.email })).toHaveAttribute("href", `mailto:${RECLUTADORA.email}`);
   });
 
+  const LINKEDIN = "https://www.linkedin.com/in/grace";
+
+  it("links the Recruiter's LinkedIn as they wrote it, for the Postulante", async () => {
+    show({ ...PUBLICADA, responsable: { ...RECLUTADORA, linkedin: LINKEDIN } }, ALL_POSTULANTE_CODES);
+
+    expect(await screen.findByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", LINKEDIN);
+  });
+
+  it("shows the Recruiter no LinkedIn beside the Postulante", async () => {
+    show({ ...PUBLICADA, puedeGestionar: true, responsable: { ...RECLUTADORA, linkedin: LINKEDIN } }, RECRUITER_CODES);
+
+    expect(await screen.findByRole("heading", { name: "Postulante" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "LinkedIn" })).not.toBeInTheDocument();
+  });
+
+  it("adds the protocol to the typed contact's LinkedIn of an external branch", async () => {
+    show({ ...MELI, recruiter: { name: "Martina López", linkedin: "linkedin.com/in/martina" } }, ALL_POSTULANTE_CODES);
+
+    expect(await screen.findByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", "https://linkedin.com/in/martina");
+  });
+
   it("offers every action to the responsible Recruiter, who sees the Postulante", async () => {
     show({ ...PUBLICADA, puedeGestionar: true }, RECRUITER_CODES);
 

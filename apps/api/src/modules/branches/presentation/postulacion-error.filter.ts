@@ -1,13 +1,13 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpStatus } from "@nestjs/common";
 import type { Response } from "express";
-import { CvNoDisponibleError, DestinoDeClonInvalidoError, PostulacionError, VacanteInexistenteError } from "../domain/errors/postulacion.errors";
+import { CvNoDisponibleError, DestinoDeClonInvalidoError, PostulacionError, RecruiterInvalidoError, VacanteInexistenteError } from "../domain/errors/postulacion.errors";
 
 function statusDe(error: PostulacionError): HttpStatus {
   if (error instanceof VacanteInexistenteError) {
     return HttpStatus.NOT_FOUND;
   }
 
-  const esPedidoInvalido = error instanceof CvNoDisponibleError || error instanceof DestinoDeClonInvalidoError;
+  const esPedidoInvalido = error instanceof CvNoDisponibleError || error instanceof DestinoDeClonInvalidoError || error instanceof RecruiterInvalidoError;
 
   return esPedidoInvalido ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
 }

@@ -66,6 +66,8 @@ const formulariosPorClave = {
   MATRIZ_PERMISOS: new Formulario("64e43109-41d0-4e09-82fd-436f9d4516ec", "Matriz de permisos", modulosPorClave.ADMINISTRACION.id),
   USUARIOS: new Formulario("461c9ef2-a8d6-4f39-b4d6-e7b8a546be3f", "Usuarios", modulosPorClave.ADMINISTRACION.id),
   RESPALDOS: new Formulario("e08a649d-489b-4904-a3b1-d33493b85f2f", "Respaldos", modulosPorClave.ADMINISTRACION.id),
+  MIS_DATOS: new Formulario("27d00415-96c6-4724-8f23-db1ac0d70e0a", "Mis datos", modulosPorClave.CUENTA.id),
+  RAMAS_ADMIN: new Formulario("0ea5efba-1228-4f45-aedb-5f0bb2ab14b5", "Ramas", modulosPorClave.ADMINISTRACION.id),
 };
 
 export const MODULOS: readonly Modulo[] = Object.values(modulosPorClave);
@@ -99,9 +101,11 @@ export const GRUPOS = {
   ADMIN_PERMISOS: { id: "39103bbc-c87a-4f84-bf0d-a555df7764d3", nombre: "Administración de permisos", descripcion: "CU-15", padreId: null },
   ADMIN_USUARIOS: { id: "198429e6-de1e-4cc8-8edb-2cc12dcc6f3a", nombre: "Administración de usuarios", descripcion: "Administration of ListaUsuarios (CU-15)", padreId: null },
   ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
+  CONTACTO: { id: "d4105d16-7615-4a01-b3ee-5a6bd0dda3bd", nombre: "Datos de contacto", descripcion: "A Recruiter's own contact (CU-12)", padreId: null },
+  ADMIN_RAMAS: { id: "cf30bf87-b5e9-4ab9-8c08-9ec92c860eb8", nombre: "Administración de ramas", descripcion: "Reassignment and reactivation (CU-09, CU-12)", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 66 in all. */
+/** One Accion per protected endpoint, 72 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -331,6 +335,18 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "backup.create", nombre: "Crear respaldo", formularioId: formulariosPorClave.RESPALDOS.id, grupoPorDefecto: GRUPOS.ADMIN_RESPALDOS.id, cu: [] },
   { codigoAccion: "backup.verify", nombre: "Verificar respaldo", formularioId: formulariosPorClave.RESPALDOS.id, grupoPorDefecto: GRUPOS.ADMIN_RESPALDOS.id, cu: [] },
   { codigoAccion: "backup.restore", nombre: "Restaurar respaldo", formularioId: formulariosPorClave.RESPALDOS.id, grupoPorDefecto: GRUPOS.ADMIN_RESPALDOS.id, cu: [] },
+  {
+    codigoAccion: "branch.listAll",
+    nombre: "Listar todas las ramas",
+    formularioId: formulariosPorClave.RAMAS_ADMIN.id,
+    grupoPorDefecto: GRUPOS.ADMIN_RAMAS.id,
+    cu: ["CU-09", "CU-12"],
+  },
+  { codigoAccion: "branch.reassign", nombre: "Reasignar responsable", formularioId: formulariosPorClave.RAMAS_ADMIN.id, grupoPorDefecto: GRUPOS.ADMIN_RAMAS.id, cu: ["CU-12"] },
+  { codigoAccion: "branch.reactivate", nombre: "Reactivar rama", formularioId: formulariosPorClave.RAMAS_ADMIN.id, grupoPorDefecto: GRUPOS.ADMIN_RAMAS.id, cu: ["CU-09"] },
+  { codigoAccion: "recruiter.list", nombre: "Listar reclutadores", formularioId: formulariosPorClave.RAMAS_ADMIN.id, grupoPorDefecto: GRUPOS.ADMIN_RAMAS.id, cu: ["CU-12"] },
+  { codigoAccion: "persona.viewOwn", nombre: "Ver datos propios", formularioId: formulariosPorClave.MIS_DATOS.id, grupoPorDefecto: GRUPOS.CONTACTO.id, cu: ["CU-12"] },
+  { codigoAccion: "persona.updateOwn", nombre: "Editar datos propios", formularioId: formulariosPorClave.MIS_DATOS.id, grupoPorDefecto: GRUPOS.CONTACTO.id, cu: ["CU-12"] },
 ];
 
 const TODOS_LOS_GRUPOS: readonly GrupoDefinicion[] = Object.values(GRUPOS);

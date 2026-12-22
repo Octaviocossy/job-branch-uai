@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Bell, Briefcase, Clock, FileText, GitBranch, LayoutDashboard, Search, ShieldCheck, SlidersHorizontal, Target } from "lucide-react";
+import { BarChart3, Bell, Briefcase, Clock, FileText, FolderKanban, GitBranch, LayoutDashboard, Search, ShieldCheck, SlidersHorizontal, Target, UserRound } from "lucide-react";
 
 /** Every screen and the codigoAccion its data needs (decision 14). Dynamic segments use `[param]`. */
 export const ROUTE_PERMISSIONS = [
@@ -17,7 +17,9 @@ export const ROUTE_PERMISSIONS = [
   { route: "/alertas", codigoAccion: "suscripcion.list" },
   { route: "/notificaciones", codigoAccion: "notificacion.list" },
   { route: "/configuracion/notificaciones", codigoAccion: "preferencia.view" },
+  { route: "/configuracion/datos", codigoAccion: "persona.viewOwn" },
   { route: "/admin/permisos", codigoAccion: "security.listGroups" },
+  { route: "/admin/ramas", codigoAccion: "branch.listAll" },
 ] as const;
 
 /** Buttons and the codigoAccion each one needs. */
@@ -53,6 +55,9 @@ export const ACTION_PERMISSIONS = {
   archiveNotificacion: ["notificacion.archive"],
   updatePreferencias: ["preferencia.update"],
   resetPreferencias: ["preferencia.reset"],
+  reassignBranch: ["branch.reassign", "recruiter.list"], // the dialog lists who it can be assigned to
+  reactivateBranch: ["branch.reactivate"],
+  editMisDatos: ["persona.updateOwn"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ActionKey = keyof typeof ACTION_PERMISSIONS;
@@ -76,7 +81,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/alertas", icon: Target, label: "Alertas" },
   { href: "/notificaciones", icon: Bell, label: "Notificaciones" },
   { href: "/admin/permisos", icon: ShieldCheck, label: "Administración" },
+  // After "Administración", which is where an Administrador lands.
+  { href: "/admin/ramas", icon: FolderKanban, label: "Ramas (admin)" },
   { href: "/configuracion/notificaciones", icon: SlidersHorizontal, label: "Configuración", footer: true },
+  { href: "/configuracion/datos", icon: UserRound, label: "Mis datos", footer: true },
 ];
 
 const DYNAMIC_SEGMENT = /^\[.+\]$/;

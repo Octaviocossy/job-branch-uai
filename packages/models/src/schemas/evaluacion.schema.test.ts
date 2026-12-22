@@ -9,6 +9,8 @@ import {
   intentoSchema,
   registrarRespuestaSchema,
   respuestaGuardadaSchema,
+  resultadoEvaluacionSchema,
+  resultadoTecnologiaSchema,
 } from "./evaluacion.schema";
 
 const RAMA = "3f2504e0-4f89-41d3-9a0c-0305e82c3302";
@@ -176,5 +178,27 @@ describe("correccionSchema", () => {
 
     expect(item.parse(sinCorregir)).toEqual(sinCorregir);
     expect(item.parse({ ...sinCorregir, correccion })).toEqual({ ...sinCorregir, correccion });
+  });
+});
+
+describe("resultadoTecnologiaSchema", () => {
+  const resultado = { tecnologia: "React", puntajeObtenido: 0, puntajeMaximo: 20, aprobada: false };
+
+  it("takes the score of one technology, even a zero", () => {
+    expect(resultadoTecnologiaSchema.parse(resultado)).toEqual(resultado);
+  });
+
+  it.each([
+    ["a technology outside the catalog", { tecnologia: "SQL" }],
+    ["a negative score", { puntajeObtenido: -1 }],
+    ["a technology worth nothing", { puntajeMaximo: 0 }],
+  ])("refuses %s", (_caso, cambio) => {
+    expect(resultadoTecnologiaSchema.safeParse({ ...resultado, ...cambio }).success).toBe(false);
+  });
+});
+
+describe("resultadoEvaluacionSchema", () => {
+  it("takes the evaluation with its result per technology, which may be none", () => {
+    expect(resultadoEvaluacionSchema.parse({ evaluacion, tecnologias: [] })).toEqual({ evaluacion, tecnologias: [] });
   });
 });

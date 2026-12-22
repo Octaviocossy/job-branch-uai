@@ -1,4 +1,4 @@
-import type { Correccion, Evaluacion, Intento } from "@/models";
+import type { Correccion, Evaluacion, Intento, ResultadoEvaluacion } from "@/models";
 
 /** A test assigned to Ada Lovelace (see `sessionWith`) and not started yet, as she reads it. */
 export function evaluacion(overrides: Partial<Evaluacion> = {}): Evaluacion {
@@ -84,6 +84,18 @@ export function correccion(overrides: Partial<Correccion> = {}): Correccion {
         puntajeMaximo: 12,
         correccion: null,
       },
+    ],
+    ...overrides,
+  };
+}
+
+/** The result of `evaluacion()` once corrected: 15 of 20 against a cut of 12, with a gap in TypeScript. */
+export function resultado(overrides: Partial<ResultadoEvaluacion> = {}): ResultadoEvaluacion {
+  return {
+    evaluacion: evaluacion({ estado: "Corregida", fechaVeredicto: "2026-12-23T15:00:00.000Z", puntajeObtenido: 15, aprobada: true }),
+    tecnologias: [
+      { tecnologia: "React", puntajeObtenido: 9, puntajeMaximo: 10, aprobada: true },
+      { tecnologia: "TypeScript", puntajeObtenido: 5, puntajeMaximo: 9, aprobada: false },
     ],
     ...overrides,
   };

@@ -123,6 +123,14 @@ describe("Permissions by role (e2e)", () => {
     expect((await post(rol, `${RENDIR}/veredicto`)).status).toBe(403);
   });
 
+  it.each(["postulante", "recruiter"] as const)("%s passes the permission check of reading a result", async (rol) => {
+    expect((await get(rol, `${RENDIR}/resultado`)).status).toBe(404);
+  });
+
+  it("administrador cannot read a result", async () => {
+    expect((await get("administrador", `${RENDIR}/resultado`)).status).toBe(403);
+  });
+
   const responder = (rol: PersonaTipo) => request(http).put(RESPUESTA).set("Authorization", `Bearer ${tokens[rol]}`).send({ contenido: "x" });
 
   it("postulante passes the permission check of taking a test", async () => {

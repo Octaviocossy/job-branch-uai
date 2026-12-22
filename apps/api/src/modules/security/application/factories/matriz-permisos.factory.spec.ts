@@ -68,7 +68,7 @@ describe("PostulanteMatrizFactory", () => {
       "analytics.",
       "vacante.view",
       "vacante.apply",
-      // Reading them; assigning a test is the Recruiter's.
+      // Reading them and their result; assigning a test is the Recruiter's.
       "evaluacion.view",
       // Taking one.
       "evaluacion.start",

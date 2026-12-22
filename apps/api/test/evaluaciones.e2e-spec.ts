@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import type { Application, AuthResponse, Correccion, Evaluacion, GuardarPlantillaInput, Intento, Notificacion, PlantillaResumen } from "@repo/models";
+import type { Application, AuthResponse, Correccion, Evaluacion, GuardarPlantillaInput, Intento, Notificacion, PlantillaResumen, ResultadoEvaluacion } from "@repo/models";
 import { eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cvVersions, personaComponentes, personas } from "../src/database/schema/index";
+import { cvVersions, personaComponentes, personas, resultadosTecnologia } from "../src/database/schema/index";
 import { createTestApp } from "./setup/app";
 import { registrar } from "./setup/auth";
 import { makeTestDb, truncateAll } from "./setup/db";
@@ -187,6 +187,26 @@ describe("Evaluaciones técnicas (e2e)", () => {
     await get(recruiter, `${ruta}/intento`).expect(403);
     await request(http).put(`${ruta}/respuestas/${asignada.id}`).set("Authorization", `Bearer ${recruiter.token}`).send({ contenido: "x" }).expect(403);
     await post(recruiter, `${ruta}/entregar`).expect(403);
+  });
+
+  it("shows both parties the result by technology and stores it once, without the key", async () => {
+    const { body: asignada } = await asignar(recruiter).expect(201);
+    const ruta = `/evaluaciones/${asignada.id}`;
+    await post(postulante, `${ruta}/iniciar`).expect(200);
+    expect((await get(postulante, `${ruta}/resultado`).expect(409)).body).toMatchObject({ codigo: "RESULTADO_NO_DISPONIBLE" });
+    await post(postulante, `${ruta}/entregar`).expect(200);
+
+    for (const quien of [postulante, recruiter]) {
+      const resultado = (await get(quien, `${ruta}/resultado`).expect(200)).body as ResultadoEvaluacion;
+      expect(resultado.evaluacion).toMatchObject({ puntajeObtenido: 0, puntajeMaximo: 10, aprobada: false });
+      expect(resultado.tecnologias).toEqual([{ tecnologia: "Node.js", puntajeObtenido: 0, puntajeMaximo: 10, aprobada: false }]);
+      expect(JSON.stringify(resultado)).not.toContain("esCorrecta");
+    }
+
+    await get(colega, `${ruta}/resultado`).expect(404);
+    await vi.waitFor(async () => expect(await db.select().from(resultadosTecnologia)).toEqual([expect.objectContaining({ evaluacionId: asignada.id, tecnologia: "Node.js" })]), {
+      timeout: 5000,
+    });
   });
 
   it("corrects a code item over HTTP and issues the verdict, the observations for the Recruiter only", async () => {

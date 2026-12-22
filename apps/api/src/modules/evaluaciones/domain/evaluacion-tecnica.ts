@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { type Correccion, type Evaluacion, type EvaluacionEstado, type HitoDeEvaluacionTipo, type Intento, type ItemCorreccion, TERMINAL_STATUSES } from "@repo/models";
+import {
+  type Correccion,
+  type Evaluacion,
+  type EvaluacionEstado,
+  type HitoDeEvaluacionTipo,
+  type Intento,
+  type ItemCorreccion,
+  TERMINAL_STATUSES,
+  type Tecnologia,
+} from "@repo/models";
 import { fechaHoraArgentina } from "../../../shared/time/fecha-argentina";
 import { CorreccionManual } from "./correccion-manual";
 import {
@@ -16,6 +25,7 @@ import type { RamaDeEvaluacion } from "./evaluaciones.repository";
 import type { PlantillaTest } from "./plantilla-test";
 import { PreguntaCodigo } from "./pregunta";
 import { RespuestaCandidato } from "./respuesta-candidato";
+import { ResultadoTecnologia } from "./resultado-tecnologia";
 
 /** A Hito of its branch that an evaluation asks to have recorded. */
 export interface HitoDeEvaluacion {
@@ -305,6 +315,33 @@ export class EvaluacionTecnica {
       autorId: evaluadorId,
       momento,
     });
+  }
+
+  /**
+   * The score of each technology that a question of its template declares, answered or not, sorted by name (RF25).
+   * Empty until there is a verdict, and when no question declares one.
+   */
+  puntajePorTecnologia(): ResultadoTecnologia[] {
+    const { plantilla, fechaVeredicto } = this.props;
+
+    if (fechaVeredicto === null) {
+      return [];
+    }
+
+    const puntos = new Map<Tecnologia, { puntajeObtenido: number; puntajeMaximo: number }>();
+
+    for (const { id, tecnologia, puntaje } of plantilla.datos.preguntas) {
+      if (tecnologia === null) {
+        continue;
+      }
+
+      const { puntajeObtenido, puntajeMaximo } = puntos.get(tecnologia) ?? { puntajeObtenido: 0, puntajeMaximo: 0 };
+      puntos.set(tecnologia, { puntajeObtenido: puntajeObtenido + (this.respuestas.get(id)?.puntajeAsignado ?? 0), puntajeMaximo: puntajeMaximo + puntaje });
+    }
+
+    const corte = { puntajeAprobacion: plantilla.datos.puntajeAprobacion, puntajeTotal: plantilla.puntajeTotal() };
+
+    return [...puntos].sort(([una], [otra]) => una.localeCompare(otra)).map(([tecnologia, suma]) => ResultadoTecnologia.evaluar({ tecnologia, ...suma }, corte));
   }
 
   /**

@@ -697,6 +697,7 @@ async function main() {
     await tx.delete(schema.conversaciones);
     await tx.delete(schema.feedback);
     await tx.delete(schema.recordatorios);
+    await tx.delete(schema.resultadosTecnologia);
     await tx.delete(schema.correccionesManuales);
     await tx.delete(schema.respuestasCandidato);
     await tx.delete(schema.evaluacionesTecnicas);

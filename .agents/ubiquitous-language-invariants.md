@@ -102,10 +102,9 @@
 - **32. A closed Application holds no unfinished EvaluacionTecnica and admits no new one.** Archiving it, or
   reaching `Oferta` or `Rechazado`, cancels the unfinished one without a verdict. Reopening it never revives a
   cancelled one.
-- **33. Evaluation cardinalities.** `PlantillaTest 1—0..* Pregunta`; `PreguntaOpcionMultiple 1—0..* OpcionRespuesta`;
-  `Application 1—0..* EvaluacionTecnica`, only on a published Vacante; `PlantillaTest 1—0..* EvaluacionTecnica`;
-  `EvaluacionTecnica 1—0..1 Recordatorio`;
-  `EvaluacionTecnica 1—0..* RespuestaCandidato`, at most one per Pregunta;
-  `RespuestaCandidato 1—0..1 CorreccionManual`. An
-  active PlantillaTest has at least one Pregunta, and each multiple-choice one at least two options. A template family
-  has at most one active version, and no two of its versions share a number.
+- **33. Evaluation cardinalities.** `PlantillaTest 1—0..* Pregunta`, `1—0..* EvaluacionTecnica`;
+  `PreguntaOpcionMultiple 1—0..* OpcionRespuesta`; `Application 1—0..* EvaluacionTecnica` (published Vacante only);
+  `EvaluacionTecnica 1—0..1 Recordatorio`, `1—0..* RespuestaCandidato` (one per Pregunta),
+  `1—0..* ResultadoTecnologia` (one per Tecnologia); `RespuestaCandidato 1—0..1 CorreccionManual`. An active
+  PlantillaTest has a Pregunta, and each multiple-choice one two options or more. A template family has one active
+  version at most, and no repeated number.

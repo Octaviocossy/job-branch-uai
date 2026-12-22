@@ -1,9 +1,13 @@
+import type { Tecnologia } from "@repo/models";
 import { vi } from "vitest";
 import type { CatalogoPlantillas } from "../../src/modules/evaluaciones/domain/catalogo-plantillas.repository";
 import { type EvaluacionProps, EvaluacionTecnica } from "../../src/modules/evaluaciones/domain/evaluacion-tecnica";
 import type { RamaDeEvaluacion, RepositorioEvaluaciones } from "../../src/modules/evaluaciones/domain/evaluaciones.repository";
 import { type DatosPlantilla, type PlantillaProps, PlantillaTest } from "../../src/modules/evaluaciones/domain/plantilla-test";
 import { OpcionRespuesta, PreguntaCodigo, PreguntaOpcionMultiple } from "../../src/modules/evaluaciones/domain/pregunta";
+import { RespuestaCandidato } from "../../src/modules/evaluaciones/domain/respuesta-candidato";
+import type { ResultadoTecnologia } from "../../src/modules/evaluaciones/domain/resultado-tecnologia";
+import type { RepositorioResultados } from "../../src/modules/evaluaciones/domain/resultados.repository";
 
 /** A complete multiple-choice question of 40 points: two options, the first one correct. */
 export const makeOpcionMultiple = (overrides: { id?: string; puntaje?: number; opciones?: OpcionRespuesta[] } = {}) =>
@@ -185,4 +189,86 @@ export const makeRepositorioEvaluaciones = (
     tecnologiasDeRama: vi.fn(async (ramaId, recruiterId) => (rama !== null && rama.id === ramaId && rama.recruiterUsuarioId === recruiterId ? (["React"] as const).slice() : null)),
     ...overrides,
   };
+};
+
+export const CORREGIDA = new Date("2026-12-11T12:00:00Z");
+
+/** What a question of a corrected evaluation is worth and what it scored; a null `obtenido` was left blank. */
+export interface PuntosDePregunta {
+  tecnologia: Tecnologia | null;
+  puntaje: number;
+  obtenido: number | null;
+}
+
+/** The questions of prototype 16.14, with PostgreSQL and GraphQL for its SQL and API REST: 63 of 100. */
+export const PROTOTIPO_16_14: PuntosDePregunta[] = [
+  { tecnologia: "React", puntaje: 20, obtenido: 18 },
+  { tecnologia: "Node.js", puntaje: 25, obtenido: 14 },
+  { tecnologia: "PostgreSQL", puntaje: 25, obtenido: 9 },
+  { tecnologia: "TypeScript", puntaje: 10, obtenido: 10 },
+  { tecnologia: "GraphQL", puntaje: 20, obtenido: 12 },
+];
+
+/** A corrected evaluation of one code item per entry of `puntos`, against a cut of 60 unless overridden. */
+export const makeCorregida = (puntos: readonly PuntosDePregunta[], { puntajeAprobacion = 60, ...overrides }: Partial<EvaluacionProps> & { puntajeAprobacion?: number } = {}) => {
+  const preguntas = puntos.map(
+    ({ tecnologia, puntaje }, indice) =>
+      new PreguntaCodigo({ id: `pregunta-${indice + 1}`, enunciado: "Implementá debounce", puntaje, tecnologia, lenguaje: "TypeScript", rubrica: "x", plantillaCodigo: null }),
+  );
+  const respuestas = puntos.flatMap(({ obtenido }, indice) =>
+    obtenido === null
+      ? []
+      : [
+          new RespuestaCandidato({
+            id: `respuesta-${indice + 1}`,
+            preguntaId: `pregunta-${indice + 1}`,
+            contenido: "const x = 1;",
+            fechaRespuesta: CORREGIDA,
+            puntajeAsignado: obtenido,
+            requiereRevision: true,
+          }),
+        ],
+  );
+  const puntajeObtenido = puntos.reduce((total, { obtenido }) => total + (obtenido ?? 0), 0);
+
+  return makeEvaluacion({
+    plantilla: makePlantilla({ activa: true, fechaPublicacion: PUBLICADA, preguntas, puntajeAprobacion }),
+    estado: "Corregida",
+    fechaInicio: CORREGIDA,
+    fechaEntrega: CORREGIDA,
+    fechaVeredicto: CORREGIDA,
+    puntajeObtenido,
+    puntajeMaximo: puntos.reduce((total, { puntaje }) => total + puntaje, 0),
+    aprobada: puntajeObtenido >= puntajeAprobacion,
+    respuestas,
+    ...overrides,
+  });
+};
+
+/**
+ * A `RepositorioResultados` in memory over the given evaluations: it keeps one result per evaluation and technology, as
+ * the real one does, and reports as pending those with a result to store and none stored.
+ */
+export const makeRepositorioResultados = (evaluaciones: EvaluacionTecnica[] = [], overrides: Partial<RepositorioResultados> = {}) => {
+  const guardados = new Map<string, Map<Tecnologia, ResultadoTecnologia>>();
+  const repositorio: RepositorioResultados = {
+    guardar: vi.fn(async (evaluacionId: string, resultados: readonly ResultadoTecnologia[]) => {
+      const propios = guardados.get(evaluacionId) ?? new Map<Tecnologia, ResultadoTecnologia>();
+
+      for (const resultado of resultados) {
+        if (!propios.has(resultado.tecnologia)) {
+          propios.set(resultado.tecnologia, resultado);
+        }
+      }
+
+      guardados.set(evaluacionId, propios);
+    }),
+    buscarSinConsolidar: vi.fn(async () =>
+      evaluaciones.filter((evaluacion) => evaluacion.puntajePorTecnologia().length > 0 && !guardados.has(evaluacion.id)).map((evaluacion) => evaluacion.id),
+    ),
+    ...overrides,
+  };
+  const guardadosDe = (evaluacionId: string) => [...(guardados.get(evaluacionId)?.values() ?? [])].map((resultado) => resultado.toModel());
+
+  return { repositorio, guardadosDe };
 };

@@ -10,6 +10,7 @@ import { AsignarEvaluacionUseCase } from "../application/use-cases/asignar-evalu
 import { ListarEvaluacionesUseCase } from "../application/use-cases/listar-evaluaciones.use-case";
 import { ListarPlantillasCompatiblesUseCase } from "../application/use-cases/listar-plantillas-compatibles.use-case";
 import { VerEvaluacionUseCase } from "../application/use-cases/ver-evaluacion.use-case";
+import { VerResultadoUseCase } from "../application/use-cases/ver-resultado.use-case";
 import { EvaluacionesErrorFilter } from "./evaluaciones-error.filter";
 
 /** The evaluations assigned to branches. Which ones a caller reaches is the use cases' to decide (invariant 15). */
@@ -22,6 +23,7 @@ export class EvaluacionesController {
     private readonly listarPlantillas: ListarPlantillasCompatiblesUseCase,
     private readonly verEvaluacion: VerEvaluacionUseCase,
     private readonly asignarEvaluacion: AsignarEvaluacionUseCase,
+    private readonly verResultado: VerResultadoUseCase,
   ) {}
 
   @Get()
@@ -41,6 +43,12 @@ export class EvaluacionesController {
   @RequiereAccion("evaluacion.view")
   ver(@CurrentUser() user: JwtPayload, @Param("id", ParseUUIDPipe) id: string) {
     return this.verEvaluacion.execute(user.sub, id);
+  }
+
+  @Get(":id/resultado")
+  @RequiereAccion("evaluacion.viewResult")
+  resultado(@CurrentUser() user: JwtPayload, @Param("id", ParseUUIDPipe) id: string) {
+    return this.verResultado.execute(user.sub, id);
   }
 
   @Post()

@@ -1,8 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Recordatorio } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
+import { hoyArgentina } from "../../../../shared/time/fecha-argentina";
+import { usuarioQueGestiona } from "../../../branches/domain/quien-gestiona";
 import { FOLLOWUP_REPOSITORY, type FollowupRepository } from "../../domain/followup.repository";
-import { calculateDaysSince, todayIsoDate } from "../../domain/followup.utils";
+import { calculateDaysSince } from "../../domain/followup.utils";
 
 @Injectable()
 export class MarkFollowupDoneUseCase {
@@ -19,7 +21,7 @@ export class MarkFollowupDoneUseCase {
 
     // Only whoever works on the branch answers its reminder: the responsible Recruiter, or the Postulante of a
     // branch that has none (invariant 26).
-    if (!branch || (branch.recruiterUsuarioId ?? branch.usuarioId) !== usuarioId) {
+    if (!branch || usuarioQueGestiona(branch) !== usuarioId) {
       this.logger.warn(`Branch not found or not worked on by the user rama=${ramaId} user=${usuarioId}`);
       return null;
     }
@@ -27,7 +29,7 @@ export class MarkFollowupDoneUseCase {
     const daysSince = calculateDaysSince(branch.lastUpdated);
     const resolved = await this.followupRepository.upsertRecordatorio({
       ramaId,
-      fechaVencimiento: todayIsoDate(),
+      fechaVencimiento: hoyArgentina(),
       diasInactividad: daysSince,
       estado: "resuelto",
     });

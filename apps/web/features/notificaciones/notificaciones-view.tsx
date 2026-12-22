@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NOTIFICACION_TIPO_CONFIG } from "@/config/notificacion.config";
-import { codigoParaRuta } from "@/config/permissions.config";
 import { useAbrirNotificacion } from "@/hooks/use-abrir-notificacion";
 import { useArchivarNotificacion } from "@/hooks/use-archivar-notificacion";
 import { useMarcarNoLeida } from "@/hooks/use-marcar-no-leida";
@@ -52,7 +51,7 @@ function agruparPorFecha(items: Notificacion[], ahora: Date): Array<{ titulo: st
 
 export function NotificacionesView() {
   const router = useRouter();
-  const { can, canDo } = usePermissions();
+  const { can, canDo, canOpen } = usePermissions();
   const [vista, setVista] = useState<NotificacionVista>("todas");
   const [tipo, setTipo] = useState<NotificacionTipo | undefined>(undefined);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -65,7 +64,6 @@ export function NotificacionesView() {
 
   // Only someone with alerts is told about new vacancies.
   const tipos = notificacionTipoSchema.options.filter((opcion) => opcion !== "NUEVA_VACANTE" || can("suscripcion.list"));
-  const codigoPreferencias = codigoParaRuta(PREFERENCIAS_HREF);
 
   const informar = (result: TResult<unknown>) => setAviso(result.type === EResult.ERROR ? result.value.getUserMessage() : null);
 
@@ -100,7 +98,7 @@ export function NotificacionesView() {
           <p className="mt-0.5 text-sm text-muted-foreground">Todo lo que pasó en tus procesos, en un solo lugar</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {codigoPreferencias && can(codigoPreferencias) && (
+          {canOpen(PREFERENCIAS_HREF) && (
             <Button asChild variant="outline">
               <Link href={PREFERENCIAS_HREF}>
                 <SlidersHorizontal className="h-4 w-4" />

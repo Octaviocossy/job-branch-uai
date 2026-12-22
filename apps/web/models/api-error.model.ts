@@ -129,23 +129,23 @@ export class ApiError extends Error {
 
     switch (this.type) {
       case EApiErrorType.NETWORK_ERROR:
-        return "Network error. Please check your internet connection.";
+        return "No pudimos conectarnos. Revisá tu conexión a internet.";
       case EApiErrorType.TIMEOUT_ERROR:
-        return "Request timed out. Please try again.";
+        return "La solicitud tardó demasiado. Volvé a intentarlo.";
       case EApiErrorType.VALIDATION_ERROR:
-        return "Invalid request data. Please check your input.";
+        return "Hay datos que no son válidos. Revisalos.";
       case EApiErrorType.CLIENT_ERROR:
-        if (this.statusCode === 401) return "Unauthorized. Please log in.";
-        if (this.statusCode === 403) return "Access denied.";
-        if (this.statusCode === 404) return "Resource not found.";
+        if (this.statusCode === 401) return "No autorizado. Iniciá sesión.";
+        if (this.statusCode === 403) return "No tenés permiso para hacer esto.";
+        if (this.statusCode === 404) return "No encontramos lo que buscabas.";
 
-        return "Invalid request.";
+        return "La solicitud no es válida.";
       case EApiErrorType.SERVER_ERROR:
-        return "Server error. Please try again later.";
+        return "Error del servidor. Volvé a intentarlo más tarde.";
       case EApiErrorType.CANCELLED_ERROR:
-        return "Request was cancelled.";
+        return "La solicitud se canceló.";
       default:
-        return "An unexpected error occurred.";
+        return "Ocurrió un error inesperado.";
     }
   }
 

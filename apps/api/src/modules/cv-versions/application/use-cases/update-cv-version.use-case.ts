@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { CvVersion, UpdateCvVersionInput } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
+import { tocaCamposCongelados } from "../../domain/campos-congelados";
 import { CV_VERSION_REPOSITORY, type CvVersionRepository } from "../../domain/cv-version.repository";
 import { cvEnUso } from "../cv-en-uso";
 
@@ -27,12 +28,17 @@ export class UpdateCvVersionUseCase {
     const rendimiento = await this.cvVersionRepository.computeRendimiento(id);
 
     // Its branches read the name and the cover letter live; no branch shows the focus or the tags.
-    if (rendimiento.applications > 0 && (input.name !== undefined || input.cartaPresentacion !== undefined)) {
+    if (rendimiento.applications > 0 && tocaCamposCongelados(input)) {
       throw cvEnUso();
     }
 
     this.logger.debug(`Updating cvVersionId=${id} fields=${Object.keys(input).join(",")}`);
     const updated = await this.cvVersionRepository.update(id, usuarioId, input);
+
+    // An Application opened since the check above.
+    if (!updated) {
+      throw cvEnUso();
+    }
 
     this.logger.log(`CV version updated id=${id}`);
 

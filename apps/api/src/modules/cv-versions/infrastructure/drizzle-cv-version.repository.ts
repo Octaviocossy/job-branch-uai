@@ -3,8 +3,10 @@ import type { CvVersionEstado, CvVersionRendimiento, UpdateCvVersionInput } from
 import { and, eq, inArray } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
+import type { DbClient } from "../../../database/db-client";
 import { applications, cvVersions, hitos } from "../../../database/schema/index";
 import { Cipher } from "../../../shared/crypto/cipher";
+import { tocaCamposCongelados } from "../domain/campos-congelados";
 import type { CreateCvVersionParams, CvFile, CvVersionRecord, CvVersionRepository, UpdateCvFileParams } from "../domain/cv-version.repository";
 
 // Every column but `archivo_cv`, which only `findFile` reads: a list must not load 10 MB per row.
@@ -64,32 +66,57 @@ export class DrizzleCvVersionRepository implements CvVersionRepository {
     return this.toRecord(row);
   }
 
-  async update(id: string, usuarioId: string, { cartaPresentacion, ...cambios }: UpdateCvVersionInput): Promise<CvVersionRecord> {
-    const [row] = await this.db
-      .update(cvVersions)
-      // Drizzle leaves alone the columns whose value is undefined; null removes the letter.
-      .set({ ...cambios, cartaPresentacion: cartaPresentacion && this.cipher.encryptText(cartaPresentacion) })
-      .where(this.propia(id, usuarioId))
-      .returning(columns);
+  async update(id: string, usuarioId: string, input: UpdateCvVersionInput): Promise<CvVersionRecord | null> {
+    const { cartaPresentacion, ...cambios } = input;
 
-    return this.exigir(row, id);
+    return this.db.transaction(async (tx) => {
+      if (tocaCamposCongelados(input) && (await this.bloquearYVerSiEstaEnUso(tx, id, usuarioId))) {
+        return null;
+      }
+
+      const [row] = await tx
+        .update(cvVersions)
+        // Drizzle leaves alone the columns whose value is undefined; null removes the letter.
+        .set({ ...cambios, cartaPresentacion: cartaPresentacion && this.cipher.encryptText(cartaPresentacion) })
+        .where(this.propia(id, usuarioId))
+        .returning(columns);
+
+      return this.exigir(row, id);
+    });
   }
 
-  async updateFile(id: string, usuarioId: string, params: UpdateCvFileParams): Promise<CvVersionRecord> {
-    const [row] = await this.db
-      .update(cvVersions)
-      .set({
-        archivoCv: this.cipher.encrypt(params.buffer),
-        archivoNombre: params.nombre,
-        archivoTipo: params.tipo,
-        // The size of the plain file, which is what the 10 MB limit is about (invariant 6).
-        tamanioBytes: params.sizeBytes,
-        estado: params.estado,
-      })
-      .where(this.propia(id, usuarioId))
-      .returning(columns);
+  async updateFile(id: string, usuarioId: string, params: UpdateCvFileParams): Promise<CvVersionRecord | null> {
+    return this.db.transaction(async (tx) => {
+      if (await this.bloquearYVerSiEstaEnUso(tx, id, usuarioId)) {
+        return null;
+      }
 
-    return this.exigir(row, id);
+      const [row] = await tx
+        .update(cvVersions)
+        .set({
+          archivoCv: this.cipher.encrypt(params.buffer),
+          archivoNombre: params.nombre,
+          archivoTipo: params.tipo,
+          // The size of the plain file, which is what the 10 MB limit is about (invariant 6).
+          tamanioBytes: params.sizeBytes,
+          estado: params.estado,
+        })
+        .where(this.propia(id, usuarioId))
+        .returning(columns);
+
+      return this.exigir(row, id);
+    });
+  }
+
+  /**
+   * Locks the version until the transaction ends and says whether an Application already uses it (invariant 27). None
+   * can be opened with it meanwhile: the foreign key of `applications.cv_version_id` waits for this lock.
+   */
+  private async bloquearYVerSiEstaEnUso(tx: DbClient, id: string, usuarioId: string): Promise<boolean> {
+    await tx.select({ id: cvVersions.id }).from(cvVersions).where(this.propia(id, usuarioId)).for("update");
+    const [rama] = await tx.select({ id: applications.id }).from(applications).where(eq(applications.cvVersionId, id)).limit(1);
+
+    return rama !== undefined;
   }
 
   async findFile(id: string, usuarioId: string): Promise<CvFile | null> {

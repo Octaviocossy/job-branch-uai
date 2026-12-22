@@ -1,3 +1,6 @@
+import "./idioma";
+
+export * from "./fecha-argentina";
 export * from "./schemas/application.schema";
 export * from "./schemas/auth.schema";
 export * from "./schemas/chat.schema";

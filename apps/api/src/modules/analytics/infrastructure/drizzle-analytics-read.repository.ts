@@ -1,8 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { ApplicationStatus } from "@repo/models";
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { asc, eq, inArray, or } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
+import { gestionadaPor } from "../../../database/gestionada-por";
 import { applications, cvVersions, feedback, hitos, usuarios } from "../../../database/schema/index";
 import type { AnalyticsApplicationRow, AnalyticsReadRepository } from "../domain/analytics-read.repository";
 
@@ -64,7 +65,7 @@ export class DrizzleAnalyticsReadRepository implements AnalyticsReadRepository {
       .from(feedback)
       .innerJoin(hitos, eq(feedback.hitoId, hitos.id))
       .innerJoin(applications, eq(hitos.ramaId, applications.id))
-      .where(or(eq(applications.recruiterUsuarioId, userId), and(isNull(applications.recruiterUsuarioId), eq(applications.usuarioId, userId))))
+      .where(gestionadaPor(userId))
       .orderBy(asc(hitos.registradoEn));
 
     const porRama = new Map<string, string[]>();

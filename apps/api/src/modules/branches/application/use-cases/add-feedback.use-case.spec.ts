@@ -109,4 +109,13 @@ describe("AddFeedbackUseCase", () => {
 
     await expect(useCase.execute("b1", "h1", "u1", INPUT)).rejects.toMatchObject({ codigo: "FEEDBACK_EXISTENTE" });
   });
+
+  it("says the branch was archived when that happened between the read and the write", async () => {
+    const { repo, useCase } = setup(makeBranch(), vi.fn().mockResolvedValue(null));
+    vi.mocked(repo.findById)
+      .mockResolvedValueOnce(makeBranch())
+      .mockResolvedValue(makeBranch({ archived: true }));
+
+    await expect(useCase.execute("b1", "h1", "u1", INPUT)).rejects.toMatchObject({ codigo: "POSTULACION_ARCHIVADA" });
+  });
 });

@@ -366,7 +366,8 @@ Recruiter, las de los procesos a su cargo. Las ramas archivadas también cuentan
   *"Basado en N aplicaciones totales"*.
 - **Fuente de Aplicaciones:** gráfico circular con leyenda (vacío: *"Sin datos de fuentes
   todavía."*).
-- **Heatmap de Tecnologías:** por tecnología, **"Avanzó en el proceso"** vs **"Fue rechazado"**.
+- **Heatmap de Tecnologías:** por tecnología, **"Avanzó en el proceso"** vs **"Fue rechazado"**. Una
+  misma tecnología escrita con distintas mayúsculas cuenta como una sola.
 - **ROI por Versión de CV:** barras con el % de entrevistas por versión (el Recruiter las ve como
   *versión — Postulante*). Vacío: *"Ningún perfil tiene aplicaciones registradas."*
 - **Análisis de Gap de Habilidades:** chips *"skill Nx"*, que combinan las habilidades faltantes

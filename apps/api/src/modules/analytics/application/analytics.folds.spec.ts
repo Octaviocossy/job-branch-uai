@@ -93,6 +93,12 @@ describe("computeTechCounts / heatmapScore", () => {
 });
 
 describe("foldTechHeatmap", () => {
+  it("counts one technology however its name is spelled, and once per branch", () => {
+    const rows = [row({ id: "a", techStack: ["React", "react "], status: "Rechazado" }), row({ id: "b", techStack: ["REACT"], status: "Rechazado" })];
+
+    expect(foldTechHeatmap(rows)).toEqual([{ technology: "React", applications: 2, rejections: 2, advances: 0 }]);
+  });
+
   it("sorts by rejections descending and caps at topN", () => {
     const rows = [
       row({ id: "a", techStack: ["Java"], status: "Rechazado" }),

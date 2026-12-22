@@ -3,8 +3,9 @@
 Catálogo de los patrones de diseño que usa el código de JobBranch: **qué** patrón es, **dónde** está
 y **cómo** está implementado, con el fragmento de código real detrás de cada punto.
 
-- **Fuente:** commit `e5a0c23` de `main`. Cada fragmento está copiado de ese commit, con su ruta y
-  su rango de líneas encima, así que cualquier referencia se puede comprobar en el editor.
+- **Fuente:** `main` (`18e7f0f`) con los cambios del issue #57. Cada fragmento está copiado de ese
+  código, con su ruta y su rango de líneas encima, así que cualquier referencia se puede comprobar en
+  el editor.
 - **Alcance:** los tres paquetes que tienen código propio — `apps/api` (NestJS), `apps/web`
   (Next.js) y `packages/models` (esquemas Zod compartidos).
 - **Nombres:** el ámbito de seguridad e identidad usa literalmente los nombres en español de la
@@ -37,17 +38,17 @@ y **cómo** está implementado, con el fragmento de código real detrás de cada
 | **Template Method** | GoF comportamiento | `MatrizPermisosFactoryBase` | El algoritmo común de las fábricas es fijo; cada rol solo define sus raíces |
 | **Observer** (publicación/suscripción) | GoF comportamiento | `domain/events/` + `application/listeners/`, `EventEmitter2` | Efectos secundarios desacoplados del caso de uso que los provoca |
 | **Adapter** | GoF estructural | Repositorios Drizzle, `PasswordService`, `ZodValidationPipe`, `api.utility.ts` | Adaptar una librería externa a la interfaz que espera el dominio o el framework |
-| **Strategy** | GoF comportamiento | `Usuario.autenticar(password, hasher)`, `new ZodValidationPipe(schema)` | El algoritmo (hash, esquema de validación) se inyecta en lugar de fijarse |
+| **Strategy** | GoF comportamiento | `EstrategiaNotificacion`, `Usuario.autenticar(password, hasher)`, `new ZodValidationPipe(schema)` | El algoritmo (canal de entrega, hash, esquema de validación) se inyecta en lugar de fijarse |
 | **Chain of Responsibility** | GoF comportamiento | `@UseGuards(JwtAuthGuard, PermissionsGuard)`, interceptores de axios | Cada eslabón decide si la petición sigue o se corta |
 | **Singleton** (vía DI) | GoF creacional | Proveedores de Nest, `ContextosSesionStore`, `DRIZZLE`, `query-client-ref.ts` | Una única instancia compartida, gestionada por el contenedor |
 | **Facade** | GoF estructural | `apps/web/utilities/api.utility.ts`, `services/*.service.ts` | Una interfaz simple y uniforme sobre axios y sobre cada recurso de la API |
 | **Arquitectura hexagonal** (puertos y adaptadores) | Arquitectura | `modules/*/{presentation,application,domain,infrastructure}` | El dominio no conoce ni HTTP ni la base de datos |
 | **Caso de uso** (comando) | Aplicación | `application/use-cases/*.use-case.ts` | Una clase por acción de negocio, con un único `execute()` |
 | **Repository** | Aplicación (Fowler) | `domain/*.repository.ts` + `infrastructure/drizzle-*.repository.ts` | La persistencia detrás de una interfaz del dominio |
-| **Inyección de dependencias** | Arquitectura | Tokens `Symbol`, `useClass`, `useFactory` en cada `*.module.ts` | Los casos de uso dependen de abstracciones; el módulo decide la implementación |
+| **Inyección de dependencias** | Arquitectura | Tokens `Symbol`, `useClass`, `useFactory`, `useExisting` en cada `*.module.ts` | Los casos de uso dependen de abstracciones; el módulo decide la implementación |
 | **Data Mapper** | Aplicación (Fowler) | `toDomain` / `toRow` en los repositorios | Traducir filas de la base a objetos del dominio y viceversa |
 | **Unidad de trabajo** (transacción) | Aplicación (Fowler) | `db.transaction(...)` en los repositorios | Escrituras de varias filas que se confirman o revierten juntas |
-| **Errores de dominio traducidos en el borde** | Aplicación | `domain/errors/` + controladores (`aHttp`) | El dominio lanza errores propios; solo el controlador sabe de códigos HTTP |
+| **Errores de dominio traducidos en el borde** | Aplicación | `domain/errors/` + filtros de excepción y controladores (`aHttp`) | El dominio lanza errores propios; solo la capa de presentación sabe de códigos HTTP |
 | **Anotaciones declarativas + guard** | Framework | `@RequiereAccion`, `PermissionsGuard` | Cada endpoint declara la `Accion` que exige; un guard la verifica |
 | **Objeto de contexto** | Aplicación | `ContextoSeguridad`, `ContextosSesionStore` | Los permisos se resuelven una vez por `Sesion` y viajan con la petición |
 | **Modelo de lectura separado** | Aplicación (CQRS ligero) | `modules/analytics/` | Las métricas se calculan con un repositorio propio de solo lectura y funciones puras |
@@ -185,7 +186,7 @@ export interface MatrizPermisosFactory {
 Las tres fábricas se registran en un mapa indexado por rol, de modo que el cliente elige la fábrica
 con `factories[rol]` en lugar de un `switch`:
 
-`matriz-permisos.factory.ts:92-98`
+`matriz-permisos.factory.ts:110-116`
 
 ```ts
 export function crearFactories(repository: ComponentePermisoRepository): MatrizPermisosFactories {
@@ -198,16 +199,16 @@ export function crearFactories(repository: ComponentePermisoRepository): MatrizP
 ```
 
 El contenedor de Nest construye ese mapa con `useFactory` y lo publica bajo un token
-(`security.module.ts:42`); el registro lo usa para dar a la nueva `Persona` las raíces de su rol:
+(`security.module.ts:40`); el registro lo usa para dar a la nueva `Persona` las raíces de su rol:
 
-`apps/api/src/modules/auth/application/use-cases/register.use-case.ts:49`
+`apps/api/src/modules/auth/application/use-cases/register.use-case.ts:50`
 
 ```ts
     const raices = this.factories[input.role].raicesPorDefecto();
 ```
 
 Las mismas fábricas se usan fuera de Nest: el script de semilla las construye a mano
-(`database/seed.ts:430`), por eso son clases planas y no `@Injectable` (comentario en la línea 29).
+(`database/seed.ts:687`), por eso son clases planas y no `@Injectable` (comentario en la línea 29).
 
 > Los otros clientes (`SincronizarMatrizUseCase`, la semilla) y el flujo de extremo a extremo:
 > `DOCUMENTACION.md` §4–§5.
@@ -250,33 +251,39 @@ abstract class MatrizPermisosFactoryBase implements MatrizPermisosFactory {
 
 Cada subclase concreta solo completa ese hueco:
 
-`matriz-permisos.factory.ts:84-90`
+`matriz-permisos.factory.ts:102-108`
 
 ```ts
 export class AdministradorMatrizFactory extends MatrizPermisosFactoryBase {
   readonly tipo = "administrador";
 
   raicesPorDefecto(): readonly string[] {
-    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id];
+    return [GRUPOS.CUENTA.id, GRUPOS.ADMIN_PERMISOS.id, GRUPOS.ADMIN_USUARIOS.id, GRUPOS.ADMIN_RESPALDOS.id, GRUPOS.ADMIN_RAMAS.id];
   }
 }
 ```
 
-Agregar un rol nuevo exige escribir una clase de cinco líneas; el algoritmo de siembra y asignación
-no se toca.
+Agregar un rol nuevo exige una clase que solo enumera sus raíces; el algoritmo de siembra y
+asignación no se toca.
 
 ### 2.4 Observer / publicación-suscripción (comportamiento)
 
 **Qué es.** Un sujeto notifica a sus observadores cuando ocurre algo, sin conocerlos.
 
 **Dónde.** Los eventos de dominio en proceso, sobre `EventEmitter2` (`@nestjs/event-emitter`,
-habilitado en `app.module.ts:20`):
+habilitado en `app.module.ts:26`):
 
 | Evento | Lo emite | Lo escucha |
 |--------|----------|------------|
 | `user.created` | `RegisterUseCase` | `UserCreatedListener` |
-| `hito.created` | `AddHitoUseCase` | `HitoCreatedListener` |
-| `branch.archived` | `ArchiveBranchUseCase` | `BranchArchivedListener` |
+| `persona.created` | `RegisterUseCase` | `PersonaCreatedListener` |
+| `hito.created` | `AddHitoUseCase`, `CloneBranchUseCase`, `AgregarCandidatoUseCase` | `HitoCreatedListener`, `CambioEstadoRamaListener` |
+| `branch.archived` | `ArchiveBranchUseCase` | `BranchArchivedListener`, `CambioEstadoRamaListener` |
+| `branch.reassigned` | `ReasignarRamaUseCase` | `CambioEstadoRamaListener` |
+| `branch.reactivated` | `ReactivarRamaUseCase` | `CambioEstadoRamaListener` |
+| `vacante.publicada` | `CrearVacanteUseCase`, `ActualizarVacanteUseCase` | `VacantePublicadaListener` |
+| `mensaje.enviado` | `SendMessageUseCase` | `MensajeEnviadoListener` |
+| `recordatorio.pendiente` | `GenerarRecordatoriosDiariosUseCase` | `RecordatorioPendienteListener` |
 
 **Cómo.** El nombre y la carga útil del evento viven en `domain/events/`, sin ninguna dependencia
 del framework:
@@ -294,19 +301,26 @@ export interface UserCreatedEvent {
 
 El caso de uso publica **después** de persistir, nunca antes:
 
-`apps/api/src/modules/branches/application/use-cases/archive-branch.use-case.ts:20-25`
+`apps/api/src/modules/branches/application/use-cases/archive-branch.use-case.ts:25-37`
 
 ```ts
-    const branch = await this.branchRepository.archive(id, userId);
+    const result = await this.branchRepository.archive(id, userId, motivo);
 
-    if (branch) {
-      // Emit AFTER persistence succeeds — never before (see §7).
-      this.eventEmitter.emit(BRANCH_ARCHIVED_EVENT, { branch });
-      this.logger.log(`Branch archived id=${branch.id}`);
+    if (!result) {
+      // Someone else wrote first: answer with what the branch became.
+      await this.buscarArchivable(id, userId);
+      return null;
+    }
+
+    const { application: branch, hito, usuarioId, recruiterUsuarioId } = result;
+
+    // Emit AFTER persistence succeeds — never before (see §7).
+    this.eventEmitter.emit(BRANCH_ARCHIVED_EVENT, { branch, hitoId: hito.id, autorId: userId, usuarioId, recruiterUsuarioId } satisfies BranchArchivedEvent);
+    this.logger.log(`Branch archived id=${branch.id}`);
 ```
 
 El observador se suscribe por anotación y se registra como proveedor del módulo
-(`branches.module.ts:25-26`):
+(`branches.module.ts:44-45`):
 
 `apps/api/src/modules/branches/application/listeners/branch-archived.listener.ts:12-16`
 
@@ -318,8 +332,10 @@ El observador se suscribe por anotación y se registra como proveedor del módul
   }
 ```
 
-Hoy los tres observadores solo registran en el log: son el punto de enganche para efectos futuros
-(correo de bienvenida, recordatorios, invalidar la caché de analítica) sin tocar los casos de uso.
+`UserCreatedListener`, `HitoCreatedListener` y `BranchArchivedListener` solo registran en el log:
+son puntos de enganche para efectos futuros. Los observadores del módulo `notificaciones` sí producen
+efectos (crean las notificaciones y las preferencias por defecto), y los casos de uso que emiten los
+eventos no los conocen.
 La regla que lo hace obligatorio está en `apps/api/.agents/rules/use-case-based-architecture.md` §7.
 
 ### 2.5 Adapter (estructural)
@@ -390,9 +406,34 @@ Los repositorios Drizzle son el caso general de este patrón y se ven en §3.1 y
 
 **Qué es.** Encapsula un algoritmo intercambiable y lo entrega al objeto que lo usa.
 
-**Dónde y cómo.** Dos usos concretos:
+**Dónde y cómo.** Tres usos concretos:
 
-1. **El algoritmo de hash, como argumento.** `Usuario.autenticar` no sabe cómo se comparan
+1. **El canal de entrega de una notificación.** El módulo `notificaciones` declara la estrategia…
+
+   `apps/api/src/modules/notificaciones/application/estrategias/estrategia-notificacion.ts:4-8`
+
+   ```ts
+   /** Strategy: one way of making a notification reach its recipient. */
+   export interface EstrategiaNotificacion {
+     aplica(preferencia: PreferenciaNotificacion): boolean;
+     entregar(notificacion: Notificacion): Promise<void>;
+   }
+   ```
+
+   …con dos implementaciones, `EstrategiaInApp` (siempre aplica) y `EstrategiaEmail` (aplica si la
+   preferencia pide correo). `ServicioNotificaciones` las recorre sin saber cuál es cuál:
+
+   `apps/api/src/modules/notificaciones/application/servicio-notificaciones.ts:36-40`
+
+   ```ts
+       for (const estrategia of this.estrategias) {
+         if (estrategia.aplica(preferencia)) {
+           await estrategia.entregar(notificacion);
+         }
+       }
+   ```
+
+2. **El algoritmo de hash, como argumento.** `Usuario.autenticar` no sabe cómo se comparan
    contraseñas: recibe la estrategia en la llamada. El dominio queda libre de `bcrypt` y un test
    puede pasar un `PasswordHasher` falso.
 
@@ -408,7 +449,7 @@ Los repositorios Drizzle son el caso general de este patrón y se ven en §3.1 y
      }
    ```
 
-2. **La regla de validación, en el constructor.** Un único `ZodValidationPipe` sirve a todos los
+3. **La regla de validación, en el constructor.** Un único `ZodValidationPipe` sirve a todos los
    endpoints; lo que cambia es el esquema que recibe:
 
    `apps/api/src/modules/auth/presentation/auth.controller.ts:26` y `:32`
@@ -433,7 +474,7 @@ pasar o la corta.
 **Cómo.** En el backend, cada eslabón tiene una única responsabilidad y puede cortar la cadena con
 una excepción:
 
-`apps/api/src/modules/branches/presentation/branches.controller.ts:27-28`
+`apps/api/src/modules/branches/presentation/branches.controller.ts:39-40`
 
 ```ts
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -487,11 +528,11 @@ pueda vaciar la sesión cacheada ante un `401`, fuera del árbol de React.
 **Dónde.** `apps/web/utilities/api.utility.ts` (sobre axios) y los servicios por recurso de
 `apps/web/services/` (sobre la API REST).
 
-**Cómo.** `api` expone cinco métodos con la misma firma que nunca lanzan excepciones: siempre
-devuelven un `TResult<T>`. La elección del método de axios, la forma de pasar cuerpo y parámetros y
+**Cómo.** `api` expone seis métodos (`get`, `getBlob`, `post`, `put`, `patch`, `delete`) que nunca
+lanzan excepciones: siempre devuelven un `TResult<T>`. La elección del método de axios, la forma de pasar cuerpo y parámetros y
 la conversión del error quedan escondidas en `apiRequest`:
 
-`apps/web/utilities/api.utility.ts:32-39`
+`apps/web/utilities/api.utility.ts:39-51`
 
 ```ts
 export const api = {
@@ -499,12 +540,18 @@ export const api = {
     return apiRequest<R>("get", url, undefined, params, signal);
   },
 
+  /** For an endpoint that answers with a file instead of JSON. */
+  getBlob: async (url: string, signal?: AbortSignal): Promise<TResult<Blob>> => {
+    return apiRequest<Blob>("get", url, undefined, undefined, signal, "blob");
+  },
+
   post: async <T, R>(url: string, data: T, params?: object, signal?: AbortSignal): Promise<TResult<R>> => {
     return apiRequest<R>("post", url, data, params, signal);
   },
 ```
 
-Encima, cada servicio es una fachada de un recurso: el resto de la web nunca escribe una URL.
+Encima, cada servicio es una fachada de un recurso: el resto de la web nunca escribe una ruta REST
+(el WebSocket de notificaciones, `hooks/use-notificaciones-socket.ts`, se conecta por su cuenta).
 
 `apps/web/services/applications.service.ts:4-7`
 
@@ -556,52 +603,77 @@ puntos de entrada.
 **Cómo.** `AddHitoUseCase` muestra la forma completa: depende de un puerto, aplica la regla de
 negocio (invariante 9), persiste y luego publica el evento:
 
-`apps/api/src/modules/branches/application/use-cases/add-hito.use-case.ts:20-49`
+`apps/api/src/modules/branches/application/use-cases/add-hito.use-case.ts:19-68`
 
 ```ts
   async execute(branchId: string, userId: string, input: CreateHitoInput): Promise<Application | null> {
-    const branch = await this.branchRepository.findById(branchId, userId);
+    const branch = await this.buscarAbierta(branchId, userId);
 
     if (!branch) {
       return null;
     }
 
-    this.assertValidTransition(branch.status, input.status);
+    const status = ESTADO_DE_HITO[input.tipo];
+    const daysInStage = this.daysSinceLastHito(branch, input.date);
+    const result = await this.branchRepository.addHito(branchId, userId, { ...input, status, daysInStage });
 
-    const daysInStage = input.daysInStage ?? this.daysSinceLastHito(branch, input.date);
-    const result = await this.branchRepository.addHito(branchId, userId, { ...input, daysInStage });
-
-    if (result) {
-      // Emit AFTER persistence succeeds — never before (see §7).
-      this.eventEmitter.emit(HITO_CREATED_EVENT, { branchId, hito: result.hito });
-      this.logger.log(`Hito added branchId=${branchId} status=${input.status}`);
+    if (!result) {
+      // The write refused what the read allowed, so the branch changed in between: answer with what it became.
+      await this.buscarAbierta(branchId, userId);
+      return null;
     }
 
-    return result ? result.application : null;
+    // Emit AFTER persistence succeeds — never before (see §7).
+    this.eventEmitter.emit(HITO_CREATED_EVENT, {
+      branchId,
+      hito: result.hito,
+      autorId: userId,
+      estadoAnterior: branch.status,
+      usuarioId: result.usuarioId,
+      recruiterUsuarioId: result.recruiterUsuarioId,
+    } satisfies HitoCreatedEvent);
+    this.logger.log(`Hito added branchId=${branchId} tipo=${input.tipo} status=${status}`);
+
+    return result.application;
   }
 
-  private assertValidTransition(currentStatus: ApplicationStatus, nextStatus: ApplicationStatus): void {
-    if (TERMINAL_STATUSES.includes(currentStatus)) {
-      throw new InvalidStatusTransitionError(currentStatus, nextStatus);
+  /** The branch the caller may record a Hito on (invariant 9); null when there is none for them. */
+  private async buscarAbierta(branchId: string, userId: string): Promise<Application | null> {
+    const branch = await this.branchRepository.findById(branchId, userId);
+
+    // The other party reads the branch but does not work on it (invariant 26): to them there is nothing to write on.
+    if (!branch?.puedeGestionar) {
+      return null;
     }
 
-    if (nextStatus === "Archivado") {
-      throw new InvalidStatusTransitionError(currentStatus, nextStatus);
+    if (branch.archived) {
+      throw new PostulacionArchivadaError();
     }
+
+    if (TERMINAL_STATUSES.includes(branch.status)) {
+      throw new PostulacionFinalizadaError();
+    }
+
+    return branch;
   }
 ```
 
+La escritura vuelve a comprobar las mismas condiciones. Si otra petición ganó la carrera, el caso de
+uso relee la rama y responde con el error que corresponde a lo que pasó a ser (un `409`), en lugar de
+tratarla como inexistente.
+
 Los casos de uso también se componen entre sí: `RegisterUseCase` delega en `CreatePersonaUseCase`
-y en `IniciarSesionUseCase` (`register.use-case.ts:19-21`).
+y en `IniciarSesionUseCase` (`register.use-case.ts:20-22`).
 
 ### 3.3 Repository
 
 **Qué es.** Una abstracción con forma de colección sobre la persistencia: el dominio pide y guarda
 objetos sin saber de SQL.
 
-**Dónde.** Un puerto por agregado en `domain/` (`BranchRepository`, `CvVersionRepository`,
+**Dónde.** Los puertos en `domain/` (`BranchRepository`, `CvVersionRepository`,
+`VacanteRepository`, `SuscripcionRepository`, `NotificacionRepository`, `ChatRepository`,
 `SesionRepository`, `ComponentePermisoRepository`, `PersonaRepository`, `FollowupRepository`,
-`AnalyticsReadRepository`) y su implementación `Drizzle*` en `infrastructure/`.
+`AnalyticsReadRepository`, entre otros) y su implementación `Drizzle*` en `infrastructure/`.
 
 **Cómo.** El puerto exporta la interfaz **y** el token de inyección. En el ámbito de identidad el
 puerto conserva el nombre de la especificación, `ListaUsuarios`, porque allí es un «Catálogo»: toda
@@ -634,18 +706,19 @@ export interface ListaUsuarios {
 **Qué es.** Un objeto no crea a sus colaboradores: los recibe. El contenedor decide qué
 implementación concreta se entrega.
 
-**Dónde.** En cada `*.module.ts`. Se usan tres formas de proveedor:
+**Dónde.** En cada `*.module.ts`. Se usan cuatro formas de proveedor:
 
 | Forma | Ejemplo | Uso |
 |-------|---------|-----|
 | Clase directa | `providers: [GetUserUseCase, …]` | Casos de uso, guards, listeners |
 | `useClass` con token | `{ provide: LISTA_USUARIOS, useClass: DrizzleListaUsuarios }` (`users.module.ts:11`) | Conectar un puerto con su adaptador |
-| `useFactory` con token | `{ provide: MATRIZ_PERMISOS_FACTORIES, inject: [COMPONENTE_PERMISO_REPOSITORY], useFactory: crearFactories }` (`security.module.ts:42`) | Construir objetos que no son `@Injectable` (las fábricas, el pool `DRIZZLE`) |
+| `useFactory` con token | `{ provide: MATRIZ_PERMISOS_FACTORIES, inject: [COMPONENTE_PERMISO_REPOSITORY], useFactory: crearFactories }` (`security.module.ts:40`) | Construir objetos que no son `@Injectable` (las fábricas, el pool `DRIZZLE`) |
+| `useExisting` con token | `{ provide: CANAL_TIEMPO_REAL, useExisting: NotificacionesGateway }` (`notificaciones.module.ts:64`) | Ofrecer como puerto una instancia que ya existe (el gateway de WebSocket) |
 
 **Cómo.** Los tokens son `Symbol` (no cadenas) para que no puedan colisionar. El caso de uso pide
 el puerto por su token y nunca nombra la clase Drizzle:
 
-`apps/api/src/modules/auth/application/use-cases/register.use-case.ts:14-22`
+`apps/api/src/modules/auth/application/use-cases/register.use-case.ts:15-23`
 
 ```ts
   constructor(
@@ -660,9 +733,9 @@ el puerto por su token y nunca nombra la clase Drizzle:
 ```
 
 Esto es lo que permite los tests unitarios sin base de datos: el test construye el caso de uso con
-dobles (`apps/api/test/setup/doubles.ts`) en lugar de los repositorios reales. Los módulos
-`@Global()` (`LoggerModule`, `DatabaseModule`, `SecurityModule`) exponen sus proveedores a toda la
-aplicación sin que cada módulo los importe.
+dobles (`apps/api/test/setup/`) en lugar de los repositorios reales. Los módulos `@Global()`
+(`LoggerModule`, `DatabaseModule`, `CryptoModule`, `AuthSharedModule`, `AuthModule`,
+`SecurityModule`) exponen sus proveedores a toda la aplicación sin que cada módulo los importe.
 
 ### 3.5 Data Mapper
 
@@ -686,8 +759,8 @@ function toDomain(row: UsuarioRow, tipo: PersonaTipo | null): Usuario {
 ```
 
 El repositorio de `Persona` mapea en las dos direcciones una tabla única con discriminante
-(`personas.tipo`) a la unión discriminada de §5.2: `toRow` (`drizzle-persona.repository.ts:27-46`)
-rellena solo las columnas del subtipo, y `toDomain` (`:62-79`) reconstruye el subtipo correcto con
+(`personas.tipo`) a la unión discriminada de §5.2: `toRow` (`drizzle-persona.repository.ts:31-51`)
+rellena solo las columnas del subtipo, y `toDomain` (`:107-125`) reconstruye el subtipo correcto con
 un `switch` exhaustivo sobre `tipo`.
 
 ### 3.6 Unidad de trabajo (transacciones)
@@ -695,13 +768,14 @@ un `switch` exhaustivo sobre `tipo`.
 **Qué es.** Agrupar varias escrituras para que se confirmen o se reviertan juntas.
 
 **Dónde.** `db.transaction(...)` en los repositorios cuya operación toca varias filas:
-`DrizzlePersonaRepository.create`, `DrizzleBranchRepository.create` / `clone` / …,
-`DrizzleComponentePermisoRepository.reemplazarHijos` / `eliminarGrupo` y la carga de la semilla.
+`DrizzlePersonaRepository.create`, `DrizzleBranchRepository.create` / `clone` / `addHito` / …,
+`DrizzleComponentePermisoRepository.reemplazarHijos` / `eliminarGrupo` y la carga de la semilla,
+entre otros.
 
 **Cómo.** Una `Persona` nunca puede existir sin raíces de permisos (invariante 12). La inserción de
 la `Persona` y la de sus raíces se escriben como una función que recibe el cliente…
 
-`apps/api/src/modules/persona/infrastructure/drizzle-persona.repository.ts:15-25`
+`apps/api/src/modules/persona/infrastructure/drizzle-persona.repository.ts:19-29`
 
 ```ts
 export async function insertarPersonaConRaices(db: Pick<Database, "insert">, input: CreatePersonaInput, raices: readonly string[]): Promise<PersonaRow> {
@@ -720,7 +794,7 @@ export async function insertarPersonaConRaices(db: Pick<Database, "insert">, inp
 …y el repositorio la ejecuta dentro de una transacción. Si falla la asignación de raíces, no queda
 ninguna `Persona` huérfana:
 
-`drizzle-persona.repository.ts:52-54`
+`drizzle-persona.repository.ts:57-59`
 
 ```ts
   async create(input: CreatePersonaInput, raices: readonly string[]): Promise<Persona> {
@@ -729,33 +803,65 @@ ninguna `Persona` huérfana:
 ```
 
 Como la función recibe el cliente por parámetro, la semilla la reutiliza dentro de su propia
-transacción. El repositorio de ramas generaliza la idea con un tipo que aceptan tanto `this.db`
-como el `tx` de una transacción (`drizzle-branch.repository.ts:13-14`), para que sus helpers
-(`loadById`, `findOrCreateEmpresa`, …) funcionen igual dentro y fuera de ella.
+transacción. Los repositorios de ramas y de CVs generalizan la idea con un tipo compartido,
+`DbClient` (`apps/api/src/database/db-client.ts`), que aceptan tanto `this.db` como el `tx` de una
+transacción, para que sus helpers (`loadById`, `findOrCreateEmpresa`, …) funcionen igual dentro y
+fuera de ella.
 
 ### 3.7 Errores de dominio traducidos en el borde
 
 **Qué es.** El dominio y los casos de uso lanzan errores con significado de negocio; solo la capa
 de presentación los convierte en respuestas HTTP.
 
-**Dónde.** `domain/errors/` de `branches`, `persona` y `security`; la traducción en los
-controladores.
+**Dónde.** `domain/errors/` de `branches`, `publicaciones`, `security`, `persona` y `backup`; la
+traducción en la capa de presentación.
 
-**Cómo.** El error no sabe nada de HTTP:
+**Cómo.** El error no sabe nada de HTTP. En las ramas, todos heredan de una base que aporta un
+`codigo` estable para que el cliente distinga los casos:
 
-`apps/api/src/modules/branches/domain/errors/invalid-status-transition.error.ts:4-9`
+`apps/api/src/modules/branches/domain/errors/postulacion.errors.ts:1-10` y `:70-76`
 
 ```ts
-export class InvalidStatusTransitionError extends Error {
-  constructor(from: ApplicationStatus, to: ApplicationStatus) {
-    super(`Cannot move branch from "${from}" to "${to}"`);
-    this.name = "InvalidStatusTransitionError";
+/** An action on a branch, or opening one, was refused; `codigo` lets a client tell the cases apart. */
+export abstract class PostulacionError extends Error {
+  abstract readonly codigo: string;
+  readonly detalle: Record<string, unknown> = {};
+
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+// …
+export class PostulacionFinalizadaError extends PostulacionError {
+  readonly codigo = "POSTULACION_FINALIZADA";
+
+  constructor() {
+    super("El proceso ya terminó: no admite nuevos hitos.");
   }
 }
 ```
 
-Cuando un controlador tiene muchos errores que traducir, la traducción se centraliza en una sola
-función, que cada handler invoca desde su `catch`:
+La traducción tiene dos formas. Las ramas y las publicaciones usan un filtro de excepción
+(`PostulacionErrorFilter`, `PublicacionesErrorFilter`) que los controladores declaran con
+`@UseFilters`:
+
+`apps/api/src/modules/branches/presentation/postulacion-error.filter.ts:5-13`
+
+```ts
+function statusDe(error: PostulacionError): HttpStatus {
+  if (error instanceof VacanteInexistenteError) {
+    return HttpStatus.NOT_FOUND;
+  }
+
+  const esPedidoInvalido = error instanceof CvNoDisponibleError || error instanceof DestinoDeClonInvalidoError || error instanceof RecruiterInvalidoError;
+
+  return esPedidoInvalido ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
+}
+```
+
+La administración de la matriz centraliza la traducción en una función que cada handler invoca desde
+su `catch`:
 
 `apps/api/src/modules/security/presentation/administracion-matriz.controller.ts:36-50`
 
@@ -801,7 +907,7 @@ export const RequiereAccion = (codigoAccion: string) => SetMetadata(REQUIERE_ACC
 
 El endpoint declara su `Accion` en una línea:
 
-`apps/api/src/modules/branches/presentation/branches.controller.ts:40-44`
+`apps/api/src/modules/branches/presentation/branches.controller.ts:54-58`
 
 ```ts
   @Get()
@@ -892,7 +998,7 @@ tiene su propio puerto de solo lectura, con filas aplanadas pensadas para calcul
 
 **Cómo.** El puerto devuelve un modelo de lectura propio:
 
-`apps/api/src/modules/analytics/domain/analytics-read.repository.ts:3-17`
+`apps/api/src/modules/analytics/domain/analytics-read.repository.ts:3-23`
 
 ```ts
 export const ANALYTICS_READ_REPOSITORY = Symbol("ANALYTICS_READ_REPOSITORY");
@@ -900,15 +1006,21 @@ export const ANALYTICS_READ_REPOSITORY = Symbol("ANALYTICS_READ_REPOSITORY");
 export interface AnalyticsApplicationRow {
   id: string;
   cvVersionId: string;
+  /** The version's name. */
+  cvVersion: string;
+  /** The name of whoever applied. */
+  postulante: string;
   status: ApplicationStatus;
   techStack: string[];
   source: string | null;
   hitoStatuses: ApplicationStatus[];
+  /** What the branch's Feedback names as missing; always empty when the caller may not read it. */
+  habilidadesFaltantes: string[];
 }
 
 export interface AnalyticsReadRepository {
+  /** A Postulante's own branches, or those a Recruiter is responsible for; archived ones included. */
   findApplicationsByUser(userId: string): Promise<AnalyticsApplicationRow[]>;
-  findCvVersionIdsByUser(userId: string): Promise<string[]>;
 }
 ```
 
@@ -958,7 +1070,7 @@ metadatos de Nest, comprueba que cada endpoint no público tenga `JwtAuthGuard` 
 ningún código se repita entre dos endpoints y que cada `Accion` del catálogo la sirva exactamente un
 endpoint (invariante 10). Las únicas excepciones están escritas en el propio test:
 
-`endpoint-permissions.audit.spec.ts:11` y `:24-30`
+`endpoint-permissions.audit.spec.ts:12` y `:24-30`
 
 ```ts
 const PUBLICOS = new Set(["AuthController.register", "AuthController.login", "HealthController.check"]);
@@ -1038,11 +1150,11 @@ export type TResult<T> = Success<T> | Err;
 ```
 
 `apiRequest` captura cualquier excepción de axios y la devuelve como `Err` envolviendo un
-`ApiError` (`api.utility.ts:20-29`). `ApiError` (`models/api-error.model.ts`) clasifica el fallo
+`ApiError` (`api.utility.ts:27-36`). `ApiError` (`models/api-error.model.ts`) clasifica el fallo
 (red, timeout, validación, cliente, servidor, cancelado) y ofrece `getUserMessage()`, así que la
 vista no interpreta códigos HTTP:
 
-`apps/web/features/branches/branches-view.tsx:26-32`
+`apps/web/features/branches/branches-view.tsx:32-38`
 
 ```tsx
   const result = applicationsQuery.data;
@@ -1051,7 +1163,7 @@ vista no interpreta códigos HTTP:
     return <div className="p-6 text-sm text-destructive">{result.value.getUserMessage()}</div>;
   }
 
-  return <BranchesList applications={result.value} />;
+  return <BranchesList applications={result.value} cvVersionId={cvVersionId} />;
 ```
 
 Después del `if`, TypeScript sabe que `result.value` es `Application[]`: el estrechamiento de tipos
@@ -1101,15 +1213,16 @@ const getRetryDelay = (retryCount: number): number => {
 componente que solo **muestra** datos ya listos.
 
 **Dónde.** Las vistas de `apps/web/features/`. Las páginas de `app/` son mínimas y delegan en ellas
-(`app/(dashboard)/branches/page.tsx` solo devuelve `<BranchesView />`).
+(`app/(dashboard)/branches/page.tsx` solo lee el filtro `cvVersion` de la URL y devuelve
+`<BranchesView />`).
 
 **Cómo.** `BranchesView` es el contenedor: consulta, maneja la carga y el error, y entrega a
 `BranchesList` un `Application[]` ya resuelto:
 
-`apps/web/features/branches/branches-view.tsx:19-33`
+`apps/web/features/branches/branches-view.tsx:25-39`
 
 ```tsx
-export function BranchesView() {
+export function BranchesView({ cvVersionId }: BranchesViewProps) {
   const applicationsQuery = useApplications();
 
   if (applicationsQuery.isPending || !applicationsQuery.data) {
@@ -1122,7 +1235,7 @@ export function BranchesView() {
     return <div className="p-6 text-sm text-destructive">{result.value.getUserMessage()}</div>;
   }
 
-  return <BranchesList applications={result.value} />;
+  return <BranchesList applications={result.value} cvVersionId={cvVersionId} />;
 }
 ```
 
@@ -1131,21 +1244,23 @@ export function BranchesView() {
 **Qué es.** Un componente que envuelve una parte del árbol de React y decide si la renderiza, la
 oculta o redirige.
 
-**Dónde.** `components/auth-guard.tsx`, `components/guest-guard.tsx` y
-`components/route-permission-guard.tsx`, anidados en el layout del panel.
+**Dónde.** `components/auth-guard.tsx` y `components/route-permission-guard.tsx`, anidados en el
+layout del panel, y `components/guest-guard.tsx`, en el de autenticación (`app/(auth)/layout.tsx`).
 
 **Cómo.** El layout compone dos guards: el exterior exige un token y el interior exige el permiso de
 la ruta actual:
 
-`apps/web/app/(dashboard)/layout.tsx:5-16`
+`apps/web/app/(dashboard)/layout.tsx:6-19`
 
 ```tsx
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard>
-      <div className="flex h-screen overflow-hidden bg-background">
+      {/* `dvh`, because `vh` hides the bottom under a phone's browser bar. */}
+      <div className="flex h-dvh flex-col overflow-hidden bg-background md:flex-row">
+        <MobileNav />
         <Sidebar />
-        <main className="flex-1 overflow-y-auto">
+        <main className="min-w-0 flex-1 overflow-y-auto">
           <RoutePermissionGuard>{children}</RoutePermissionGuard>
         </main>
       </div>
@@ -1168,17 +1283,14 @@ la matriz, `apps/api/src/modules/security/domain/catalogo-matriz.ts`.
 
 **Cómo.** Qué permiso exige cada pantalla y cada botón vive en un solo lugar:
 
-`apps/web/config/permissions.config.ts:5-25`
+`apps/web/config/permissions.config.ts:5-30` (extracto)
 
 ```ts
 export const ROUTE_PERMISSIONS = [
   { route: "/", codigoAccion: "branch.list" },
   { route: "/branches", codigoAccion: "branch.list" },
   { route: "/branches/[id]", codigoAccion: "branch.view" },
-  { route: "/analytics", codigoAccion: "analytics.overview" },
-  { route: "/followup", codigoAccion: "followup.list" },
-  { route: "/profiles", codigoAccion: "cv.list" },
-  { route: "/admin/permisos", codigoAccion: "security.listGroups" },
+  // …
 ] as const;
 
 /** Buttons and the codigoAccion each one needs. */
@@ -1187,17 +1299,12 @@ export const ACTION_PERMISSIONS = {
   cloneBranch: ["branch.clone"],
   archiveBranch: ["branch.archive"],
   addHito: ["branch.addHito"],
-  createCvVersion: ["cv.create"],
-  uploadCv: ["cv.upload"],
-  setOutputProfile: ["cv.setOutput"],
-  resolveFollowup: ["followup.resolve"],
-} as const satisfies Record<string, readonly string[]>;
 ```
 
 El hook `usePermissions` consulta esa tabla, y las vistas solo preguntan por el nombre de la acción
-(`{canDo("createBranch") && (…)}` en `branches-view.tsx:68`):
+(`{canDo("createBranch") && (…)}` en `branches-view.tsx:78`):
 
-`apps/web/hooks/use-permissions.ts:5-12`
+`apps/web/hooks/use-permissions.ts:5-14`
 
 ```ts
 export const usePermissions = () => {
@@ -1206,9 +1313,14 @@ export const usePermissions = () => {
   const can = useCallback((...codigos: readonly string[]) => codigos.every((codigo) => permisos.has(codigo)), [permisos]);
   const canDo = useCallback((action: ActionKey) => can(...ACTION_PERMISSIONS[action]), [can]);
 
-  return { permisos, can, canDo, isPending, isLoaded: session !== undefined };
+  const canOpen = useCallback((pathname: string) => puedeAbrir(pathname, permisos), [permisos]);
+
+  return { permisos, can, canDo, canOpen, isPending, isLoaded: session !== undefined };
 };
 ```
+
+`canOpen` responde por una pantalla con la misma tabla (`puedeAbrir`) que usa la guard de ruta. Solo
+difieren ante una ruta que no está en la tabla: `puedeAbrir` la niega y la guard la deja pasar.
 
 Gracias a `as const`, `ActionKey` es la unión exacta de las claves: escribir `canDo("crearRama")`
 es un error de compilación. En la API, `catalogo-matriz.ts` cumple el mismo papel para los módulos,
@@ -1222,19 +1334,14 @@ invalida.
 
 **Dónde.** `apps/web/query/branch-dependent-keys.ts`.
 
-**Cómo.** Crear, clonar, archivar o agregar un hito a una rama cambia también los perfiles, la
-analítica y el seguimiento. En lugar de que cada mutación recuerde esa lista, la lista vive en un
+**Cómo.** Crear, clonar, archivar o agregar un hito o su feedback a una rama cambia también los
+perfiles, la analítica, el seguimiento y las vacantes. En lugar de que cada mutación recuerde esa lista, la lista vive en un
 solo lugar:
 
-`apps/web/query/branch-dependent-keys.ts:16-27`
+`apps/web/query/branch-dependent-keys.ts:19-25`
 
 ```ts
-export const BRANCH_DEPENDENT_QUERY_KEYS = [
-  ["applications"],
-  ["cv-versions"],
-  ["analytics", "overview"],
-  ["followup"],
-] as const;
+export const BRANCH_DEPENDENT_QUERY_KEYS = [["applications"], ["cv-versions"], ["analytics", "overview"], ["followup"], VACANTES_QUERY_KEY] as const;
 
 export const invalidateBranchDependentQueries = (queryClient: QueryClient): void => {
   for (const queryKey of BRANCH_DEPENDENT_QUERY_KEYS) {
@@ -1292,7 +1399,7 @@ modo que el compilador puede comprobar que se trataron todas.
 
 **Cómo.** Los tres subtipos de `Persona` comparten una base y se distinguen por `tipo`:
 
-`packages/models/src/schemas/persona.schema.ts:33`
+`packages/models/src/schemas/persona.schema.ts:36`
 
 ```ts
 export const personaSchema = z.discriminatedUnion("tipo", [personaRecruiterSchema, postulanteSchema, administradorSchema]);
@@ -1307,13 +1414,9 @@ de `usuarioId` (asociación, no herencia).
 
 ## 6. Observaciones
 
-Dos piezas del código están definidas pero no participan en el flujo actual. Se mencionan para que
-no se tomen como ejemplos vivos de los patrones descritos:
+Una pieza del código está definida pero no participa en el flujo actual. Se menciona para que no se
+tome como ejemplo vivo de los patrones descritos:
 
-- **`apps/api/src/modules/security/application/contextos-seguridad.service.ts`.** Un almacén de
-  `ContextoSeguridad` indexado por token. Se registra y exporta en `security.module.ts:39,44`,
-  pero ninguna clase lo inyecta: la versión vigente del objeto de contexto (§3.9) es
-  `ContextosSesionStore`, indexado por `sesionId`. Solo lo usa su propio test.
 - **Las clases `Recruiter`, `Postulante` y `Administrador` de
   `apps/api/src/modules/persona/domain/persona.ts`.** Modelan la jerarquía de `Persona` con
   herencia, pero ningún archivo las importa: el repositorio devuelve el tipo `Persona` de

@@ -18,19 +18,15 @@ export class ArchiveBranchUseCase {
 
   async execute(id: string, userId: string, { motivo }: ArchiveApplicationInput): Promise<Application | null> {
     this.logger.debug(`Archiving branch id=${id} userId=${userId}`);
-    const actual = await this.branchRepository.findById(id, userId);
-
-    if (!actual?.puedeGestionar) {
+    if (!(await this.buscarArchivable(id, userId))) {
       return null;
-    }
-
-    if (actual.archived) {
-      throw new PostulacionArchivadaError();
     }
 
     const result = await this.branchRepository.archive(id, userId, motivo);
 
     if (!result) {
+      // Someone else wrote first: answer with what the branch became.
+      await this.buscarArchivable(id, userId);
       return null;
     }
 
@@ -41,5 +37,20 @@ export class ArchiveBranchUseCase {
     this.logger.log(`Branch archived id=${branch.id}`);
 
     return branch;
+  }
+
+  /** Null when there is no such branch for the caller to work on; throws when it is already archived. */
+  private async buscarArchivable(id: string, userId: string): Promise<Application | null> {
+    const actual = await this.branchRepository.findById(id, userId);
+
+    if (!actual?.puedeGestionar) {
+      return null;
+    }
+
+    if (actual.archived) {
+      throw new PostulacionArchivadaError();
+    }
+
+    return actual;
   }
 }

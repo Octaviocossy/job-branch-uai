@@ -262,13 +262,13 @@ describe("BranchDetailView by kind of branch", () => {
   it("says why when the CV of the branch cannot be downloaded", async () => {
     vi.mocked(applications_service.getCv)
       .mockReset()
-      .mockResolvedValue({ type: EResult.ERROR, value: { getUserMessage: () => "Resource not found." } as never, status: 404 });
+      .mockResolvedValue({ type: EResult.ERROR, value: { getUserMessage: () => "No encontramos lo que buscabas." } as never, status: 404 });
     const user = userEvent.setup();
     show(DE_LA_RECRUITER, RECRUITER_CODES);
 
     await user.click(await screen.findByRole("button", { name: "Ver CV" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Resource not found.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No encontramos lo que buscabas.");
   });
 
   it.each([

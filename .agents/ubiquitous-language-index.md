@@ -14,6 +14,9 @@
 | Application | Job search |
 | ApplicationStatus | Job search |
 | Auth payloads | Identity and access |
+| BranchSummary | Job search |
+| Candidato | Job search |
+| CloneApplicationInput | Job search |
 | Coincidencia | Job search |
 | ComponentePermiso | Permission matrix |
 | ContextoSeguridad | Permission matrix |
@@ -32,20 +35,24 @@
 | MatrizPermisosFactory | Permission matrix |
 | Message | Job search |
 | Metrics | Read models |
+| MisDatos | Identity and access |
 | Modulo | Permission matrix |
 | Notificacion | Notifications |
 | NotificacionTipo | Notifications |
 | Output Profile | Job search |
 | PIPELINE_STAGES | Job search |
+| Parte | Identity and access |
 | PermissionMatrix | Permission matrix |
 | Persona | Identity and access |
 | PersonaRecruiter | Identity and access |
 | PlantillaTest | Technical evaluations |
 | Postulante | Identity and access |
+| PostulanteConPerfil | Job search |
 | PreferenciaNotificacion | Notifications |
 | Pregunta | Technical evaluations |
 | Recordatorio | Job search |
 | Recruiter contact | Job search |
+| RecruiterResponsable | Job search |
 | Responsible Recruiter | Job search |
 | RespuestaCandidato | Technical evaluations |
 | ResultadoTecnologia | Technical evaluations |
@@ -63,6 +70,7 @@
 | hito.created | Domain events |
 | mensaje.enviado | Domain events |
 | persona.created | Domain events |
+| puedeGestionar | Job search |
 | recordatorio.pendiente | Domain events |
 | user.created | Domain events |
 | vacante.publicada | Domain events |

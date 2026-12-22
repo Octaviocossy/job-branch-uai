@@ -95,4 +95,11 @@ describe("UpdateCvVersionUseCase", () => {
     expect(repo.update).toHaveBeenCalledWith("cv1", "u1", { focus: "Backend", tags: ["node"] });
     expect(result.rendimiento).toEqual({ applications: 2, interviews: 1 });
   });
+
+  it("RF07: refuses when an Application was opened between the check and the write", async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(disponible), update: vi.fn().mockResolvedValue(null) });
+    const useCase = new UpdateCvVersionUseCase(repo, makeLogger());
+
+    await expect(useCase.execute("u1", "cv1", { name: "v2" })).rejects.toMatchObject({ response: { codigo: "CV_EN_USO" } });
+  });
 });

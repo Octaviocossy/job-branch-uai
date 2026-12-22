@@ -5,15 +5,15 @@ import { usuarioSchema } from "./usuario.schema";
 export const registerRoleSchema = z.enum(["postulante", "recruiter"]);
 
 export const registerSchema = z.object({
-  email: z.email(),
-  password: z.string().min(8),
-  nombreCompleto: z.string().min(1),
+  email: z.email("Ingresá un email válido"),
+  password: z.string().min(8, "La contraseña necesita al menos 8 caracteres"),
+  nombreCompleto: z.string().min(1, "Ingresá tu nombre"),
   role: registerRoleSchema,
 });
 
 export const loginSchema = z.object({
-  email: z.email(),
-  password: z.string().min(1),
+  email: z.email("Ingresá un email válido"),
+  password: z.string().min(1, "Ingresá tu contraseña"),
 });
 
 export const authResponseSchema = z.object({

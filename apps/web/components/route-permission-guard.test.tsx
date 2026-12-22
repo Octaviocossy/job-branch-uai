@@ -79,7 +79,7 @@ describe("RoutePermissionGuard", () => {
   it("does not redirect when the session failed to load", async () => {
     vi.mocked(auth_service.me).mockResolvedValue({
       type: EResult.ERROR,
-      value: { getUserMessage: () => "Server error. Please try again later." } as never,
+      value: { getUserMessage: () => "Error del servidor. Volvé a intentarlo más tarde." } as never,
       status: 500,
     });
 

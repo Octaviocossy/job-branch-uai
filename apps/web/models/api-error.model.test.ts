@@ -61,61 +61,61 @@ describe("ApiError", () => {
     it("returns the network message", () => {
       const error = new ApiError(axiosErr({}));
 
-      expect(error.getUserMessage()).toBe("Network error. Please check your internet connection.");
+      expect(error.getUserMessage()).toBe("No pudimos conectarnos. Revisá tu conexión a internet.");
     });
 
     it("returns the timeout message", () => {
       const error = new ApiError(axiosErr({ code: "ECONNABORTED" }));
 
-      expect(error.getUserMessage()).toBe("Request timed out. Please try again.");
+      expect(error.getUserMessage()).toBe("La solicitud tardó demasiado. Volvé a intentarlo.");
     });
 
     it("returns the validation message", () => {
       const error = new ApiError(axiosErr({ response: { status: 400 } as never }));
 
-      expect(error.getUserMessage()).toBe("Invalid request data. Please check your input.");
+      expect(error.getUserMessage()).toBe("Hay datos que no son válidos. Revisalos.");
     });
 
     it("returns the unauthorized message for a 401 client error", () => {
       const error = new ApiError(axiosErr({ response: { status: 401 } as never }));
 
-      expect(error.getUserMessage()).toBe("Unauthorized. Please log in.");
+      expect(error.getUserMessage()).toBe("No autorizado. Iniciá sesión.");
     });
 
     it("returns the access-denied message for a 403 client error", () => {
       const error = new ApiError(axiosErr({ response: { status: 403 } as never }));
 
-      expect(error.getUserMessage()).toBe("Access denied.");
+      expect(error.getUserMessage()).toBe("No tenés permiso para hacer esto.");
     });
 
     it("returns the not-found message for a 404 client error", () => {
       const error = new ApiError(axiosErr({ response: { status: 404 } as never }));
 
-      expect(error.getUserMessage()).toBe("Resource not found.");
+      expect(error.getUserMessage()).toBe("No encontramos lo que buscabas.");
     });
 
     it("falls back to a generic message for other client errors", () => {
       const error = new ApiError(axiosErr({ response: { status: 405 } as never }));
 
-      expect(error.getUserMessage()).toBe("Invalid request.");
+      expect(error.getUserMessage()).toBe("La solicitud no es válida.");
     });
 
     it("returns the server message", () => {
       const error = new ApiError(axiosErr({ response: { status: 500 } as never }));
 
-      expect(error.getUserMessage()).toBe("Server error. Please try again later.");
+      expect(error.getUserMessage()).toBe("Error del servidor. Volvé a intentarlo más tarde.");
     });
 
     it("returns the cancelled message", () => {
       const error = new ApiError(axiosErr({ code: "ERR_CANCELED" }));
 
-      expect(error.getUserMessage()).toBe("Request was cancelled.");
+      expect(error.getUserMessage()).toBe("La solicitud se canceló.");
     });
 
     it("returns the unknown message", () => {
       const error = new ApiError(axiosErr({ response: { status: 302 } as never }));
 
-      expect(error.getUserMessage()).toBe("An unexpected error occurred.");
+      expect(error.getUserMessage()).toBe("Ocurrió un error inesperado.");
     });
   });
 
@@ -183,7 +183,7 @@ describe("ApiError", () => {
       const error = new ApiError(axiosErr({ response: { status: 409, data: { message: "internal detail" } } as never }));
 
       expect(error.codigo).toBeUndefined();
-      expect(error.getUserMessage()).toBe("Invalid request.");
+      expect(error.getUserMessage()).toBe("La solicitud no es válida.");
     });
 
     it("defaults retryCount to 0", () => {

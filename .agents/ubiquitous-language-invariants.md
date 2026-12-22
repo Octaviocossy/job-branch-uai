@@ -91,3 +91,6 @@
 - **28. Only the documents under `docs/` may be written in Spanish.** The team and the course read them, so they
   count as product content (ADR-0024, ADR-0105). Elsewhere S20 applies unchanged; the product's own text and the
   spec's names (ADR-0101) are not documents and keep their language.
+- **29. A Feedback hangs from one `RRHH` or `Entrevista Técnica` Hito,** at most one per Hito, and never changes
+  once written (RF04). An archived Application takes none.
+- **30. What the product says to a person is in Spanish:** its screens, emails and error messages (ADR-0024).

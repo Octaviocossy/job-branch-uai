@@ -33,6 +33,11 @@ export class ReactivarRamaUseCase {
     const hito = await this.branchRepository.reactivar(id, administradorId, { tipo: "Reactivación", date: hoyArgentina(), status: rama.status });
 
     if (!hito) {
+      // Someone else reactivated it since it was read.
+      if ((await this.branchRepository.buscarResumen(id))?.archived === false) {
+        throw new PostulacionActivaError();
+      }
+
       return null;
     }
 

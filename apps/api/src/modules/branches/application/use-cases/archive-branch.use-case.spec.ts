@@ -63,4 +63,14 @@ describe("ArchiveBranchUseCase", () => {
     expect(await useCase.execute("b1", "u1", MOTIVO)).toBeNull();
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
+
+  it("says the branch was archived when someone else archived it first", async () => {
+    const { repo, eventEmitter, useCase } = setup(actual(), vi.fn().mockResolvedValue(null));
+    vi.mocked(repo.findById)
+      .mockResolvedValueOnce(actual())
+      .mockResolvedValue(actual({ archived: true }));
+
+    await expect(useCase.execute("b1", "u1", MOTIVO)).rejects.toMatchObject({ codigo: "POSTULACION_ARCHIVADA" });
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
 });

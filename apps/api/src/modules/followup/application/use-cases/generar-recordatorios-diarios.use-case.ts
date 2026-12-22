@@ -2,9 +2,10 @@ import { Inject, Injectable } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { FollowupThresholds, Recordatorio } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
+import { hoyArgentina } from "../../../../shared/time/fecha-argentina";
 import { RECORDATORIO_PENDIENTE_EVENT, type RecordatorioPendienteEvent } from "../../domain/events/recordatorio-pendiente.event";
 import { FOLLOWUP_REPOSITORY, FOLLOWUP_THRESHOLDS, type FollowupBranch, type FollowupRepository } from "../../domain/followup.repository";
-import { calculateDaysSince, debeRefrescarRecordatorio, estaSilenciada, todayIsoDate } from "../../domain/followup.utils";
+import { calculateDaysSince, debeRefrescarRecordatorio, estaSilenciada } from "../../domain/followup.utils";
 
 /** Applies the reminder rule to every active Application, so a reminder no longer waits for someone to open Follow-up. */
 @Injectable()
@@ -47,7 +48,7 @@ export class GenerarRecordatoriosDiariosUseCase {
     }
 
     const recordatorio = debeRefrescarRecordatorio(existente)
-      ? await this.followupRepository.upsertRecordatorio({ ramaId: branch.ramaId, fechaVencimiento: todayIsoDate(), diasInactividad, estado: "pendiente" })
+      ? await this.followupRepository.upsertRecordatorio({ ramaId: branch.ramaId, fechaVencimiento: hoyArgentina(), diasInactividad, estado: "pendiente" })
       : existente;
 
     if (recordatorio?.estado !== "pendiente") {

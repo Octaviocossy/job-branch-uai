@@ -5,7 +5,13 @@ import { AppLogger } from "../../../../shared/logger/app.logger";
 import { hoyArgentina } from "../../../../shared/time/fecha-argentina";
 import { PERSONA_REPOSITORY, type PersonaRepository } from "../../../persona/domain/persona.repository";
 import { BRANCH_REPOSITORY, type BranchRepository } from "../../domain/branch.repository";
-import { PostulacionArchivadaError, RamaSinResponsableError, RecruiterInvalidoError, RecruiterSinCambiosError } from "../../domain/errors/postulacion.errors";
+import {
+  PostulacionArchivadaError,
+  PostulacionModificadaError,
+  RamaSinResponsableError,
+  RecruiterInvalidoError,
+  RecruiterSinCambiosError,
+} from "../../domain/errors/postulacion.errors";
 import { BRANCH_REASSIGNED_EVENT, type BranchReassignedEvent } from "../../domain/events/branch-reassigned.event";
 
 /** The Administrador hands a published branch to another Recruiter (RF12). The Vacante keeps who published it. */
@@ -48,7 +54,7 @@ export class ReasignarRamaUseCase {
       throw new RecruiterSinCambiosError();
     }
 
-    const hito = await this.branchRepository.reasignar(id, nuevo.usuarioId, administradorId, {
+    const hito = await this.branchRepository.reasignar(id, { anteriorId: responsable.usuarioId, recruiterId: nuevo.usuarioId }, administradorId, {
       tipo: "Asignación de responsable",
       date: hoyArgentina(),
       status,
@@ -56,7 +62,14 @@ export class ReasignarRamaUseCase {
     });
 
     if (!hito) {
-      return null;
+      // The branch was archived or reassigned since it was read.
+      const actual = await this.branchRepository.buscarResumen(id);
+
+      if (!actual) {
+        return null;
+      }
+
+      throw actual.archived ? new PostulacionArchivadaError() : new PostulacionModificadaError();
     }
 
     // Emit AFTER persistence succeeds — never before (see §7).

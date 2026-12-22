@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codigoParaRuta, primeraRutaPermitida } from "./permissions.config";
+import { codigoParaRuta, primeraRutaPermitida, puedeAbrir } from "./permissions.config";
 
 const ADMINISTRADOR_CODES = ["auth.me", "auth.logout", "security.viewMatrix", "security.viewCatalog", "security.listGroups", "usuario.list", "branch.listAll"];
 const POSTULANTE_CODES = ["auth.me", "auth.logout", "branch.list", "branch.view", "analytics.overview", "followup.list", "cv.list"];
@@ -30,6 +30,16 @@ describe("codigoParaRuta", () => {
   it("returns undefined for a route outside the map", () => {
     expect(codigoParaRuta("/signin")).toBeUndefined();
     expect(codigoParaRuta("/admin")).toBeUndefined();
+  });
+});
+
+describe("puedeAbrir", () => {
+  it("opens a route only with its codigoAccion, and an unmapped one for nobody", () => {
+    const permisos = new Set(["branch.list"]);
+
+    expect(puedeAbrir("/branches", permisos)).toBe(true);
+    expect(puedeAbrir("/admin/permisos", permisos)).toBe(false);
+    expect(puedeAbrir("/no-existe", permisos)).toBe(false);
   });
 });
 

@@ -52,7 +52,7 @@ describe("ReasignarRamaUseCase", () => {
     const result = await useCase.execute("b1", "admin", { recruiterId: "r2" });
 
     expect(personas.buscarRecruiter).toHaveBeenCalledWith("r2");
-    expect(repo.reasignar).toHaveBeenCalledWith("b1", "r2", "admin", {
+    expect(repo.reasignar).toHaveBeenCalledWith("b1", { anteriorId: ANA.usuarioId, recruiterId: "r2" }, "admin", {
       tipo: "Asignación de responsable",
       date: "2026-12-22",
       status: "RRHH",
@@ -90,6 +90,13 @@ describe("ReasignarRamaUseCase", () => {
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
+  it("refuses, and emits nothing, when the branch changed between the read and the write", async () => {
+    const { eventEmitter, useCase } = setup({ hito: null });
+
+    await expect(useCase.execute("b1", "admin", { recruiterId: "r2" })).rejects.toMatchObject({ codigo: "POSTULACION_MODIFICADA" });
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
   it("returns null when no branch has the id", async () => {
     const { repo, eventEmitter, useCase } = setup({ actual: null });
 
@@ -98,10 +105,20 @@ describe("ReasignarRamaUseCase", () => {
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
-  it("does not emit an event when the repository reassigned nothing", async () => {
-    const { eventEmitter, useCase } = setup({ hito: null });
+  it.each([
+    ["was archived", rama({ archived: true }), { codigo: "POSTULACION_ARCHIVADA" }],
+    ["was reassigned", rama({ responsable: BRUNO }), { codigo: "POSTULACION_MODIFICADA" }],
+  ])("says that the branch %s when the write finds it changed", async (_caso, despues, error) => {
+    const { repo, useCase } = setup({ hito: null });
+    repo.buscarResumen.mockReset().mockResolvedValueOnce(rama()).mockResolvedValue(despues);
 
-    expect(await useCase.execute("b1", "admin", { recruiterId: "r2" })).toBeNull();
-    expect(eventEmitter.emit).not.toHaveBeenCalled();
+    await expect(useCase.execute("b1", "admin", { recruiterId: "r2" })).rejects.toMatchObject(error);
+  });
+
+  it("returns null when the branch is gone by the time of the write", async () => {
+    const { repo, useCase } = setup({ hito: null });
+    repo.buscarResumen.mockReset().mockResolvedValueOnce(rama()).mockResolvedValue(null);
+
+    await expect(useCase.execute("b1", "admin", { recruiterId: "r2" })).resolves.toBeNull();
   });
 });

@@ -1175,6 +1175,6 @@ Límites conocidos, ninguno resuelto por esta épica:
 - **No se ejecutaron:** las pruebas de humo manuales en el navegador de la web con permisos (#30) y de la pantalla de administración (#32).
 - **Instancia única:** el almacén de contextos en memoria (sección 6) supone un único proceso de API.
 - **Posible condición de carrera:** `RemoverRaizUseCase` (sección 5) y `EliminarGrupoUseCase` verifican y luego escriben, sin una transacción compartida. Dos eliminaciones concurrentes sobre una Persona con dos raíces podrían dejarla sin ninguna.
-- **Código muerto:** `ContextosSeguridadService` de #27 sigue provisto y exportado (`security.module.ts:44`), pero el que realmente guarda los contextos es `ContextosSesionStore`.
+- **Código muerto, borrado después (#57):** el `ContextosSeguridadService` de #27 seguía provisto y exportado en `126131e`. Ya no existe: `ContextosSesionStore` es el único que guarda el contexto de cada sesión.
 - **Texto desactualizado:** el encabezado de `catalogo-matriz.ts` (líneas 10–12) todavía dice que las Acciones se siembran antes de que existan los endpoints; ahora hay una por endpoint.
 - **Test inestable:** `sesion.e2e-spec.ts` ("keeps the Sesion row after logout…") compara el `new Date()` de la app con el `now()` de la base de datos y falla de forma intermitente. La causa no está del todo probada, pero es coherente con que los relojes del host y de la base de datos difieran en uno o dos milisegundos.

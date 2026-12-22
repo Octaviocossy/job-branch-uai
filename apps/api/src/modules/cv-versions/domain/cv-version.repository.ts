@@ -33,8 +33,10 @@ export interface CvVersionRepository {
   findAllByUser(usuarioId: string): Promise<CvVersionRecord[]>;
   findById(id: string, usuarioId: string): Promise<CvVersionRecord | null>;
   create(params: CreateCvVersionParams): Promise<CvVersionRecord>;
-  update(id: string, usuarioId: string, input: UpdateCvVersionInput): Promise<CvVersionRecord>;
-  updateFile(id: string, usuarioId: string, params: UpdateCvFileParams): Promise<CvVersionRecord>;
+  /** Null when the change touches a frozen field and the version has an Application by the time it is written. */
+  update(id: string, usuarioId: string, input: UpdateCvVersionInput): Promise<CvVersionRecord | null>;
+  /** Null when the version has an Application by the time the file is written. */
+  updateFile(id: string, usuarioId: string, params: UpdateCvFileParams): Promise<CvVersionRecord | null>;
   /** The stored file, decrypted; null when the version is not the Usuario's or has no file. */
   findFile(id: string, usuarioId: string): Promise<CvFile | null>;
   setOutputProfile(id: string, usuarioId: string): Promise<CvVersionRecord>;

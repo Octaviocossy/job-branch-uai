@@ -52,24 +52,32 @@ fuera de alcance al ser un proyecto académico.
 
 ## 2. Identificación de riesgos
 
-Se identificaron **14 riesgos**, agrupados en categorías:
+Se identificaron **14 riesgos**, agrupados en categorías.
+
+**Actualización del estado (2026-12-22).** Los puntajes P×E no se recalcularon.
+
+| Estado | Riesgos |
+|---|---|
+| **Cerrados** (ya no existen) | R-01 (Iteración 2 implementada), R-07 (los recordatorios los genera un job diario), R-14 (el upsert es transaccional y con bloqueo) |
+| **Reducidos** | R-02 (quedan las evaluaciones técnicas), R-11 (sin concesiones provisorias), R-12 (los dos botones citados ya funcionan) |
+| **Sin cambios** | R-03, R-04, R-05, R-06, R-08, R-09, R-10, R-13 |
 
 | ID | Categoría | Riesgo | Evidencia en el proyecto |
 |---|---|---|---|
-| R-01 | Alcance / producto | La **Iteración 2 (Publicaciones y Notificaciones, RF26–RF30)** está especificada pero **no implementada**: no existen módulos, tablas, endpoints ni pantallas de publicaciones, suscripciones, notificaciones ni preferencias | `GUIA-ARQUITECTURA-JOBBRANCH.md` Parte F: ausencia verificada en todo el repo; solo existen la tabla `vacantes` (sin estado), `vacanteSchema` y `EventEmitter2` |
-| R-02 | Plazo / entrega | Las **iteraciones restantes del plan** (mensajería RF17–RF20, evaluaciones RF21–RF25 y la implementación de la Iteración 2) no se completan dentro de los plazos académicos | Matriz de trazabilidad: RF17–RF30 sin código; alcance grande por iteración |
+| R-01 | Alcance / producto | **Cerrado.** Era: la Iteración 2 (Publicaciones y Notificaciones, RF26–RF30) especificada pero no implementada. Hoy está implementada | Módulos `publicaciones` y `notificaciones` en `apps/api/src/modules/`, con sus tablas, endpoints y pantallas; `GUIA-ARQUITECTURA-JOBBRANCH.md` Parte F |
+| R-02 | Plazo / entrega | Las **iteraciones restantes del plan** (hoy, las evaluaciones técnicas RF21–RF25) no se completan dentro de los plazos académicos. La mensajería y la Iteración 2 ya están implementadas | Evaluaciones diseñadas, sin módulo, tablas ni pantallas (`GUIA-ARQUITECTURA-JOBBRANCH.md` §G.5) |
 | R-03 | Disponibilidad / operación | **Los contextos de permisos de las sesiones viven en memoria** (`ContextosSesionStore`): cualquier reinicio de la API —incluido un reload en `--watch`— **cierra todas las sesiones** obligando a relogin; además impide escalar a más de una instancia | `DOCUMENTACION.md` §5 (ValidarSesionUseCase): una sesión sin contexto en este proceso se cierra; `apps/api/README.md`: "a restart ends every session" |
 | R-04 | Seguridad | Explotación de la superficie de autenticación/autorización: `JWT_SECRET` débil o expuesto en `.env`, token almacenado en `localStorage` (riesgo XSS), ausencia de rate-limiting en `POST /auth/login` (fuerza bruta), `intentosFallidos` sin bloqueo | `apps/api/.env` en el repo local, `env.validation.ts` (mínimo 16 caracteres pero sin entropía), interceptor de axios + `auth-token.utility`, no hay `@nestjs/throttler` |
-| R-05 | Integridad de datos | **Ejecución accidental de `db:seed`**: vacía `applications`, `hitos`, `cv_versions`, `vacantes`, `empresas`, `feedback` y `recordatorios` de **todos** los usuarios antes de reinsertar datos demo | `RUNBOOK.md` "The seed is destructive to job-search data" |
-| R-06 | Consistencia / calidad de la especificación | **Divergencias documento ↔ código** no reconciliadas (recordatorios lazy vs automáticos, estados de recordatorio, recruiter denormalizado, feedback 0–10 vs 1–5, OAuth no implementado) que provoquen contradicciones en la defensa o errores de implementación | `GUIA-ARQUITECTURA-JOBBRANCH.md` tabla «Cambios conocidos documento ↔ código» |
-| R-07 | Funcionalidad | El **anti-ghosting no es automático**: la generación de recordatorios es *lazy* (al consultar `GET /followup`), sin cron ni scheduler; si el usuario no visita la pantalla no hay alertas, incumpliendo el criterio "generación automática/periódica" (actor Sistema) | `followup` module: `GenerateRemindersUseCase` invocado desde `ListFollowupsUseCase`; no hay `@nestjs/schedule` en el repo |
-| R-08 | Calidad / verificación | **Sin CI**: los tiers de integración y e2e (que requieren `postgres-test`) se corren solo manualmente; un cambio puede romper regresiones que el tier unitario no ve | `AGENTS.md`: "no test runner configured" en CI; solo `pnpm --filter api test` es apto headless |
+| R-05 | Integridad de datos | **Ejecución accidental de `db:seed`**: vacía los datos de búsqueda laboral de **todos** los usuarios (ramas, hitos, feedback, recordatorios, CVs, vacantes, empresas, chats, suscripciones y notificaciones) antes de reinsertar datos demo | `apps/api/src/database/seed.ts`; `RUNBOOK.md` "The seed is destructive to job-search data" |
+| R-06 | Consistencia / calidad de la especificación | **Divergencias documento ↔ código** no reconciliadas (`notificado` nunca se escribe, el Recruiter como cuenta o como texto, OAuth no implementado, chat y respaldos que el documento excluye o no prevé, evaluaciones sin construir) que provoquen contradicciones en la defensa o errores de implementación | `GUIA-ARQUITECTURA-JOBBRANCH.md`, «Diferencias conocidas documento y código» |
+| R-07 | Funcionalidad | **Cerrado.** Era: el anti-ghosting no es automático (recordatorios *lazy*). Hoy un job diario a las 08:00 (Argentina) los genera y notifica, y `GET /followup` solo lee | `RecordatoriosJob` → `GenerarRecordatoriosDiariosUseCase` (`followup`), con `@nestjs/schedule` |
+| R-08 | Calidad / verificación | **Sin CI**: los tiers de integración y e2e (que requieren `postgres-test`) se corren solo manualmente; un cambio puede romper regresiones que el tier unitario no ve | El repo no tiene pipeline de CI; `pnpm test` solo corre los tiers sin BD |
 | R-09 | Demostración | **Fallo del entorno en la defensa/demo**: Docker o el puerto 3000/3001/5432 ocupados, migraciones no aplicadas, o una sesión cerrada por reinicio de la API durante la presentación | Dependencia de Docker + 4 servicios; efecto R-03 en vivo |
-| R-10 | Rendimiento | Las **métricas se recalculan en cada request** (`GET /analytics/overview`); con crecimiento del volumen de ramas/hitos puede superar el criterio de aceptación de < 3 s | `analytics.folds.ts` recalcula por request; sin caché ni jobs |
-| R-11 | Autorización | **Permisos provisorios del `Postulante`** (raíces de Pipeline y Seguimiento que corresponderían al `Recruiter`) y deriva de la matriz si un `Administrador` la edita mal: mayor superficie de autorización de la necesaria | `PostulanteMatrizFactory` (nota "interim grant" en `apps/api/README.md`); CU-15 deja la matriz en manos del Administrador |
-| R-12 | Experiencia de usuario | **Botones sin handler** ("Usar plantilla" en Follow-up, "Ver ramas" en tarjetas de CV) y feedback solo inline (sin toasts): el usuario percibe la demo como "rota" o confusa | `followup-view.tsx`, `profiles-view.tsx`; no hay librería de notificaciones |
+| R-10 | Rendimiento | Las **métricas se recalculan en cada request** (`GET /analytics/overview`); con crecimiento del volumen de ramas/hitos puede superar el criterio de aceptación de < 3 s | `analytics.folds.ts` recalcula por request; sin caché ni precálculo |
+| R-11 | Autorización | **Deriva de la matriz** si un `Administrador` la edita mal: mayor superficie de autorización de la necesaria. Las concesiones provisorias del `Postulante` ya no existen: Pipeline y Seguimiento son grupos compartidos con el `Recruiter`, y qué rama trabaja cada uno lo decide el caso de uso (invariante 26) | `matriz-permisos.factory.ts`; CU-15 deja la matriz en manos del Administrador |
+| R-12 | Experiencia de usuario | **Controles sin handler** (queda el botón de filtros de la pantalla Ramas; «Ver ramas» ya navega y las plantillas de Follow-up ya funcionan) y feedback solo inline (sin toasts): el usuario percibe la demo como "rota" o confusa | `branches-view.tsx`; no hay librería de toasts |
 | R-13 | Organizacional | **Conocimiento concentrado**: la especificación, el glosario y las decisiones (ADR) viven mucho en un solo flujo de trabajo; la pérdida de contexto o rotación de quien sostiene el proyecto afecta la continuidad | Un alumno sostiene las iteraciones 1 y 2; docs extensos pero de uso centralizado |
-| R-14 | Concorrencia / datos | El **upsert de recordatorios es select-then-insert sin transacción ni constraint UNIQUE** ("uno por rama" lo garantiza el código): escrituras concurrentes podrían duplicar recordatorios | `followup.utils.ts` / `DrizzleFollowupRepository.upsertRecordatorio`; sin constraint en `recordatorios.schema.ts` |
+| R-14 | Concorrencia / datos | **Cerrado.** Era: upsert de recordatorios *select-then-insert* sin transacción. Hoy corre en una transacción que bloquea la rama (`FOR UPDATE`). No hay constraint UNIQUE porque una rama puede tener muchos recordatorios (invariante 1) | `DrizzleFollowupRepository.upsertRecordatorio` |
 
 ---
 
@@ -77,20 +85,22 @@ Se identificaron **14 riesgos**, agrupados en categorías:
 
 | ID | Riesgo (resumen) | P (1–5) | E (1–5) | Prioridad P×E | Nivel |
 |---|---|---|---|---|---|
-| R-01 | Iteración 2 sin implementar | 5 | 4 | **20** | Crítico |
+| R-01 | Iteración 2 sin implementar (**cerrado**) | 5 | 4 | **20** | Crítico |
 | R-02 | Iteraciones pendientes fuera de plazo | 4 | 4 | **16** | Crítico |
 | R-03 | Reinicio de API cierra todas las sesiones | 4 | 4 | **16** | Crítico |
 | R-04 | Superficie de autenticación/autorización | 3 | 5 | **15** | Crítico |
 | R-06 | Divergencias documento ↔ código | 4 | 3 | **12** | Alto |
-| R-07 | Anti-ghosting no automático (lazy) | 4 | 3 | **12** | Alto |
+| R-07 | Anti-ghosting no automático (**cerrado**) | 4 | 3 | **12** | Alto |
 | R-08 | Sin CI: regresiones en tiers con BD | 4 | 3 | **12** | Alto |
 | R-09 | Fallo del entorno en la demo | 3 | 4 | **12** | Alto |
 | R-05 | `db:seed` destructivo | 2 | 5 | 10 | Medio |
-| R-12 | Botones sin handler / feedback invisible | 5 | 2 | 10 | Medio |
+| R-12 | Controles sin handler / feedback invisible | 5 | 2 | 10 | Medio |
 | R-10 | Métricas por request < 3 s con volumen | 3 | 3 | 9 | Medio |
-| R-11 | Permisos provisorios / edición de matriz | 3 | 3 | 9 | Medio |
+| R-11 | Edición de la matriz | 3 | 3 | 9 | Medio |
 | R-13 | Conocimiento concentrado | 3 | 3 | 9 | Medio |
-| R-14 | Recordatorios duplicados por concurrencia | 2 | 2 | 4 | Bajo |
+| R-14 | Recordatorios duplicados por concurrencia (**cerrado**) | 2 | 2 | 4 | Bajo |
+
+Los puntajes son los de la evaluación original; los riesgos cerrados se conservan como registro.
 
 Distribución visual de la matriz (celdas con el ID del riesgo):
 
@@ -109,40 +119,39 @@ Efecto ▲
 
 ## 4. Línea base de riesgos a tratar
 
-**Línea base = riesgos con prioridad ≥ 12.** Son **8 riesgos** que se gestionan activamente con
-estrategias (§5) e indicadores (§6); se revisan en cada hito del proyecto.
+**Línea base = riesgos con prioridad ≥ 12.** Entraron **8 riesgos**; R-01 y R-07 están cerrados, así
+que hoy se gestionan activamente **6**, con estrategias (§5) e indicadores (§6), y se revisan en cada
+hito del proyecto.
 
 | En línea base | Prioridad | Por qué entra |
 |---|---|---|
-| **R-01** Iteración 2 sin implementar | 20 | Es el entregable central del Trabajo de Diploma: sin él, el objetivo del proyecto no se cumple |
+| **R-01** Iteración 2 sin implementar (**cerrado**) | 20 | Entró por ser el entregable central del Trabajo de Diploma; ya está implementada |
 | **R-02** Iteraciones fuera de plazo | 16 | Compromete la entrega completa del plan académico |
 | **R-03** Sesiones perdidas al reiniciar la API | 16 | Afecta operación y demostración en vivo, con alta probabilidad en desarrollo |
 | **R-04** Superficie de autenticación/autorización | 15 | Efecto crítico (seguridad) aunque la probabilidad sea media: se previene siempre |
 | **R-06** Divergencias documento ↔ código | 12 | Contradicciones en la defensa implican pérdida de créditos y retrabajo |
-| **R-07** Anti-ghosting no automático | 12 | Incumple un criterio de aceptación explícito de la especificación |
+| **R-07** Anti-ghosting no automático (**cerrado**) | 12 | Entró por incumplir un criterio de aceptación explícito; el job diario lo cumple |
 | **R-08** Sin CI | 12 | Regresiones silenciosas en los tiers que sí cubren la persistencia |
 | **R-09** Fallo del entorno en la demo | 12 | Efecto alto (demo fallida) con probabilidad realista en presentación |
 
-**Riesgos monitorizados (fuera de línea base):** R-05, R-10, R-11, R-12, R-13, R-14. Se observan
-con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 12 en una revisión.
+**Riesgos monitorizados (fuera de línea base):** R-05, R-10, R-11, R-12, R-13 (R-14 está cerrado).
+Se observan con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 12 en una
+revisión.
 
 ---
 
 ## 5. Estrategias por riesgo: prevención, minimización y contingencia
 
-### R-01 — Iteración 2 (Publicaciones y Notificaciones) sin implementar · P×E = 20
+### R-01 — Iteración 2 (Publicaciones y Notificaciones) sin implementar · cerrado
 
-| Tipo | Estrategia |
-|---|---|
-| **Prevención** | Descomponer RF26–RF30 en sub-entregas pequeñas (módulo `vacantes` con máquina de estados → `suscripciones` → `notificaciones` con Strategy → bandeja → preferencias) siguiendo la forma de módulo ya probada del repo; mantener la trazabilidad RF↔CU↔código actualizada en cada entrega |
-| **Minimización** | Construir primero el **camino vertical mínimo** (publicar vacante + suscribirse + notificación in-app) para tener algo demostrable temprano; reutilizar las bases laterales existentes (tabla `vacantes`, `vacanteSchema`, `EventEmitter2`) en lugar de infraestructura nueva |
-| **Contingencia** | Si el plazo no alcanza: acotar el alcance demostrable a la parte implementada, dejando RF26–RF30 especificadas con el diseño previsto (diagramas, prototipos) y explicitly declarado el estado "especificado, no implementado" — como hoy se hace con mensajería/evaluaciones |
+El riesgo ya no existe: RF26–RF30 están implementados en los módulos `publicaciones` y
+`notificaciones`. No requiere estrategias.
 
 ### R-02 — Iteraciones pendientes fuera de plazo · P×E = 16
 
 | Tipo | Estrategia |
 |---|---|
-| **Prevención** | Planificar por olas con dependencias claras (la Iteración 2 no depende de mensajería/evaluaciones); estimar por módulo con el patrón ya existente como referencia de velocidad; priorizar RF por valor de defensa |
+| **Prevención** | Planificar las evaluaciones por olas con dependencias claras; estimar por módulo con el patrón ya existente como referencia de velocidad; priorizar RF por valor de defensa |
 | **Minimización** | Ejecutar en paralelo lo independiente (módulos sin dependencia entre sí); mantener el `main` siempre compilable (`pnpm check-types`, `pnpm lint`) para no acumular deuda |
 | **Contingencia** | Renegociar el alcance por iteración con el referente académico, entregando por partes verificables (criterios de aceptación cumplidos) en vez de una entrega parcial de todo |
 
@@ -166,17 +175,15 @@ con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 
 
 | Tipo | Estrategia |
 |---|---|
-| **Prevención** | Mantener **una sola lista maestra** de diferencias (tabla «Cambios conocidos» de `GUIA-ARQUITECTURA-JOBBRANCH.md`) y actualizarla en cada cambio de código o de especificación; ante cada figura contradictoria de la especificación, aplicar la regla ADR-0023 (gobierna el diagrama de clases 19.13, el resto es errata) |
+| **Prevención** | Mantener **una sola lista maestra** de diferencias (tabla «Diferencias conocidas documento y código» de `GUIA-ARQUITECTURA-JOBBRANCH.md`) y actualizarla en cada cambio de código o de especificación; ante cada figura contradictoria de la especificación, aplicar la regla ADR-0101 (gobierna el diagrama de clases 19.13, el resto es errata) |
 | **Minimización** | Antes de cada entrega o defensa, recorrer la lista con el código a la vista y preparar la respuesta explicativa de cada diferencia (ya preparada en la Parte L de la guía) |
 | **Contingencia** | Si se detecta una contradicción nueva en vivo: responder con la regla de erratas y el estado real del código, registrar la errata en la spec y corregir el documento en el plazo inmediato |
 
-### R-07 — Anti-ghosting no automático (generación lazy) · P×E = 12
+### R-07 — Anti-ghosting no automático (generación lazy) · cerrado
 
-| Tipo | Estrategia |
-|---|---|
-| **Prevención** | Dejar explícito en la documentación que la generación es **perezosa y bajo demanda** (por diseño actual) y por qué (sin scheduler); no prometer comportamiento de cron |
-| **Minimización** | La pantalla `/followup` dispara la generación en **todas** las visitas y el Dashboard ya muestra alertas de ghosting (≥ 7 días), lo que maximiza la cobertura práctica; documentar los umbrales 7/10/15 |
-| **Contingencia** | Si el criterio "automático" es exigido: implementar `@nestjs/schedule` con un job diario que llame a `GenerateRemindersUseCase` (cambio acotado: un módulo + un listener, sin tocar el dominio), o disparar la generación desde el evento `hito.created`/al inicio de sesión |
+El riesgo ya no existe: un job diario (08:00, Argentina) genera los recordatorios de todas las ramas
+activas y los notifica, sin que nadie abra la pantalla. El job corre dentro del proceso de la API.
+No requiere estrategias.
 
 ### R-08 — Sin CI: regresiones en los tiers con BD · P×E = 12
 
@@ -199,8 +206,8 @@ con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 
 | Tipo | Estrategia |
 |---|---|
 | **Prevención** | Nunca correr `db:seed` contra una BD con datos que se quieran conservar; leer el aviso del `RUNBOOK.md` antes de ejecutarlo |
-| **Minimización** | Si se necesita re-seed, respaldar antes (`pg_dump`) o usar una BD aparte |
-| **Contingencia** | Restaurar desde el respaldo; si no hay, aceptar la pérdida (los datos afectados son de demostración: ramas, hitos, CVs — no usuarios ni permisos, que el seed no toca) |
+| **Minimización** | Si se necesita re-seed, respaldar antes (`pnpm --filter api db:backup`, que usa `pg_dump`) o usar una BD aparte |
+| **Contingencia** | Restaurar desde el respaldo (`db:restore`); si no hay, aceptar la pérdida de los datos de búsqueda laboral (las cuentas y la matriz de permisos no se borran) |
 
 ### R-10 — Métricas por request < 3 s con volumen · P×E = 9 (monitorizado)
 
@@ -210,21 +217,21 @@ con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 
 | **Minimización** | Medir el tiempo de `GET /analytics/overview` con volumen real; si crece, agregar caché con invalidación (el hook `branch-archived.listener.ts` ya está previsto para esto) |
 | **Contingencia** | Precalcular métricas al persistir hitos (tabla derivada) o acotar el horizonte de consulta |
 
-### R-11 — Permisos provisorios / edición de la matriz · P×E = 9 (monitorizado)
+### R-11 — Edición de la matriz · P×E = 9 (monitorizado)
 
 | Tipo | Estrategia |
 |---|---|
-| **Prevención** | Mantener la nota "interim grant" visible en la documentación; capacitar al `Administrador` sobre las reglas de CU-15 (no se puede quedar una Persona sin raíces, no se crean ciclos, los grupos en uso no se eliminan) |
+| **Prevención** | Capacitar al `Administrador` sobre las reglas de CU-15 (no se puede quedar una Persona sin raíces, no se crean ciclos, los grupos en uso no se eliminan) |
 | **Minimización** | Los casos de uso aplican las reglas de integridad (`UltimaRaizError`, `CicloEnMatrizError`, `GrupoEnUsoComoRaizError`) y la auditoría de endpoints impide permisos "fantasma" |
-| **Contingencia** | Para retirar las raíces provisorias del `Postulante`: quitarlas de `PostulanteMatrizFactory` y de las Personas afectadas al cerrar la separación del lado Recruiter; ante una matriz editada mal, restaurar el árbol desde `catalogo-matriz.ts` con `db:seed` de la matriz (sincronización idempotente en boot) |
+| **Contingencia** | Ante una matriz editada mal, restaurar el árbol desde `catalogo-matriz.ts` con `db:seed` de la matriz (sincronización idempotente en boot) |
 
-### R-12 — Botones sin handler / feedback invisible · P×E = 10 (monitorizado)
+### R-12 — Controles sin handler / feedback invisible · P×E = 10 (monitorizado)
 
 | Tipo | Estrategia |
 |---|---|
-| **Prevención** | Antes de cada demo, recorrer la UI y **ocultar o documentar** los controles decorativos ("Usar plantilla", "Ver ramas") para que no se presenten como funcionales |
+| **Prevención** | Antes de cada demo, recorrer la UI y **ocultar o documentar** los controles decorativos (hoy, el botón de filtros de la pantalla Ramas) para que no se presenten como funcionales |
 | **Minimización** | Los estados vacíos, loading y errores inline ya cubren la mayoría de los casos; agregar mensajes donde haga falta |
-| **Contingencia** | Si un botón falla en vivo: explicar que es un panel de plantillas de referencia (el texto es copiable) y registrar la historia para implementarlo |
+| **Contingencia** | Si un control no responde en vivo: decir que todavía no está implementado, seguir con la búsqueda y el filtro por estado, y registrar la historia |
 
 ### R-13 — Conocimiento concentrado · P×E = 9 (monitorizado)
 
@@ -234,13 +241,10 @@ con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 
 | **Minimización** | Revisar la guía y los ADRs en cada hito para que no queden decisiones solo en la conversación |
 | **Contingencia** | Ante pérdida de contexto: reconstruir desde `AGENTS.md`, `.agents/specs/` y el glosario de dominio |
 
-### R-14 — Recordatorios duplicados por concurrencia · P×E = 4 (monitorizado)
+### R-14 — Recordatorios duplicados por concurrencia · cerrado
 
-| Tipo | Estrategia |
-|---|---|
-| **Prevención** | Evitar llamadas concurrentes a `GET /followup` (hoy es un solo usuario por sesión típica); si se replica la API, revisar esto primero |
-| **Minimización** | Detectar duplicados con una consulta de control (`GROUP BY rama_id HAVING count(*) > 1`) |
-| **Contingencia** | Agregar un `UNIQUE` parcial en `recordatorios(rama_id)` donde `estado <> 'resuelto'` + migración, y depurar duplicados |
+El riesgo ya no existe: el upsert bloquea la rama dentro de una transacción, de modo que el job
+diario y un clic toman turnos. No requiere estrategias.
 
 ---
 
@@ -250,13 +254,13 @@ con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 
 
 | ID | Indicador | Fuente / cómo se mide | Umbral / meta | Frecuencia | Acción al salir de rango |
 |---|---|---|---|---|---|
-| I-01 | % de RF de la Iteración 2 implementados y verificados (RF26–RF30) | Matriz de trazabilidad; conteo de módulos/`Accion`/pantallas existentes | ≥ 80 % al cierre del plazo | Semanal | Re-planificar olas o renegociar alcance (R-01, R-02) |
+| I-01 | % de RF de la Iteración 2 implementados (RF26–RF30) | Retirado: R-01 cerrado | — | — | — |
 | I-02 | Iteraciones del plan entregadas dentro de plazo | Calendario de entregas vs. fechas planificadas | 100 % de las olas previstas | Por hito | Escalar renegociación de alcance (R-02) |
 | I-03 | Cierres de sesión por reinicio de la API | Logs de la API (`Sesion has no ContextoSeguridad… ending it`) | 0 durante una sesión de demo/trabajo | Por sesión | Evitar watch en demo; evaluar rediseño (R-03) |
-| I-04 | Endpoint sin `Accion` o con código duplicado | `pnpm --filter api test` → `endpoint-permissions.audit.spec.ts` | 0 fallos (29/29 códigos) | Cada commit | Corregir el endpoint o el catálogo antes de mergear (R-04) |
+| I-04 | Endpoint sin `Accion` o con código duplicado | `pnpm --filter api test` → `endpoint-permissions.audit.spec.ts` | 0 fallos (cada `Accion` del catálogo servida por exactamente un endpoint) | Cada commit | Corregir el endpoint o el catálogo antes de mergear (R-04) |
 | I-05 | Tests verdes (unit + int + e2e) | `pnpm --filter api test` y `pnpm --filter api test:db` | 100 % verde en los tres tiers antes de cada entrega | Por entrega | Revertir el cambio culpable y correr la suite completa (R-08) |
-| I-06 | Divergencias documento ↔ código abiertas | Tabla «Cambios conocidos» de la guía de arquitectura | 0 nuevas sin registrar entre revisiones | Por entrega/defensa | Registrar errata y actualizar el documento (R-06) |
-| I-07 | Criterio "recordatorios automáticos" | Presencia de scheduler o disparador equivalente en el repo | Cumplido o diferido con decisión explícita | Por entrega | Implementar job diario o declarar la diferación (R-07) |
+| I-06 | Divergencias documento ↔ código abiertas | Tabla «Diferencias conocidas documento y código» de la guía de arquitectura | 0 nuevas sin registrar entre revisiones | Por entrega/defensa | Registrar errata y actualizar el documento (R-06) |
+| I-07 | Criterio "recordatorios automáticos" | Retirado: cumplido con el job diario (R-07 cerrado) | — | — | — |
 | I-08 | Latencia de `GET /analytics/overview` (p95) | Medición cronometrada con datos del seed | < 3 s (criterio de aceptación) | Por entrega, con volumen creciente | Optimizar consulta o precálculo (R-10) |
 | I-09 | Éxito del pre-flight de demo | Checklist §R-09 completada antes de presentar | Checklist 100 % antes de cada demo | Por demo | Postergar/corrigir el entorno; usar respaldo visual (R-09) |
 
@@ -267,9 +271,9 @@ con los indicadores de §6 y **suben a la línea base** si su prioridad alcanza 
 | I-10 | Ejecuciones de `db:seed` sobre la BD de trabajo | Cualquier ejecución sin respaldo previo | Por ejecución | R-05 |
 | I-11 | Intentos de login fallidos consecutivos por email | ≥ 5 en minutos (hoy no hay bloqueo) | Semanal (revisión de logs) | R-04 |
 | I-12 | Botones/controles de la UI sin handler verificados en recorrido previo | ≥ 1 control decorativo expuesto en demo | Por demo | R-12 |
-| I-13 | Raíces del `Postulante` que corresponden a `Recruiter` | Presencia de las concesiones provisorias tras la separación del pipeline | Por entrega | R-11 |
+| I-13 | Raíces del `Postulante` que corresponden a `Recruiter` | Retirado: ya no hay concesiones provisorias | — | R-11 |
 | I-14 | Decisión/arquitectura documentada solo en conversación (no en ADR/docs) | ≥ 1 decisión sin ADR o nota | Quincenal | R-13 |
-| I-15 | Filas duplicadas en `recordatorios` por `rama_id` | ≥ 1 duplicado | Mensual (query de control) | R-14 |
+| I-15 | Filas duplicadas en `recordatorios` por `rama_id` | Retirado: R-14 cerrado | — | R-14 |
 
 ### 6.3 Tablero de estado de la línea base
 
@@ -277,15 +281,14 @@ Se mantiene un tablero simple (revisión en cada hito) con tres estados por ries
 base: **verde** (preventivas aplicadas e indicador en rango), **ámbar** (indicador en tendencia a
 salir de rango) y **rojo** (indicador fuera de rango → aplicar contingencia y re-priorizar).
 
-| Riesgo | I-01 | I-03 | I-04 | I-05 | I-06 | I-07 | I-09 |
-|---|---|---|---|---|---|---|---|
-| R-01 / R-02 | ● | | | | | | |
-| R-03 | | ● | | | | | |
-| R-04 | | | ● | | | | |
-| R-06 | | | | | ● | | |
-| R-07 | | | | | | ● | |
-| R-08 | | | | ● | | | |
-| R-09 | | | | | | | ● |
+| Riesgo | I-02 | I-03 | I-04 | I-05 | I-06 | I-09 |
+|---|---|---|---|---|---|---|
+| R-02 | ● | | | | | |
+| R-03 | | ● | | | | |
+| R-04 | | | ● | | | |
+| R-06 | | | | | ● | |
+| R-08 | | | | ● | | |
+| R-09 | | | | | | ● |
 
 ---
 

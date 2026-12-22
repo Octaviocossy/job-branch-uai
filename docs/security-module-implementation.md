@@ -1170,6 +1170,6 @@ Known limits, none fixed by this epic:
 - **Not run:** the manual browser smoke tests for the permission-aware web (#30) and the admin screen (#32).
 - **Single instance:** the in-memory context store (section 6) assumes one API process.
 - **Possible race:** `RemoverRaizUseCase` (section 5) and `EliminarGrupoUseCase` check, then write, without a shared transaction. Two concurrent removals on a Persona with two roots could leave it with none.
-- **Dead code:** `ContextosSeguridadService` from #27 is still provided and exported (`security.module.ts:44`) but the live holder is `ContextosSesionStore`.
+- **Dead code, deleted since (#57):** the `ContextosSeguridadService` from #27 was still provided and exported at `126131e`. It no longer exists: `ContextosSesionStore` is the only holder of each session's context.
 - **Stale text:** the header of `catalogo-matriz.ts` (lines 10–12) still says Acciones are seeded ahead of endpoints that do not exist yet; there is now one per endpoint.
 - **Flaky test:** `sesion.e2e-spec.ts` ("keeps the Sesion row after logout…") compares the app's `new Date()` with the database `now()` and fails intermittently. The cause is not fully proven, but it is consistent with the host and database clocks differing by a millisecond or two.

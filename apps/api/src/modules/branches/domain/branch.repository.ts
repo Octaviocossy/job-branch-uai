@@ -42,6 +42,12 @@ export interface CvDeRama {
   postulanteId: string;
 }
 
+/** Which Recruiter a reassignment replaces, and with whom. */
+export interface CambioDeResponsable {
+  anteriorId: string;
+  recruiterId: string;
+}
+
 /** Reads reach both parties of a branch; writes only the one that works on its kind (invariant 26). */
 export interface BranchRepository {
   findAllByUser(userId: string, options?: FindAllByUserOptions): Promise<Application[]>;
@@ -75,7 +81,7 @@ export interface BranchRepository {
   listarTodas(): Promise<BranchSummary[]>;
   buscarResumen(id: string): Promise<BranchSummary | null>;
   /** Changes the responsible Recruiter and appends the Hito; null when no active published branch has the id. */
-  reasignar(id: string, recruiterId: string, autorId: string, hito: NuevoHito): Promise<Hito | null>;
+  reasignar(id: string, cambio: CambioDeResponsable, autorId: string, hito: NuevoHito): Promise<Hito | null>;
   /**
    * Clears `archived` and appends the Hito; null when no archived branch has the id. Throws a `PostulacionError` when
    * its Postulante has another active branch on the same published vacancy (invariant 17).

@@ -1,5 +1,9 @@
 import type { PersonaTipo } from "@repo/models";
 
+/**
+ * The Persona hierarchy as the deliverable's class diagram draws it (ADR-0101). Nothing builds these classes yet: the
+ * application reads a Persona as the `@repo/models` union discriminated on `tipo`.
+ */
 export abstract class Persona {
   constructor(
     public readonly id: string,

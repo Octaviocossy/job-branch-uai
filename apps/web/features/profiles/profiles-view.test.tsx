@@ -114,14 +114,14 @@ describe("ProfilesView", () => {
   it("shows the API error message when the list request fails", async () => {
     vi.mocked(cv_versions_service.list).mockResolvedValue({
       type: EResult.ERROR,
-      value: { getUserMessage: () => "Server error. Please try again later." } as never,
+      value: { getUserMessage: () => "Error del servidor. Volvé a intentarlo más tarde." } as never,
       status: 500,
     });
 
     renderWithClient(<ProfilesView />);
 
     await waitFor(() => {
-      expect(screen.getByText("Server error. Please try again later.")).toBeInTheDocument();
+      expect(screen.getByText("Error del servidor. Volvé a intentarlo más tarde.")).toBeInTheDocument();
     });
   });
 
@@ -201,13 +201,13 @@ describe("ProfilesView", () => {
 
   it("says why when the file cannot be downloaded", async () => {
     listar(sinUsar);
-    vi.mocked(cv_versions_service.getFile).mockResolvedValue({ type: EResult.ERROR, value: { getUserMessage: () => "Resource not found." } as never, status: 404 });
+    vi.mocked(cv_versions_service.getFile).mockResolvedValue({ type: EResult.ERROR, value: { getUserMessage: () => "No encontramos lo que buscabas." } as never, status: 404 });
 
     const user = userEvent.setup();
     renderWithClient(<ProfilesView />);
     await user.click((await tarjeta(sinUsar.name)).getByRole("button", { name: "Ver archivo" }));
 
-    expect(await screen.findByText("Resource not found.")).toBeInTheDocument();
+    expect(await screen.findByText("No encontramos lo que buscabas.")).toBeInTheDocument();
     expect(saveAs).not.toHaveBeenCalled();
   });
 

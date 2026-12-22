@@ -1,8 +1,13 @@
 import type { Recordatorio } from "@repo/models";
 import { describe, expect, it } from "vitest";
-import { calculateDaysSince, calculateUrgency, debeRefrescarRecordatorio, estaSilenciada, todayIsoDate } from "./followup.utils";
+import { calculateDaysSince, calculateUrgency, debeRefrescarRecordatorio, estaSilenciada } from "./followup.utils";
 
 describe("calculateDaysSince", () => {
+  it("counts by the date in Argentina, where it is still the 10th at 01:00 UTC of the 11th", () => {
+    expect(calculateDaysSince("2024-05-10", new Date("2024-05-11T01:00:00.000Z"))).toBe(0);
+    expect(calculateDaysSince("2024-05-10", new Date("2024-05-11T03:00:00.000Z"))).toBe(1);
+  });
+
   it("returns 0 when the last update was today", () => {
     const now = new Date("2024-05-10T12:00:00.000Z");
 
@@ -77,11 +82,5 @@ describe("debeRefrescarRecordatorio", () => {
 
   it("leaves a pending one as it is", () => {
     expect(debeRefrescarRecordatorio({ ...HECHO, estado: "pendiente" })).toBe(false);
-  });
-});
-
-describe("todayIsoDate", () => {
-  it("formats a date as YYYY-MM-DD", () => {
-    expect(todayIsoDate(new Date("2024-05-10T23:59:00.000Z"))).toBe("2024-05-10");
   });
 });

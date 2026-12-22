@@ -33,10 +33,19 @@ export interface NuevoHito {
   fechaRecordatorioFollowUp?: string;
 }
 
+/** Which CvVersion a branch was applied with, and whose it is. */
+export interface CvDeRama {
+  cvVersionId: string;
+  postulanteId: string;
+}
+
 /** Reads reach both parties of a branch; writes only the one that works on its kind (invariant 26). */
 export interface BranchRepository {
   findAllByUser(userId: string, options?: FindAllByUserOptions): Promise<Application[]>;
+  /** Also carries the cover letter of its CvVersion, which no other read does. */
   findById(id: string, userId: string): Promise<Application | null>;
+  /** Null when the caller is not the branch's responsible Recruiter. */
+  buscarCvDeRama(branchId: string, recruiterId: string): Promise<CvDeRama | null>;
   /** Records a process found outside JobBranch; throws a `PostulacionError` when the CvVersion is not usable. */
   create(userId: string, input: CreateApplicationInput): Promise<Application>;
   /** Applies to a published vacancy; throws a `PostulacionError` when `validarPostulacion` refuses it. */

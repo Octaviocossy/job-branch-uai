@@ -16,7 +16,12 @@ import { cn } from "@/utilities/tailwind.utility";
 
 const ALL_STATUSES: (ApplicationStatus | "Todas")[] = ["Todas", ...PIPELINE_STAGES];
 
-export function BranchesView() {
+interface BranchesViewProps {
+  /** Lists only the branches that were sent with this CvVersion. */
+  cvVersionId?: string;
+}
+
+export function BranchesView({ cvVersionId }: BranchesViewProps) {
   const applicationsQuery = useApplications();
 
   if (applicationsQuery.isPending || !applicationsQuery.data) {
@@ -29,10 +34,10 @@ export function BranchesView() {
     return <div className="p-6 text-sm text-destructive">{result.value.getUserMessage()}</div>;
   }
 
-  return <BranchesList applications={result.value} />;
+  return <BranchesList applications={result.value} cvVersionId={cvVersionId} />;
 }
 
-function BranchesList({ applications }: { applications: Application[] }) {
+function BranchesList({ applications: todas, cvVersionId }: { applications: Application[]; cvVersionId?: string }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<ApplicationStatus | "Todas">("Todas");
   const [showArchived, setShowArchived] = useState(false);
@@ -41,6 +46,9 @@ function BranchesList({ applications }: { applications: Application[] }) {
   const [aArchivar, setAArchivar] = useState<Application | null>(null);
 
   const { canDo } = usePermissions();
+
+  // The profile filter goes first, so that the counters of each stage speak of the same branches as the list.
+  const applications = cvVersionId ? todas.filter((app) => app.cvVersionId === cvVersionId) : todas;
 
   const filtered = applications.filter((app) => {
     if (!showArchived && app.archived) {
@@ -76,6 +84,15 @@ function BranchesList({ applications }: { applications: Application[] }) {
           </button>
         )}
       </div>
+
+      {cvVersionId && (
+        <div className="flex w-fit items-center gap-3 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs">
+          <span className="text-foreground">{applications[0] ? `Perfil: ${applications[0].cvVersion}` : "Este perfil todavía no tiene ramas"}</span>
+          <Link href="/branches" className="font-medium text-primary hover:underline">
+            Quitar
+          </Link>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">

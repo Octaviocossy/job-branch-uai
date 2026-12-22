@@ -1,12 +1,15 @@
+import { randomBytes } from "node:crypto";
 import { NotFoundException } from "@nestjs/common";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { cvVersions, empresas, usuarios, vacantes } from "../../../database/schema/index";
+import { Cipher } from "../../../shared/crypto/cipher";
 import { DrizzleCvVersionRepository } from "./drizzle-cv-version.repository";
 
 describe("DrizzleCvVersionRepository", () => {
   const { pool, db } = makeTestDb();
-  const repo = new DrizzleCvVersionRepository(db);
+  const repo = new DrizzleCvVersionRepository(db, Cipher.fromBase64(randomBytes(32).toString("base64")));
   let userId: string;
   let cvVersionId: string;
   let vacanteId: string;
@@ -53,6 +56,74 @@ describe("DrizzleCvVersionRepository", () => {
     vacanteId = vacante.id;
   });
 
+  const CARTA = "Estimados: me interesa la posición.";
+  const CONTENIDO = Buffer.from("%PDF-1.4 datos personales de Demo");
+  const archivo = { buffer: CONTENIDO, sizeBytes: CONTENIDO.length, nombre: "Currículum.pdf", tipo: "application/pdf", estado: "disponible" as const };
+
+  async function fila(id: string) {
+    const [row] = await db.select().from(cvVersions).where(eq(cvVersions.id, id));
+
+    if (!row) {
+      throw new Error("Missing the cv version row");
+    }
+
+    return row;
+  }
+
+  async function otroUsuario() {
+    const [otherUser] = await db.insert(usuarios).values({ email: "other@jobbranch.dev", nombreCompleto: "Other" }).returning();
+
+    if (!otherUser) {
+      throw new Error("Failed to seed the other user");
+    }
+
+    return otherUser.id;
+  }
+
+  it("stores the file encrypted and gives its owner the original back", async () => {
+    const updated = await repo.updateFile(cvVersionId, userId, archivo);
+
+    expect(updated).toMatchObject({ archivoNombre: "Currículum.pdf", tamanioBytes: CONTENIDO.length });
+    expect((await fila(cvVersionId)).archivoCv?.includes(CONTENIDO)).toBe(false);
+    await expect(repo.findFile(cvVersionId, userId)).resolves.toEqual({ nombre: "Currículum.pdf", tipo: "application/pdf", contenido: CONTENIDO });
+  });
+
+  it("gives the file to nobody else, and has none before an upload", async () => {
+    await expect(repo.findFile(cvVersionId, userId)).resolves.toBeNull();
+
+    await repo.updateFile(cvVersionId, userId, archivo);
+
+    await expect(repo.findFile(cvVersionId, await otroUsuario())).resolves.toBeNull();
+  });
+
+  it("stores the cover letter encrypted and returns it in clear", async () => {
+    const creada = await repo.create({ usuarioId: userId, name: "v2", focus: "General", tags: [], cartaPresentacion: CARTA });
+
+    expect(creada.cartaPresentacion).toBe(CARTA);
+    expect((await fila(creada.id)).cartaPresentacion).not.toContain("Estimados");
+    await expect(repo.findById(creada.id, userId)).resolves.toMatchObject({ cartaPresentacion: CARTA });
+  });
+
+  it("update changes what it is given, keeps what it is not and removes the letter on null", async () => {
+    await repo.update(cvVersionId, userId, { cartaPresentacion: CARTA });
+    expect((await fila(cvVersionId)).cartaPresentacion).not.toContain("Estimados");
+
+    await expect(repo.update(cvVersionId, userId, { focus: "Backend", tags: ["node"] })).resolves.toMatchObject({
+      name: "v1",
+      focus: "Backend",
+      tags: ["node"],
+      cartaPresentacion: CARTA,
+    });
+    await expect(repo.update(cvVersionId, userId, { cartaPresentacion: null })).resolves.toMatchObject({ cartaPresentacion: null });
+  });
+
+  it("unarchive brings a version back to disponible, never as the Output Profile", async () => {
+    await repo.setOutputProfile(cvVersionId, userId);
+    await repo.archive(cvVersionId, userId);
+
+    await expect(repo.unarchive(cvVersionId, userId)).resolves.toMatchObject({ estado: "disponible", esPerfilSalida: false });
+  });
+
   it("setSnapshotVacante persists snapshot_vacante_id and round-trips through findById", async () => {
     const updated = await repo.setSnapshotVacante(cvVersionId, userId, vacanteId);
 
@@ -72,12 +143,6 @@ describe("DrizzleCvVersionRepository", () => {
   });
 
   it("throws NotFoundException when the cv version does not belong to the user", async () => {
-    const [otherUser] = await db.insert(usuarios).values({ email: "other@jobbranch.dev", nombreCompleto: "Other" }).returning();
-
-    if (!otherUser) {
-      throw new Error("Failed to seed the other user");
-    }
-
-    await expect(repo.setSnapshotVacante(cvVersionId, otherUser.id, vacanteId)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(repo.setSnapshotVacante(cvVersionId, await otroUsuario(), vacanteId)).rejects.toBeInstanceOf(NotFoundException);
   });
 });

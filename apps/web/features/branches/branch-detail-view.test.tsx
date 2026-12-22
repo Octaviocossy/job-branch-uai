@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EResult } from "@/models";
@@ -9,8 +9,10 @@ import { renderWithClient } from "@/test/test-utils";
 import { clearAuthToken, setAuthToken } from "@/utilities/auth-token.utility";
 
 vi.mock("@/services/applications.service", () => ({
-  applications_service: { list: vi.fn(), getById: vi.fn(), create: vi.fn(), clone: vi.fn(), archive: vi.fn(), addHito: vi.fn() },
+  applications_service: { list: vi.fn(), getById: vi.fn(), create: vi.fn(), clone: vi.fn(), archive: vi.fn(), addHito: vi.fn(), getCv: vi.fn() },
 }));
+
+vi.mock("@/utilities/save-file.utility", () => ({ saveAs: vi.fn() }));
 
 vi.mock("@/services/chat.service", () => ({
   chat_service: { listMessages: vi.fn(), sendMessage: vi.fn() },
@@ -26,6 +28,7 @@ import { BranchDetailView } from "@/features/branches/branch-detail-view";
 import { applications_service } from "@/services/applications.service";
 import { auth_service } from "@/services/auth.service";
 import { chat_service } from "@/services/chat.service";
+import { saveAs } from "@/utilities/save-file.utility";
 
 const MELI = application({ id: "app-1", recruiter: { name: "Martina López", email: "martina@example.com" } });
 const PUBLICADA = application({ id: "app-2", responsable: RECLUTADORA, puedeGestionar: false });
@@ -167,6 +170,60 @@ describe("BranchDetailView by kind of branch", () => {
       expect(await screen.findByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.getByRole("link", { name: "martina@example.com" })).toBeInTheDocument();
+  });
+
+  const DE_LA_RECRUITER = { ...PUBLICADA, puedeGestionar: true };
+
+  it("lets the responsible Recruiter save the CV under the Postulante's name", async () => {
+    const blob = new Blob(["pdf"], { type: "application/pdf" });
+    vi.mocked(applications_service.getCv).mockReset().mockResolvedValue({ type: EResult.SUCCESS, value: blob, status: 200 });
+    vi.mocked(saveAs).mockReset();
+    const user = userEvent.setup();
+    show(DE_LA_RECRUITER, RECRUITER_CODES);
+
+    await user.click(await screen.findByRole("button", { name: "Ver CV" }));
+
+    await waitFor(() => {
+      expect(saveAs).toHaveBeenCalledWith(blob, "CV Ada Lovelace.pdf");
+    });
+    expect(applications_service.getCv).toHaveBeenCalledWith(PUBLICADA.id);
+  });
+
+  it("says why when the CV of the branch cannot be downloaded", async () => {
+    vi.mocked(applications_service.getCv)
+      .mockReset()
+      .mockResolvedValue({ type: EResult.ERROR, value: { getUserMessage: () => "Resource not found." } as never, status: 404 });
+    const user = userEvent.setup();
+    show(DE_LA_RECRUITER, RECRUITER_CODES);
+
+    await user.click(await screen.findByRole("button", { name: "Ver CV" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Resource not found.");
+  });
+
+  it.each([
+    ["the Postulante of a published branch", PUBLICADA],
+    ["the Postulante of an external branch", MELI],
+  ])("offers no CV to open to %s", async (_quien, app) => {
+    show(app, ALL_POSTULANTE_CODES);
+
+    // The message box appears once the permissions are loaded, so the absence below is not a race.
+    expect(await screen.findByPlaceholderText(MESSAGE_BOX)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver CV" })).not.toBeInTheDocument();
+  });
+
+  it("shows the cover letter sent with the branch, keeping its lines", async () => {
+    show({ ...MELI, cartaPresentacion: "Estimados:\nMe interesa." }, ALL_POSTULANTE_CODES);
+
+    expect(await screen.findByRole("heading", { name: "Carta de presentación" })).toBeInTheDocument();
+    expect(screen.getByText(/Me interesa\./)).toHaveTextContent("Estimados: Me interesa.");
+  });
+
+  it("has no cover letter card when the version has none", async () => {
+    show(MELI, ALL_POSTULANTE_CODES);
+
+    expect(await screen.findByRole("heading", { name: "Perfil Utilizado" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Carta de presentación" })).not.toBeInTheDocument();
   });
 
   it("asks for a reason before archiving", async () => {

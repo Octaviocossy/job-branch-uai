@@ -4,10 +4,12 @@ import bcrypt from "bcrypt";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { envSchema } from "../config/env.validation";
 import { insertarPersonaConRaices } from "../modules/persona/infrastructure/drizzle-persona.repository";
 import { crearFactories } from "../modules/security/application/factories/matriz-permisos.factory";
 import { SincronizarMatrizUseCase } from "../modules/security/application/use-cases/sincronizar-matriz.use-case";
 import { DrizzleComponentePermisoRepository } from "../modules/security/infrastructure/drizzle-componente-permiso.repository";
+import { Cipher } from "../shared/crypto/cipher";
 import { AppLogger } from "../shared/logger/app.logger";
 import { hoyArgentina } from "../shared/time/fecha-argentina";
 import * as schema from "./schema/index";
@@ -78,13 +80,14 @@ const FEEDBACK_BY_COMPANY: Record<
   },
 };
 
+/** Never a `borrador`: every seeded version has a file. */
 interface CvVersionDemo {
   name: string;
   focus: string;
   tags: readonly string[];
-  estado: string;
+  estado: "disponible" | "seleccionado_salida";
   esPerfilSalida: boolean;
-  tamanioBytes: number;
+  cartaPresentacion?: string;
 }
 
 /** The second demo Postulante's only version: someone for the demo Recruiter to add to a vacancy. */
@@ -94,15 +97,28 @@ const CV_CANDIDATA: CvVersionDemo = {
   tags: ["node", "postgresql"],
   estado: "seleccionado_salida",
   esPerfilSalida: true,
-  tamanioBytes: 251_904,
 };
 
-const CV_VERSIONS = [
-  { name: "v1.0 — Fullstack General", focus: "General", tags: ["fullstack", "general"], estado: "disponible", esPerfilSalida: false, tamanioBytes: 245_760 },
-  { name: "v2.0 — Frontend Focused", focus: "Frontend", tags: ["frontend"], estado: "disponible", esPerfilSalida: false, tamanioBytes: 268_120 },
-  { name: "v2.1 — React + TypeScript", focus: "Frontend", tags: ["frontend", "react", "typescript"], estado: "seleccionado_salida", esPerfilSalida: true, tamanioBytes: 271_360 },
-  { name: "v3.0 — Senior + Leadership", focus: "Senior", tags: ["senior", "leadership"], estado: "disponible", esPerfilSalida: false, tamanioBytes: 289_920 },
-] as const;
+const CV_VERSIONS: readonly CvVersionDemo[] = [
+  { name: "v1.0 — Fullstack General", focus: "General", tags: ["fullstack", "general"], estado: "disponible", esPerfilSalida: false },
+  { name: "v2.0 — Frontend Focused", focus: "Frontend", tags: ["frontend"], estado: "disponible", esPerfilSalida: false },
+  {
+    name: "v2.1 — React + TypeScript",
+    focus: "Frontend",
+    tags: ["frontend", "react", "typescript"],
+    estado: "seleccionado_salida",
+    esPerfilSalida: true,
+    cartaPresentacion: "Hola: hace cinco años que construyo interfaces con React y TypeScript, y me gustaría sumarme a su equipo de producto.",
+  },
+  {
+    name: "v3.0 — Senior + Leadership",
+    focus: "Senior",
+    tags: ["senior", "leadership"],
+    estado: "disponible",
+    esPerfilSalida: false,
+    cartaPresentacion: "Hola: en mis últimos dos proyectos lideré equipos de frontend. Busco un rol donde seguir haciéndolo.",
+  },
+];
 
 const APPLICATIONS = [
   {
@@ -324,10 +340,40 @@ async function seedAdministrador(db: Executor, raices: readonly string[]): Promi
   console.log(`Seeded Administrador ${email}`);
 }
 
-async function seedCvVersions(db: Executor, usuarioId: string, versiones: readonly CvVersionDemo[]) {
+/** A one-page PDF that says which demo version it is, written by hand so that the seed needs no library. */
+function pdfDeDemo(texto: string): Buffer {
+  // WinAnsiEncoding is one byte per character, so below a string's length is its size in bytes. The em dash sits at 0x97.
+  const escapado = texto.replace(/[\\()]/g, "\\$&").replaceAll("—", "\x97");
+  const contenido = `BT /F1 18 Tf 72 720 Td (${escapado}) Tj ET`;
+  const objetos = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+
+  let pdf = "%PDF-1.4\n";
+  const offsets = objetos.map((objeto, indice) => {
+    const offset = pdf.length;
+    pdf += `${indice + 1} 0 obj\n${objeto}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  // Each entry of the table is exactly 20 bytes: a 10-digit offset, a generation and the in-use mark.
+  const entradas = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+
+  pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n${entradas}`;
+  pdf += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+  return Buffer.from(pdf, "latin1");
+}
+
+async function seedCvVersions(db: Executor, cipher: Cipher, usuarioId: string, versiones: readonly CvVersionDemo[]) {
   const cvVersionsByName = new Map<string, string>();
 
   for (const cv of versiones) {
+    const archivo = pdfDeDemo(cv.name);
     const [row] = await db
       .insert(schema.cvVersions)
       .values({
@@ -337,7 +383,11 @@ async function seedCvVersions(db: Executor, usuarioId: string, versiones: readon
         tags: [...cv.tags],
         esPerfilSalida: cv.esPerfilSalida,
         estado: cv.estado,
-        tamanioBytes: cv.tamanioBytes,
+        archivoCv: cipher.encrypt(archivo),
+        archivoNombre: `${cv.name}.pdf`,
+        archivoTipo: "application/pdf",
+        tamanioBytes: archivo.length,
+        cartaPresentacion: cv.cartaPresentacion && cipher.encryptText(cv.cartaPresentacion),
       })
       .returning();
 
@@ -583,6 +633,14 @@ async function seedPublicaciones(db: Executor, recruiterUsuarioId: string, postu
 }
 
 async function main() {
+  // Before anything is written: without the key of the API, the demo CVs could not be opened (ADR-0102).
+  const clave = envSchema.shape.ENCRYPTION_KEY.safeParse(process.env.ENCRYPTION_KEY);
+
+  if (!clave.success) {
+    throw new Error("ENCRYPTION_KEY is missing or is not 32 bytes in base64: the seed needs it to encrypt the demo CVs (apps/api/.env.example).");
+  }
+
+  const cipher = Cipher.fromBase64(clave.data);
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const db = drizzle(pool, { schema });
 
@@ -620,8 +678,8 @@ async function main() {
     await seedAdministrador(tx, factories.administrador.raicesPorDefecto());
     const candidata = await seedDemoUser(tx, DEMO_CANDIDATE_EMAIL, "Demo Candidata");
     await seedDemoPersona(tx, { tipo: "postulante" }, candidata.id, factories.postulante.raicesPorDefecto());
-    await seedCvVersions(tx, candidata.id, [CV_CANDIDATA]);
-    const cvVersionsByName = await seedCvVersions(tx, demoUser.id, CV_VERSIONS);
+    await seedCvVersions(tx, cipher, candidata.id, [CV_CANDIDATA]);
+    const cvVersionsByName = await seedCvVersions(tx, cipher, demoUser.id, CV_VERSIONS);
     const cvVersionId = cvVersionsByName.get("v2.1 — React + TypeScript");
 
     if (!cvVersionId) {

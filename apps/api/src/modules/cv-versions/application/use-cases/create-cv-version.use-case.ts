@@ -25,7 +25,7 @@ export class CreateCvVersionUseCase {
       tags = base?.tags ?? [];
     }
 
-    const created = await this.cvVersionRepository.create({ usuarioId, name: input.name, focus: input.focus, tags });
+    const created = await this.cvVersionRepository.create({ usuarioId, name: input.name, focus: input.focus, tags, cartaPresentacion: input.cartaPresentacion });
     const rendimiento = await this.cvVersionRepository.computeRendimiento(created.id);
 
     this.logger.log(`Cv version created id=${created.id}`);

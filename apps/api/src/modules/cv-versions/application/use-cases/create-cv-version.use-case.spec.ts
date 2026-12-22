@@ -9,10 +9,13 @@ function makeRepo(overrides: Partial<CvVersionRepository> = {}): CvVersionReposi
     findAllByUser: vi.fn().mockResolvedValue([]),
     findById: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     updateFile: vi.fn(),
+    findFile: vi.fn(),
     setOutputProfile: vi.fn(),
     setSnapshotVacante: vi.fn(),
     archive: vi.fn(),
+    unarchive: vi.fn(),
     computeRendimiento: vi.fn().mockResolvedValue({ applications: 0, interviews: 0 }),
     ...overrides,
   };
@@ -32,6 +35,8 @@ const record: CvVersionRecord = {
   tamanioBytes: 0,
   createdAt: "2024-01-10",
   snapshotVacanteId: null,
+  archivoNombre: null,
+  cartaPresentacion: null,
 };
 
 describe("CreateCvVersionUseCase", () => {
@@ -77,6 +82,15 @@ describe("CreateCvVersionUseCase", () => {
     await useCase.execute("u1", { name: "v1", focus: "General" });
 
     expect(repo.create).toHaveBeenCalledWith({ usuarioId: "u1", name: "v1", focus: "General", tags: [] });
+  });
+
+  it("passes the cover letter on to the repository", async () => {
+    const repo = makeRepo({ create: vi.fn().mockResolvedValue(record) });
+    const useCase = new CreateCvVersionUseCase(repo, makeLogger());
+
+    await useCase.execute("u1", { name: "v1", focus: "General", tags: ["backend"], cartaPresentacion: "Estimados" });
+
+    expect(repo.create).toHaveBeenCalledWith({ usuarioId: "u1", name: "v1", focus: "General", tags: ["backend"], cartaPresentacion: "Estimados" });
   });
 
   it("returns the created version merged with its computed rendimiento", async () => {

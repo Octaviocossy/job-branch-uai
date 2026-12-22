@@ -27,6 +27,7 @@ function makeBranch(overrides: Partial<Application> = {}): Application {
     role: "Backend Engineer",
     status: "Enviado",
     cvVersion: "v1.0",
+    cvVersionId: "cv1",
     appliedDate: "2024-05-01",
     lastUpdated: "2024-05-01",
     postulante: { usuarioId: "u1", nombre: "Ana Pérez", email: "ana@example.com" },

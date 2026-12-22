@@ -17,6 +17,7 @@ import { PublicacionesModule } from "./modules/publicaciones/publicaciones.modul
 import { SecurityModule } from "./modules/security/security.module";
 import { UsersModule } from "./modules/users/users.module";
 import { AuthSharedModule } from "./shared/auth/auth-shared.module";
+import { CryptoModule } from "./shared/crypto/crypto.module";
 import { LoggerModule } from "./shared/logger/logger.module";
 
 @Module({
@@ -26,6 +27,7 @@ import { LoggerModule } from "./shared/logger/logger.module";
     ScheduleModule.forRoot(),
     LoggerModule,
     DatabaseModule,
+    CryptoModule,
     AuthSharedModule,
     HealthModule,
     UsersModule,

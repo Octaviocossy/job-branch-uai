@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useChatAttachment } from "@/hooks/use-chat-attachment";
 import { usePermissions } from "@/hooks/use-permissions";
 import { EResult } from "@/models";
+import { saveAs } from "@/utilities/save-file.utility";
 
 export interface ParsedAttachment {
   /** The name the file had when it was sent. */
@@ -111,14 +112,4 @@ function useObjectUrl(blob: Blob | undefined): string | null {
   }, [blob]);
 
   return url;
-}
-
-function saveAs(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The browser may still read the URL after the click returns.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

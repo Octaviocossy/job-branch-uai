@@ -40,7 +40,8 @@ the main checkout and every worktree share. Capturing uses that database as it f
 
   (cd apps/api && exec env PORT="$API_PORT" CORS_ORIGIN="http://localhost:$WEB_PORT" \
     DATABASE_URL="postgresql://postgres:postgres@localhost:5432/api" \
-    JWT_SECRET="evidence-only-local-secret" node dist/main.js) & API_PID=$!
+    JWT_SECRET="evidence-only-local-secret" \
+    ENCRYPTION_KEY="Y2hhbmdlLW1lLTMyLWJ5dGUta2V5LWZvci1kZXYtMDE=" node dist/main.js) & API_PID=$!
   (cd apps/web && exec node_modules/.bin/next start --port "$WEB_PORT") & WEB_PID=$!
 
   for url in "http://localhost:$API_PORT/health" "http://localhost:$WEB_PORT/signin"; do

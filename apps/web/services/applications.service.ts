@@ -6,6 +6,9 @@ export const applications_service = {
 
   getById: (id: string, signal?: AbortSignal): Promise<TResult<Application>> => api.get<Application>(`/branches/${id}`, undefined, signal),
 
+  /** The CV sent on the branch, for its responsible Recruiter. */
+  getCv: (id: string): Promise<TResult<Blob>> => api.getBlob(`/branches/${id}/cv`),
+
   create: (input: CreateApplicationInput): Promise<TResult<Application>> => api.post<CreateApplicationInput, Application>("/branches", input),
 
   clone: (id: string, input: CloneApplicationInput): Promise<TResult<Application>> => api.post<CloneApplicationInput, Application>(`/branches/${id}/clone`, input),

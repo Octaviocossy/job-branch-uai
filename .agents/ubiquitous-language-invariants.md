@@ -86,3 +86,5 @@
 - **26. Each kind of Application is worked on by one party.** Only the responsible Recruiter records
   Hitos and Feedback on, clones or archives an Application to a published Vacante; its Postulante reads
   it and chats. On an Application to a Vacante externa the Postulante does all of it.
+- **27. A CvVersion's name, cover letter and file are frozen from its first Application** (RF07).
+  Changing them takes a new CvVersion.

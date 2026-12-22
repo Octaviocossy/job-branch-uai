@@ -2,11 +2,14 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from "@nes
 import type { CvVersion } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
 import { CV_VERSION_REPOSITORY, type CvVersionRepository } from "../../domain/cv-version.repository";
+import { cvEnUso } from "../cv-en-uso";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]);
 
 export interface UploadCvFileInput {
+  /** The name the file had on the uploader's machine. */
+  nombre: string;
   buffer: Buffer;
   mimetype: string;
   size: number;
@@ -41,6 +44,13 @@ export class UploadCvFileUseCase {
       throw new NotFoundException(`CV version ${id} not found`);
     }
 
+    const rendimiento = await this.cvVersionRepository.computeRendimiento(id);
+
+    // Its branches read the file live, so from the first Application it stays as it was sent.
+    if (rendimiento.applications > 0) {
+      throw cvEnUso();
+    }
+
     // BR-9: a version can't leave `borrador` without an attached file — once uploaded, promote it.
     const nextEstado = existing.estado === "borrador" ? "disponible" : existing.estado;
 
@@ -48,9 +58,10 @@ export class UploadCvFileUseCase {
     const updated = await this.cvVersionRepository.updateFile(id, usuarioId, {
       buffer: file.buffer,
       sizeBytes: file.size,
+      nombre: file.nombre,
+      tipo: file.mimetype,
       estado: nextEstado,
     });
-    const rendimiento = await this.cvVersionRepository.computeRendimiento(id);
 
     this.logger.log(`CV file uploaded id=${id} estado=${nextEstado}`);
 

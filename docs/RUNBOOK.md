@@ -70,6 +70,7 @@ cp apps/api/.env.example apps/api/.env  # apps/api — used when running the API
 | `POSTGRES_PORT` | `5432` | Host port the compose `postgres` service publishes. |
 | `API_PORT` | `3001` | Host port the `api` container listens on and publishes. |
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/api` | Connection string the API uses. In Docker, the compose file overrides the host to the internal `postgres` service. |
+| `ENCRYPTION_KEY` | _(none; the example value is for development)_ | Encrypts CV files and cover letters. Base64 of 32 bytes (`openssl rand -base64 32`). Compose refuses to start the `api` container without it. |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | Browser-facing API base URL for `apps/web`. **Inlined into the web bundle at build time** (see the callout below). |
 | `WEB_PORT` | `3000` | Host port the `web` container publishes. |
 
@@ -83,6 +84,7 @@ cp apps/api/.env.example apps/api/.env  # apps/api — used when running the API
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/api` | Points the API at the **dev** Postgres on `:5432`. |
 | `JWT_SECRET` | `change-me-to-a-long-random-secret` | Signs the session JWT. Required, at least 16 characters. |
 | `JWT_EXPIRES_IN` | `1d` | Lifetime of a session token — and of its `Sesion` row, whose expiry is the token's. |
+| `ENCRYPTION_KEY` | _(none; the example value is for development)_ | Encrypts CV files and cover letters (ADR-0102). Required, base64 of 32 bytes (`openssl rand -base64 32`): the API and `db:seed` do not start without it. **Losing it loses every CV and cover letter.** An `.env` copied before it existed needs the line from `.env.example`. |
 | `SMTP_HOST`, `SMTP_PORT` | `localhost`, `1025` | Mail server for the email copies of notifications. The defaults reach the development Mailpit: start it with `pnpm --filter api mail:up` and read the emails at http://localhost:8025. |
 | `SMTP_USER`, `SMTP_PASSWORD` | _(empty)_ | Credentials for a real mail server. |
 | `SMTP_FROM` | `JobBranch <no-reply@jobbranch.local>` | Sender of those emails. |
@@ -185,12 +187,13 @@ The seed syncs the permission matrix, creates the demo Postulante and the demo R
 
 - **First Administrador.** It is created only when **both** `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set in `apps/api/.env`; `ADMIN_NOMBRE_COMPLETO` is optional. There is **no default password**, and no other path creates an Administrador — registration only offers `postulante` and `recruiter`. If a Usuario with `ADMIN_EMAIL` already exists the seed skips it: it does not promote that account or reset its password, so pick an unused email.
 - **The seed is destructive to job-search data.** Before re-inserting the demo data it empties `notificaciones`, `suscripciones`, `suscripcion_coincidencias`, the chat (`mensajes`, `conversaciones`), `feedback`, `recordatorios`, `hitos`, `applications`, `vacantes`, `cv_versions` and `empresas` — for **every** user. Do not run it against a database holding data you want to keep. It leaves `usuarios`, `personas`, `sesiones` and the matrix alone.
-- **The matrix syncs at boot, too.** `SecurityModule` runs the same sync every time the API starts, so a fresh database needs no manual step beyond `db:migrate` (`0004` must be applied first). The sync is idempotent: it upserts the `modulos` and `formularios` catalog by fixed id, seeds each role's default groups when missing, refreshes the name and `Formulario` of each of the 63 `Accion`es, and hands any Persona found with no roots its role's defaults. It **never rewrites a group an Administrador edited** and never moves an `Accion` to a different group, so matrix edits survive restarts.
+- **The matrix syncs at boot, too.** `SecurityModule` runs the same sync every time the API starts, so a fresh database needs no manual step beyond `db:migrate` (`0004` must be applied first). The sync is idempotent: it upserts the `modulos` and `formularios` catalog by fixed id, seeds each role's default groups when missing, refreshes the name and `Formulario` of each of the 76 `Accion`es, and hands any Persona found with no roots its role's defaults. It **never rewrites a group an Administrador edited** and never moves an `Accion` to a different group, so matrix edits survive restarts.
 - **An Administrador created before the backup permissions existed** does not hold them, because the sync hands default roots only to a Persona with none. Assign the "Administración de respaldos" group from the matrix screen, then sign in again.
 - **Restart the API after restoring a backup.** A restore replaces the matrix with the one in the file; a backup older than a permission lacks it until the next boot sync.
 - **A backup also restores who holds what.** After restoring one made before publications and notifications, the accounts in it lack those groups: migration `0009` does not run again. Assign "Publicaciones", "Consulta de vacantes" and "Notificaciones" to each Recruiter, and "Consulta de vacantes", "Postulación", "Alertas" and "Notificaciones" to each Postulante, from the matrix screen.
 - **A restore replaces the content of every table, or changes none.** If it fails, the API answers with a fixed message and its log gives the PostgreSQL error code, table and column — never a row value.
 - **A backup contains password hashes.** Keep a custom `BACKUP_DIR` in a folder named `backups`, which git ignores, or outside the repository.
+- **A backup is readable only with the key that wrote it.** It copies the encrypted CV files and cover letters as they are, so restoring it into an API with another `ENCRYPTION_KEY` leaves them unreadable. Keep the key, and keep it apart from the backups.
 - **Chat attachments sent before they were kept per Application show as `Adjunto no disponible`.** Nothing proves whose they are, so the API does not serve them. The ones outside git stay on disk, in `apps/api/uploads/chat/`.
 
 ### Test database

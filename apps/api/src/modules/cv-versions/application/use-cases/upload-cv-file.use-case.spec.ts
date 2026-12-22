@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import type { AppLogger } from "../../../../shared/logger/app.logger";
 import type { CvVersionRecord, CvVersionRepository } from "../../domain/cv-version.repository";
@@ -9,10 +9,13 @@ function makeRepo(overrides: Partial<CvVersionRepository> = {}): CvVersionReposi
     findAllByUser: vi.fn(),
     findById: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     updateFile: vi.fn(),
+    findFile: vi.fn(),
     setOutputProfile: vi.fn(),
     setSnapshotVacante: vi.fn(),
     archive: vi.fn(),
+    unarchive: vi.fn(),
     computeRendimiento: vi.fn().mockResolvedValue({ applications: 0, interviews: 0 }),
     ...overrides,
   };
@@ -32,9 +35,11 @@ const draft: CvVersionRecord = {
   tamanioBytes: 0,
   createdAt: "2024-01-10",
   snapshotVacanteId: null,
+  archivoNombre: null,
+  cartaPresentacion: null,
 };
 
-const validFile = { buffer: Buffer.from("pdf-bytes"), mimetype: "application/pdf", size: 1024 };
+const validFile = { nombre: "cv.pdf", buffer: Buffer.from("pdf-bytes"), mimetype: "application/pdf", size: 1024 };
 
 describe("UploadCvFileUseCase", () => {
   it("BR-6: rejects a file larger than 10 MB", async () => {
@@ -67,6 +72,20 @@ describe("UploadCvFileUseCase", () => {
     await expect(useCase.execute("u1", "cv1", validFile)).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it("RF07: refuses to replace the file of a version that an Application uses", async () => {
+    const repo = makeRepo({
+      findById: vi.fn().mockResolvedValue({ ...draft, estado: "disponible" }),
+      computeRendimiento: vi.fn().mockResolvedValue({ applications: 1, interviews: 0 }),
+    });
+    const useCase = new UploadCvFileUseCase(repo, makeLogger());
+
+    const error = await useCase.execute("u1", "cv1", validFile).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({ statusCode: 409, codigo: "CV_EN_USO" });
+    expect(repo.updateFile).not.toHaveBeenCalled();
+  });
+
   it("BR-9: promotes a borrador version to disponible once a file is attached", async () => {
     const repo = makeRepo({
       findById: vi.fn().mockResolvedValue(draft),
@@ -76,7 +95,13 @@ describe("UploadCvFileUseCase", () => {
 
     const result = await useCase.execute("u1", "cv1", validFile);
 
-    expect(repo.updateFile).toHaveBeenCalledWith("cv1", "u1", { buffer: validFile.buffer, sizeBytes: validFile.size, estado: "disponible" });
+    expect(repo.updateFile).toHaveBeenCalledWith("cv1", "u1", {
+      buffer: validFile.buffer,
+      sizeBytes: validFile.size,
+      nombre: "cv.pdf",
+      tipo: "application/pdf",
+      estado: "disponible",
+    });
     expect(result.estado).toBe("disponible");
   });
 
@@ -90,6 +115,12 @@ describe("UploadCvFileUseCase", () => {
 
     await useCase.execute("u1", "cv1", validFile);
 
-    expect(repo.updateFile).toHaveBeenCalledWith("cv1", "u1", { buffer: validFile.buffer, sizeBytes: validFile.size, estado: "disponible" });
+    expect(repo.updateFile).toHaveBeenCalledWith("cv1", "u1", {
+      buffer: validFile.buffer,
+      sizeBytes: validFile.size,
+      nombre: "cv.pdf",
+      tipo: "application/pdf",
+      estado: "disponible",
+    });
   });
 });

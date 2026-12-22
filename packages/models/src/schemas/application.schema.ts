@@ -34,6 +34,9 @@ export const applicationSchema = z.object({
   role: z.string().min(1),
   status: applicationStatusSchema,
   cvVersion: z.string().min(1),
+  cvVersionId: z.uuid(),
+  /** The cover letter of the CvVersion; only on `GET /branches/:id`. */
+  cartaPresentacion: z.string().optional(),
   appliedDate: z.iso.date(),
   lastUpdated: z.iso.date(),
   /** The typed contact of an external branch. A published one has `responsable` instead. */
@@ -67,7 +70,19 @@ export const estadoInicialSchema = applicationStatusSchema.exclude(["Rechazado"]
 
 /** `POST /branches`: a Postulante records a process found outside JobBranch. */
 export const createApplicationSchema = applicationSchema
-  .omit({ id: true, vacanteId: true, timeline: true, lastUpdated: true, archived: true, cvVersion: true, postulante: true, responsable: true, puedeGestionar: true })
+  .omit({
+    id: true,
+    vacanteId: true,
+    timeline: true,
+    lastUpdated: true,
+    archived: true,
+    cvVersion: true,
+    cvVersionId: true,
+    cartaPresentacion: true,
+    postulante: true,
+    responsable: true,
+    puedeGestionar: true,
+  })
   .extend({ status: estadoInicialSchema, cvVersionId: z.uuid("Elegí una versión de CV") });
 
 /** `POST /branches/:id/clone`: a published branch goes to another published Vacante, an external one to another posting. */

@@ -1,8 +1,10 @@
+import { randomBytes } from "node:crypto";
 import type { CreateApplicationInput, CreateFeedbackInput, CvVersionEstado } from "@repo/models";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { applications, cvVersions, empresas, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
+import { Cipher } from "../../../shared/crypto/cipher";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { NuevoHito } from "../domain/branch.repository";
 import { CvNoDisponibleError, DestinoDeClonInvalidoError } from "../domain/errors/postulacion.errors";
@@ -12,7 +14,8 @@ const CV_VERSION_NAME = "v1.0 — Fullstack General";
 
 describe("DrizzleBranchRepository", () => {
   const { pool, db } = makeTestDb();
-  const repo = new DrizzleBranchRepository(db);
+  const cipher = Cipher.fromBase64(randomBytes(32).toString("base64"));
+  const repo = new DrizzleBranchRepository(db, cipher);
   let userId: string;
   let cvVersionId: string;
 
@@ -392,6 +395,36 @@ describe("DrizzleBranchRepository", () => {
       const ajena = await seedPublicada(await seedUsuario("recruiter2@jobbranch.dev"), "SRE");
 
       await expect(repo.clone(ramaId, recruiterId, { destino: "publicada", vacanteId: ajena })).rejects.toMatchObject({ codigo: "VACANTE_NO_ENCONTRADA" });
+    });
+  });
+
+  describe("the CV sent on a branch", () => {
+    const CARTA = "Estimados: me postulo.";
+    let recruiterId: string;
+    let ramaId: string;
+
+    beforeEach(async () => {
+      recruiterId = await seedUsuario("recruiter@jobbranch.dev", "Rita Recruiter");
+      await db
+        .update(cvVersions)
+        .set({ cartaPresentacion: cipher.encryptText(CARTA) })
+        .where(eq(cvVersions.id, cvVersionId));
+      ramaId = (await repo.crearDesdeVacante(userId, await seedPublicada(recruiterId), cvVersionId)).id;
+    });
+
+    it("gives both parties the version and its letter, decrypted, on the branch alone", async () => {
+      await expect(repo.findById(ramaId, userId)).resolves.toMatchObject({ cvVersionId, cartaPresentacion: CARTA });
+      await expect(repo.findById(ramaId, recruiterId)).resolves.toMatchObject({ cvVersionId, cartaPresentacion: CARTA });
+
+      const [enLaLista] = await repo.findAllByUser(recruiterId);
+      expect(enLaLista?.cvVersionId).toBe(cvVersionId);
+      expect(enLaLista?.cartaPresentacion).toBeUndefined();
+    });
+
+    it("names the file to open only to the responsible Recruiter", async () => {
+      await expect(repo.buscarCvDeRama(ramaId, recruiterId)).resolves.toEqual({ cvVersionId, postulanteId: userId });
+      await expect(repo.buscarCvDeRama(ramaId, userId)).resolves.toBeNull();
+      await expect(repo.buscarCvDeRama(ramaId, await seedUsuario("recruiter2@jobbranch.dev"))).resolves.toBeNull();
     });
   });
 

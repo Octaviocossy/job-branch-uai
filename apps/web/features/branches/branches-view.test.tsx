@@ -184,6 +184,29 @@ describe("BranchesView", () => {
     expect(screen.getByLabelText("Stack (separado por coma)")).toBeInTheDocument();
   }, 15000);
 
+  it("lists only the branches of the CV version in the URL, and offers to remove the filter", async () => {
+    const conPerfil = application({ id: "app-5", company: "Deel", cvVersion: "v3.0 — Data", cvVersionId: "a3333333-3333-4333-8333-333333333333" });
+    vi.mocked(applications_service.list).mockResolvedValue({ type: EResult.SUCCESS, value: [MELI, conPerfil], status: 200 });
+
+    renderWithClient(<BranchesView cvVersionId={conPerfil.cvVersionId} />);
+
+    expect(await screen.findByText("Deel")).toBeInTheDocument();
+    expect(screen.queryByText("Mercado Libre")).not.toBeInTheDocument();
+    expect(screen.getByText("Perfil: v3.0 — Data")).toBeInTheDocument();
+    expect(screen.getByText("1 proceso")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quitar" })).toHaveAttribute("href", "/branches");
+  });
+
+  it("says so when the CV version in the URL has no branch", async () => {
+    vi.mocked(applications_service.list).mockResolvedValue({ type: EResult.SUCCESS, value: [MELI], status: 200 });
+
+    renderWithClient(<BranchesView cvVersionId="a4444444-4444-4444-8444-444444444444" />);
+
+    expect(await screen.findByText("Este perfil todavía no tiene ramas")).toBeInTheDocument();
+    expect(screen.queryByText("Mercado Libre")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quitar" })).toHaveAttribute("href", "/branches");
+  });
+
   it("hides Nueva Rama when the session lacks branch.create", async () => {
     vi.mocked(auth_service.me).mockResolvedValue({
       type: EResult.SUCCESS,

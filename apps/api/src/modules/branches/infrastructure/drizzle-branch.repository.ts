@@ -21,10 +21,11 @@ import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import type * as schema from "../../../database/schema/index";
 import { applications, cvVersions, empresas, feedback as feedbackTable, hitos, personas, usuarios, vacantes } from "../../../database/schema/index";
+import { Cipher } from "../../../shared/crypto/cipher";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { Vacante } from "../../publicaciones/domain/vacante";
 import { vacanteDesdeFila } from "../../publicaciones/infrastructure/vacante.mapper";
-import type { AddHitoResult, ArchiveResult, BranchRepository, FindAllByUserOptions, NuevoHito } from "../domain/branch.repository";
+import type { AddHitoResult, ArchiveResult, BranchRepository, CvDeRama, FindAllByUserOptions, NuevoHito } from "../domain/branch.repository";
 import { CvNoDisponibleError, DestinoDeClonInvalidoError, PostulacionDuplicadaError, SinPerfilSalidaError, VacanteInexistenteError } from "../domain/errors/postulacion.errors";
 import { esCvUtilizable, validarPostulacion } from "../domain/postulacion";
 import { puedeLeer } from "../domain/visibilidad-hito";
@@ -113,7 +114,11 @@ function today(): string {
 
 @Injectable()
 export class DrizzleBranchRepository implements BranchRepository {
-  constructor(@Inject(DRIZZLE) private readonly db: Database) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Database,
+    private readonly cipher: Cipher,
+  ) {}
+
   /** Who may read: both parties of the branch. */
   private visibleTo(userId: string) {
     return or(eq(applications.usuarioId, userId), eq(applications.recruiterUsuarioId, userId));
@@ -146,8 +151,25 @@ export class DrizzleBranchRepository implements BranchRepository {
     return rows.map((row) => this.toApplication(row, timelines.get(row.id) ?? [], userId));
   }
 
-  findById(id: string, userId: string): Promise<Application | null> {
-    return this.loadById(this.db, id, userId);
+  async findById(id: string, userId: string): Promise<Application | null> {
+    const application = await this.loadById(this.db, id, userId);
+
+    if (!application) {
+      return null;
+    }
+
+    const [cv] = await this.db.select({ carta: cvVersions.cartaPresentacion }).from(cvVersions).where(eq(cvVersions.id, application.cvVersionId));
+
+    return { ...application, cartaPresentacion: cv?.carta ? this.cipher.decryptText(cv.carta) : undefined };
+  }
+
+  async buscarCvDeRama(branchId: string, recruiterId: string): Promise<CvDeRama | null> {
+    const [rama] = await this.db
+      .select({ cvVersionId: applications.cvVersionId, postulanteId: applications.usuarioId })
+      .from(applications)
+      .where(and(eq(applications.id, branchId), eq(applications.recruiterUsuarioId, recruiterId)));
+
+    return rama ?? null;
   }
 
   async create(userId: string, input: CreateApplicationInput): Promise<Application> {
@@ -763,6 +785,7 @@ export class DrizzleBranchRepository implements BranchRepository {
       role: row.role,
       status: row.status as ApplicationStatus,
       cvVersion: row.cvVersionName,
+      cvVersionId: row.cvVersionId,
       appliedDate: row.appliedDate,
       lastUpdated: row.lastUpdated,
       recruiter,

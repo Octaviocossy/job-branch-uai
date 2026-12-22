@@ -17,6 +17,8 @@ const recordA: CvVersionRecord = {
   tamanioBytes: 1024,
   createdAt: "2024-01-10",
   snapshotVacanteId: null,
+  archivoNombre: null,
+  cartaPresentacion: null,
 };
 
 const recordB: CvVersionRecord = { ...recordA, id: "cv2", name: "v2" };
@@ -28,10 +30,13 @@ describe("ListCvVersionsUseCase", () => {
       findAllByUser: vi.fn().mockResolvedValue([recordA, recordB]),
       findById: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
       updateFile: vi.fn(),
+      findFile: vi.fn(),
       setOutputProfile: vi.fn(),
       setSnapshotVacante: vi.fn(),
       archive: vi.fn(),
+      unarchive: vi.fn(),
       computeRendimiento,
     };
     const useCase = new ListCvVersionsUseCase(repo, makeLogger());

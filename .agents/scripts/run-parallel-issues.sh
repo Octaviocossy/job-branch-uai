@@ -1,9 +1,10 @@
 #!/bin/sh
-# run-parallel-issues.sh — run one "wave" of GitHub issues through the staged
+# run-parallel-issues.sh — run one "wave" of issues (GitHub or local) through the staged
 # epic pipeline: plain run -> --review -> --rework (optional) -> --integrate.
 #
 # Each positional argument is ONE child issue, encoded as:  <issue>:<branch>:<title>
-#   <issue>  numeric GitHub issue number (no spaces)
+#   <issue>  <n> (a GitHub issue number) in GitHub mode, local-<n> in local mode; any other
+#            shape, or the other mode's shape, is refused (exit 2) before anything runs
 #   <branch> git branch to create/reuse    (no spaces, e.g. 12-keystroke-capture)
 #   <title>  human title (may contain spaces and ':'), used in commit + prompt
 # Split is on the FIRST TWO colons only, so titles may contain ':'.
@@ -31,24 +32,39 @@
 # --integrate         requires --epic. Merges each named child into the epic branch
 #                    (serialized via a `.merge.lock` mkdir lock + a dedicated __epic__
 #                    worktree — this script is the epic branch's single writer), deletes
-#                    the child's branch from origin (unless KEEP_CHILD_BRANCHES=1), and is
-#                    the only action that removes the child's worktree on success.
+#                    the child's branch — from origin in GitHub mode, the local branch in
+#                    local mode — (unless KEEP_CHILD_BRANCHES=1), and is the only action
+#                    that removes the child's worktree on success.
 #
-# A run with NO action flag is a plain run: implement, commit, push each child. It never
-# merges, and it retains the worktree (through the whole review gate) rather than removing
-# it — only --integrate does that. A worktree is also retained on any action's failure, for
-# inspection. Config from .agents/parallel.config or the environment.
+# A run with NO action flag is a plain run: implement, commit, and (GitHub mode only) push
+# each child. It never merges, and it retains the worktree (through the whole review gate)
+# rather than removing it — only --integrate does that. A worktree is also retained on any
+# action's failure, for inspection. Config from .agents/harness.config (via
+# harness-config.sh) or the environment.
 #
 # A plain run and --review both read .worktrees/<branch>.issue.md if the caller wrote it
 # before invoking — neither has GitHub access, so without this file the implementing agent
 # cannot fetch the issue it was asked to build, and the reviewer falls back to the plan
 # file for its Spec axis. The caller is expected to write it once, before the plain run.
 #
+# Local mode (USE_GITHUB=false in .agents/harness.config, so HARNESS_MODE=local) runs no
+# remote command at all: no fetch, ls-remote, push or push --delete (spec decision 2). The
+# epic branch is cut from the local BASE_BRANCH and never pushed; children and rework rounds
+# are committed, not pushed; --integrate merges local refs, and a merged child's LOCAL
+# branch is deleted unless KEEP_CHILD_BRANCHES=1. In BOTH modes an existing local epic
+# branch is attached, never reset (spec decision 5).
+#
 # Outputs (truncated and rebuilt on every invocation, so each reflects only the action
-# just run): .pushed (issue+branch per pushed child, plain run only), .failed (issue per
-# failure in whichever action ran), .merged (issue+branch per child merged into the epic
-# branch, --integrate only), .mergefail (issue per child that could not be merged).
-# Exit status = number of FAILED + MERGEFAIL entries produced by this invocation.
+# just run): .pushed (issue+branch per committed child, ready for review — pushed in GitHub
+# mode; plain run only), .failed (issue per failure in whichever action ran), .merged
+# (issue+branch per child merged into the epic branch, --integrate only), .mergefail (issue
+# per child that could not be merged).
+# Exit status = number of FAILED + MERGEFAIL entries produced by this invocation, except for
+# a refusal before any child is dispatched: 2 usage or identifier/mode mismatch, 3 over
+# MAX_CHILDREN, 4 agent CLI not on PATH, 5 epic branch checked out in the primary worktree,
+# 6 a refused harness config, or an epic branch that cannot be prepared without a reset
+# (local and origin diverged, or a worktree/branch could not be created). The caller relays
+# the runner's stderr.
 
 set -u
 
@@ -56,7 +72,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 PROJECT_ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
 cd "$PROJECT_ROOT" || { echo "FATAL: cannot cd to project root" >&2; exit 99; }
 
-# ---- defaults (overridable by .agents/parallel.config or the environment) ----
+# ---- defaults (overridable by .agents/harness.config or the environment) ----
 AGENT_EXEC_CMD=${AGENT_EXEC_CMD:-"claude -p --dangerously-skip-permissions"}
 PARALLEL_MAX_CONCURRENCY=${PARALLEL_MAX_CONCURRENCY:-3}
 MAX_CHILDREN=${MAX_CHILDREN:-12}
@@ -68,8 +84,13 @@ KEEP_WORKTREES=${KEEP_WORKTREES:-0}
 AGENT_TIMEOUT=${AGENT_TIMEOUT:-1800}      # seconds per issue; 0 disables
 KEEP_CHILD_BRANCHES=${KEEP_CHILD_BRANCHES:-0}  # 1 = keep a child's branch after it merges into the epic branch
 
+# The harness config (ADR-0023), loaded the one way every entry point loads it. A refusal — an
+# un-renamed .agents/parallel.config, or a USE_GITHUB that is neither true nor false — has
+# already been printed by harness_config_load; exit 6 so no wave runs on a config nobody meant.
+# Also sets HARNESS_MODE (github | local).
 # shellcheck disable=SC1091
-[ -f "$PROJECT_ROOT/.agents/parallel.config" ] && . "$PROJECT_ROOT/.agents/parallel.config"
+. "$SCRIPT_DIR/harness-config.sh"
+harness_config_load "$PROJECT_ROOT" || exit 6
 
 # empty REVIEW_AGENT_EXEC_CMD means "inherit AGENT_EXEC_CMD", never "skip the review" —
 # resolved AFTER sourcing the config so an explicit empty string in the file still inherits.
@@ -86,6 +107,7 @@ if [ "${1:-}" = "--epic" ]; then
 fi
 EPIC_MERGE_FLAGS=${EPIC_MERGE_FLAGS:---no-ff}   # how children merge into the epic branch
 EPIC_WT="$WORKTREES_DIR/__epic__"               # dedicated checkout of the epic branch
+EPIC_LOG="$WORKTREES_DIR/__epic__.log"          # git output of preparing the epic worktree
 MERGE_LOCK="$WORKTREES_DIR/.merge.lock"         # serialize merge+push (single writer)
 CORPUS_PACK="$WORKTREES_DIR/.corpus-pack.md"    # shared review input — rebuilt per --review (ADR-0008)
 EPIC_ISSUE_FILE="$WORKTREES_DIR/.epic-issue.md" # epic issue body, written by the caller (never by the runner)
@@ -111,9 +133,24 @@ if [ "$#" -eq 0 ]; then
 fi
 if [ "$#" -gt "$MAX_CHILDREN" ]; then
   log "WARNING: wave has $# issues but MAX_CHILDREN=$MAX_CHILDREN; refusing to fan out."
-  log "         Re-run with a smaller wave or raise MAX_CHILDREN in .agents/parallel.config."
+  log "         Re-run with a smaller wave or raise MAX_CHILDREN in .agents/harness.config."
   exit 3
 fi
+
+# Every identifier must belong to the active mode's backend. An epic lives entirely in the
+# backend that created it, so a mismatch is a call in the wrong mode, not a record to skip.
+case "$HARNESS_MODE" in
+  local)  _id_re='^local-[0-9][0-9]*$'; _id_shape='local-<n>' ;;
+  github) _id_re='^[0-9][0-9]*$';       _id_shape='<n>' ;;
+esac
+for _rec in "$@"; do
+  _id=${_rec%%:*}
+  if ! printf '%s\n' "$_id" | grep -q "$_id_re"; then
+    log "FATAL: '$_id' is not a $HARNESS_MODE-mode issue identifier ($_id_shape) in record '$_rec'."
+    log "       Check USE_GITHUB in .agents/harness.config: GitHub mode takes <n>, local mode takes local-<n>."
+    exit 2
+  fi
+done
 
 mkdir -p "$WORKTREES_DIR"
 
@@ -143,9 +180,47 @@ run_with_timeout() {
 acquire_lock() { until mkdir "$MERGE_LOCK" 2>/dev/null; do sleep 1; done; }
 release_lock() { rmdir "$MERGE_LOCK" 2>/dev/null || true; }
 
-# Create/refresh the epic worktree so it sits at the epic branch's current tip.
-# If the branch already exists on origin, check that out; else cut it from BASE_BRANCH
-# and publish it. Runs once, before any child fans out. No-op when EPIC_BRANCH is empty.
+# Refuse to go on when the epic branch cannot be prepared without a reset. Exit 6 is a
+# pre-flight refusal: no child has been dispatched, so every state file is still empty.
+epic_fatal() {
+  log "FATAL: $1"
+  log "       The runner never resets an existing epic branch. Details: $EPIC_LOG"
+  [ -e "$EPIC_WT" ] && { git worktree remove --force "$EPIC_WT" >/dev/null 2>&1 || rm -rf "$EPIC_WT"; }
+  exit 6
+}
+
+# GitHub mode only. Bring the epic worktree up to origin/<epic> without ever discarding a
+# local commit: equal or ahead -> keep the local tip (the next --integrate push publishes
+# it); behind -> fast-forward; diverged -> return 1. Expects origin/<epic> just fetched.
+sync_epic_from_origin() {
+  _remote="refs/remotes/origin/$EPIC_BRANCH"
+  git rev-parse --verify --quiet "$_remote" >/dev/null || return 0
+  if git merge-base --is-ancestor "$_remote" "$EPIC_BRANCH" 2>/dev/null; then
+    if [ "$(git rev-parse "$EPIC_BRANCH")" != "$(git rev-parse "$_remote")" ]; then
+      log "note: local $EPIC_BRANCH is ahead of origin/$EPIC_BRANCH; the next --integrate push publishes it."
+    fi
+    return 0
+  fi
+  if git merge-base --is-ancestor "$EPIC_BRANCH" "$_remote" 2>/dev/null &&
+     git -C "$EPIC_WT" merge --ff-only "$_remote" >>"$EPIC_LOG" 2>&1; then
+    return 0
+  fi
+  log "local $EPIC_BRANCH and origin/$EPIC_BRANCH have diverged."
+  log "       Inspect: git log --oneline --left-right $EPIC_BRANCH...origin/$EPIC_BRANCH — reconcile by hand, then re-run."
+  return 1
+}
+
+# Check the epic branch out in the dedicated __epic__ worktree, at its current tip. Runs
+# once, before any child fans out; no-op when EPIC_BRANCH is empty. An EXISTING local epic
+# branch is attached, never reset: it holds every child already integrated, and in local
+# mode it is the only copy (spec decision 5 — the old forced-branch (-B) checkout reset it
+# on every invocation).
+#   local mode : attach to the local branch, or create it with -b from the local
+#                BASE_BRANCH. No remote command of any kind (spec decision 2).
+#   GitHub mode: attach to the local branch and fast-forward it to origin/<epic> (refuse
+#                if they diverged), or publish it when origin lacks it; when the local
+#                branch is absent, create it with -b from origin/<epic>, else from
+#                origin/<BASE_BRANCH> (falling back to the local BASE_BRANCH), and publish.
 ensure_epic_branch() {
   [ -n "$EPIC_BRANCH" ] || return 0
   # Guard: refuse if the epic branch is checked out in the PRIMARY worktree (we cannot
@@ -156,19 +231,48 @@ ensure_epic_branch() {
     log "       Check out 'main' (or any other branch) before running the epic runner."
     exit 5
   fi
-  git fetch --quiet origin >/dev/null 2>&1 || true
   [ -e "$EPIC_WT" ] && { git worktree remove --force "$EPIC_WT" >/dev/null 2>&1 || rm -rf "$EPIC_WT"; }
-  if git ls-remote --exit-code --heads origin "$EPIC_BRANCH" >/dev/null 2>&1; then
-    git worktree add -B "$EPIC_BRANCH" "$EPIC_WT" "origin/$EPIC_BRANCH" >/dev/null 2>&1
+  git worktree prune >/dev/null 2>&1   # an rm -rf'd checkout would still hold the branch
+  : > "$EPIC_LOG"
+
+  if [ "$HARNESS_MODE" = local ]; then
+    if git show-ref --verify --quiet "refs/heads/$EPIC_BRANCH"; then
+      git worktree add "$EPIC_WT" "$EPIC_BRANCH" >>"$EPIC_LOG" 2>&1 \
+        || epic_fatal "could not attach a worktree to the local epic branch '$EPIC_BRANCH'."
+    else
+      git show-ref --verify --quiet "refs/heads/$BASE_BRANCH" \
+        || epic_fatal "local mode cuts '$EPIC_BRANCH' from the local '$BASE_BRANCH', which does not exist."
+      git worktree add -b "$EPIC_BRANCH" "$EPIC_WT" "$BASE_BRANCH" >>"$EPIC_LOG" 2>&1 \
+        || epic_fatal "could not create the local epic branch '$EPIC_BRANCH' from '$BASE_BRANCH'."
+      log "created local epic branch $EPIC_BRANCH from $BASE_BRANCH (local mode: never pushed)"
+    fi
+    return 0
+  fi
+
+  git fetch --quiet origin >/dev/null 2>&1 || true
+  if git show-ref --verify --quiet "refs/heads/$EPIC_BRANCH"; then
+    git worktree add "$EPIC_WT" "$EPIC_BRANCH" >>"$EPIC_LOG" 2>&1 \
+      || epic_fatal "could not attach a worktree to the local epic branch '$EPIC_BRANCH'."
+    if git ls-remote --exit-code --heads origin "$EPIC_BRANCH" >/dev/null 2>&1; then
+      sync_epic_from_origin \
+        || epic_fatal "cannot fast-forward '$EPIC_BRANCH' to origin/$EPIC_BRANCH."
+    else
+      git -C "$EPIC_WT" push -u origin "$EPIC_BRANCH" >>"$EPIC_LOG" 2>&1
+    fi
+  elif git ls-remote --exit-code --heads origin "$EPIC_BRANCH" >/dev/null 2>&1; then
+    git worktree add -b "$EPIC_BRANCH" "$EPIC_WT" "origin/$EPIC_BRANCH" >>"$EPIC_LOG" 2>&1 \
+      || epic_fatal "could not create '$EPIC_BRANCH' from origin/$EPIC_BRANCH."
   else
-    git worktree add -B "$EPIC_BRANCH" "$EPIC_WT" "origin/$BASE_BRANCH" >/dev/null 2>&1 \
-      || git worktree add -B "$EPIC_BRANCH" "$EPIC_WT" "$BASE_BRANCH" >/dev/null 2>&1
-    git -C "$EPIC_WT" push -u origin "$EPIC_BRANCH" >/dev/null 2>&1
+    { git worktree add -b "$EPIC_BRANCH" "$EPIC_WT" "origin/$BASE_BRANCH" >>"$EPIC_LOG" 2>&1 \
+        || git worktree add -b "$EPIC_BRANCH" "$EPIC_WT" "$BASE_BRANCH" >>"$EPIC_LOG" 2>&1; } \
+      || epic_fatal "could not create '$EPIC_BRANCH' from origin/$BASE_BRANCH or $BASE_BRANCH."
+    git -C "$EPIC_WT" push -u origin "$EPIC_BRANCH" >>"$EPIC_LOG" 2>&1
   fi
 }
 
 # Make sure a child's worktree exists at $WORKTREES_DIR/<branch>, recreating it from the
-# already-pushed branch when it was cleaned up or never fanned out in this invocation.
+# child's local branch — or, in GitHub mode only, from the pushed branch — when it was
+# cleaned up or never fanned out in this invocation.
 # Used by --review and --rework, which run inside the child's own checkout.
 ensure_child_worktree() {
   _branch=$1
@@ -177,6 +281,11 @@ ensure_child_worktree() {
   [ -e "$_wt" ] && return 0
   if git show-ref --verify --quiet "refs/heads/$_branch"; then
     git worktree add "$_wt" "$_branch" >>"$_logf" 2>&1 && return 0
+  fi
+  if [ "$HARNESS_MODE" = local ]; then
+    # Local mode never fetches: the branch only ever existed in this repository.
+    log "local mode: cannot check out local branch '$_branch' (absent, or checked out elsewhere); the runner never fetches in local mode."
+    return 1
   fi
   git fetch --quiet origin "$_branch" >>"$_logf" 2>&1
   git worktree add "$_wt" -b "$_branch" "origin/$_branch" >>"$_logf" 2>&1
@@ -191,7 +300,7 @@ build_corpus_pack() {
   sh "$PROJECT_ROOT/.agents/scripts/build-corpus-pack.sh" "$CORPUS_PACK"
 }
 
-# ---- plain run: implement, commit, push. Never merges; retains the worktree. ----
+# ---- plain run: implement, commit, push (GitHub mode). Never merges; retains the worktree. ----
 process_plain_run() {
   _issue=$1; _branch=$2; _title=$3
   _wt="$WORKTREES_DIR/$_branch"
@@ -220,8 +329,13 @@ process_plain_run() {
     echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
   fi
 
+  if [ "$HARNESS_MODE" = local ]; then
+    _kind="local issue (a plan file standing in for a GitHub issue)"
+  else
+    _kind="GitHub issue"
+  fi
   _prompt=$(cat <<EOF
-You are a headless coding agent working inside a git worktree for ONE GitHub issue.
+You are a headless coding agent working inside a git worktree for ONE $_kind.
 
 Issue: #$_issue — $_title
 
@@ -230,6 +344,11 @@ There is NO human here: treat Phase 1 as pre-approved, and do NOT run Phase 3 �
 runner performs the review itself, later, under --review. Use the linked plan file
 in .agents/plans/ whose header contains "> Issue: #$_issue" as the primary source of
 truth; if none exists, $_issue_note
+
+Phase 2 includes step 5a: capture the evidence into .agents/evidence/$_issue/ as
+.agents/rules/evidence.md describes. The runner commits it with your work. Sibling
+children may be running at the same time: start the app on a free port, apply no
+migration, and reset no database.
 
 Honor AGENTS.md and the relevant .agents/rules/* files. Edit the working tree ONLY.
 Do NOT run git commit, git push, or open a pull request — the runner does that.
@@ -248,7 +367,7 @@ EOF
     log "[#$_issue] FAILED: agent exited $_agent_rc (see $_logf). Not pushing."
     echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
   fi
-  if [ -z "$(git -C "$_wt" status --porcelain)" ]; then
+  if [ -z "$(git -C "$_wt" status --porcelain -- . ':(exclude).agents/evidence')" ]; then
     log "[#$_issue] FAILED: agent made no changes. Not pushing."
     echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
   fi
@@ -267,12 +386,17 @@ EOF
     log "[#$_issue] FAILED: git commit failed (see $_logf)."
     echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
   fi
-  if ! git -C "$_wt" push -u origin "$_branch" >>"$_logf" 2>&1; then
-    log "[#$_issue] FAILED: git push failed (see $_logf)."
-    echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
+  if [ "$HARNESS_MODE" = local ]; then
+    # .pushed keeps its name in local mode — "committed, ready for review" — so a caller
+    # reads one file in either mode.
+    log "[#$_issue] OK: committed $_branch (local mode: not pushed; worktree retained for review)"
+  else
+    if ! git -C "$_wt" push -u origin "$_branch" >>"$_logf" 2>&1; then
+      log "[#$_issue] FAILED: git push failed (see $_logf)."
+      echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
+    fi
+    log "[#$_issue] OK: pushed $_branch (worktree retained for review)"
   fi
-
-  log "[#$_issue] OK: pushed $_branch (worktree retained for review)"
   echo "$_issue $_branch" >> "$WORKTREES_DIR/.pushed"
   return 0
 }
@@ -316,6 +440,12 @@ process_review() {
   else
     _epic_note="No epic issue body is available (the runner has no GitHub access) — work from the child issue's header lines alone."
   fi
+  _evidf="$PROJECT_ROOT/$_wt/.agents/evidence/$_issue/evidence.md"
+  if [ -f "$_evidf" ]; then
+    _evidence_note="The evidence the implementer captured is at $_evidf, with its screenshots beside it. Check it against the Expected evidence and the acceptance criteria of the issue, as .agents/rules/evidence.md (Reviewing) describes. Every finding on it is a judgement call, never a hard violation."
+  else
+    _evidence_note="No evidence was recorded: $_evidf does not exist. If the issue announces Expected evidence, report that gap as a judgement call, never a hard violation."
+  fi
 
   # Pre-materialize the child's diff, for the same reason the corpus pack exists: a reviewer
   # that has to page a large diff through its own tool calls reads less of it, reports more
@@ -323,10 +453,13 @@ process_review() {
   # degrades to "run git yourself" — every source arrives by path (glossary invariant), so a
   # diff that cannot be materialized fails the child instead of sending the reviewer on an
   # unbounded read. An empty diff fails too: a pushed child with no changes against the epic
-  # branch has nothing to review and something already went wrong upstream.
+  # branch has nothing to review and something already went wrong upstream. A diff that only
+  # touches .agents/evidence/ counts as empty, since evidence.md is always written
+  # (.agents/rules/evidence.md, Capturing); the file itself still holds the whole diff.
   _difff="$PROJECT_ROOT/$WORKTREES_DIR/$_branch.diff"
-  if ! git -C "$_wt" diff "$EPIC_BRANCH...HEAD" > "$_difff" 2>>"$_logf" || [ ! -s "$_difff" ]; then
-    log "[#$_issue] FAILED: could not pre-materialize a non-empty diff against $EPIC_BRANCH (see $_logf)"
+  if ! git -C "$_wt" diff "$EPIC_BRANCH...HEAD" > "$_difff" 2>>"$_logf" || [ ! -s "$_difff" ] \
+     || [ -z "$(git -C "$_wt" diff --name-only "$EPIC_BRANCH...HEAD" -- . ':(exclude).agents/evidence')" ]; then
+    log "[#$_issue] FAILED: could not pre-materialize a non-empty diff against $EPIC_BRANCH, evidence aside (see $_logf)"
     echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
   fi
   _diff_note="The exact diff under review is pre-materialized at $_difff — read that file rather than re-running git."
@@ -377,6 +510,7 @@ $_diff_note
 Child issue: #$_issue — $_title
 $_issue_note
 $_epic_note
+$_evidence_note
 Sibling work named by the child's "> Depends on:" header is legitimately visible in
 the diff base and must not be reported as scope creep. You have NO corpus pack — the
 standards sources belong to the Standards axis, not to you.
@@ -488,7 +622,10 @@ $_diff
 ---
 
 Address every point in the feedback. Honor AGENTS.md and the relevant .agents/rules/*
-files, same as the original implementation. Edit the working tree ONLY. Do NOT run git
+files, same as the original implementation.
+Then capture the evidence again, as step 5a of execute-issue.md Phase 2 describes:
+replace the files in .agents/evidence/$_issue/ so they match the reworked code.
+Edit the working tree ONLY. Do NOT run git
 commit, git push, or open a pull request — the runner does that. Do NOT use any GitHub
 tools. When done, stop. Report what you changed.
 EOF
@@ -518,6 +655,10 @@ EOF
     log "[#$_issue] FAILED: rework commit failed (see $_logf)"
     echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
   fi
+  if [ "$HARNESS_MODE" = local ]; then
+    log "[#$_issue] OK: rework round $_round committed to $_branch (local mode: not pushed)"
+    return 0
+  fi
   if ! git -C "$_wt" push origin "$_branch" >>"$_logf" 2>&1; then
     log "[#$_issue] FAILED: rework push failed (see $_logf)"
     echo "$_issue" >> "$WORKTREES_DIR/.failed"; return 1
@@ -534,17 +675,33 @@ process_integrate() {
   _logf="$WORKTREES_DIR/$_branch.log"
 
   acquire_lock
-  git -C "$EPIC_WT" fetch --quiet origin "$EPIC_BRANCH" >>"$_logf" 2>&1
-  git -C "$EPIC_WT" reset --hard "origin/$EPIC_BRANCH" >>"$_logf" 2>&1
+  if [ "$HARNESS_MODE" = github ]; then
+    # Pick up anything integrated elsewhere since ensure_epic_branch — fast-forward only,
+    # never a reset onto origin (spec decision 5).
+    git -C "$EPIC_WT" fetch --quiet origin "$EPIC_BRANCH" >>"$_logf" 2>&1
+    if ! sync_epic_from_origin; then
+      log "[#$_issue] FAILED: $EPIC_BRANCH diverged from origin; $_branch not merged"
+      echo "$_issue" >> "$WORKTREES_DIR/.failed"
+      release_lock; return 1
+    fi
+  fi
+  _pre=$(git -C "$EPIC_WT" rev-parse HEAD)
+  # In local mode there is no push to fail: only a real merge conflict is a mergefail.
   # shellcheck disable=SC2086
   if git -C "$EPIC_WT" merge $EPIC_MERGE_FLAGS "$_branch" \
        -m "Merge child #$_issue ($_branch) into $EPIC_BRANCH" >>"$_logf" 2>&1 \
-     && git -C "$EPIC_WT" push origin "$EPIC_BRANCH" >>"$_logf" 2>&1; then
+     && { [ "$HARNESS_MODE" = local ] || git -C "$EPIC_WT" push origin "$EPIC_BRANCH" >>"$_logf" 2>&1; }; then
     echo "$_issue $_branch" >> "$WORKTREES_DIR/.merged"
     log "[#$_issue] OK: merged $_branch into $EPIC_BRANCH"
+    # Local analogue of the remote delete below: under the merge lock because it is a ref
+    # write, and after the worktree goes because git refuses to delete a checked-out branch.
+    if [ "$HARNESS_MODE" = local ] && [ "$KEEP_CHILD_BRANCHES" -ne 1 ]; then
+      remove_child_worktree "$_wt"
+      delete_local_child_branch "$_issue" "$_branch" "$_logf"
+    fi
     release_lock
     # child is fully contained in the epic branch now; drop its branch unless asked to keep it.
-    if [ "$KEEP_CHILD_BRANCHES" -ne 1 ]; then
+    if [ "$HARNESS_MODE" = github ] && [ "$KEEP_CHILD_BRANCHES" -ne 1 ]; then
       if git push origin --delete "$_branch" >>"$_logf" 2>&1; then
         log "[#$_issue] deleted merged branch $_branch (remote)"
       else
@@ -552,19 +709,48 @@ process_integrate() {
       fi
     fi
   else
+    # Back to the commit the epic branch held before this merge — the runner's own merge
+    # (and, in GitHub mode, its unpushed merge) is undone; nothing older is touched.
     git -C "$EPIC_WT" merge --abort >>"$_logf" 2>&1 || true
-    git -C "$EPIC_WT" reset --hard "origin/$EPIC_BRANCH" >>"$_logf" 2>&1 || true
+    git -C "$EPIC_WT" reset --hard "$_pre" >>"$_logf" 2>&1 || true
     echo "$_issue" >> "$WORKTREES_DIR/.mergefail"
     log "[#$_issue] MERGEFAIL: $_branch did not integrate into $EPIC_BRANCH (see $_logf)"
     release_lock
-    # branch is pushed and safe; a human resolves the conflict. Treat as this-child failure.
+    # the child branch is intact (and pushed, in GitHub mode); a human resolves the
+    # conflict. Treat as this-child failure.
     return 1
   fi
 
-  if [ "$KEEP_WORKTREES" -ne 1 ]; then
-    git worktree remove --force "$_wt" >/dev/null 2>&1 || rm -rf "$_wt"
-  fi
+  remove_child_worktree "$_wt"
   return 0
+}
+
+# Remove a merged child's worktree unless KEEP_WORKTREES=1. Idempotent.
+remove_child_worktree() {
+  [ "$KEEP_WORKTREES" -ne 1 ] || return 0
+  [ -e "$1" ] || return 0
+  git worktree remove --force "$1" >/dev/null 2>&1 || rm -rf "$1"
+}
+
+# Local mode, KEEP_CHILD_BRANCHES=0: delete a merged child's LOCAL branch. -D because the
+# primary worktree's HEAD (usually main) does not contain it; the ancestry check is what
+# makes that safe — the branch goes only once the epic branch holds all of it.
+delete_local_child_branch() {
+  _dl_issue=$1; _dl_branch=$2; _dl_logf=$3
+  if [ "$KEEP_WORKTREES" -eq 1 ]; then
+    log "[#$_dl_issue] note: kept local branch $_dl_branch — KEEP_WORKTREES=1 keeps it checked out"
+    return 0
+  fi
+  if ! git merge-base --is-ancestor "$_dl_branch" "$EPIC_BRANCH" 2>/dev/null; then
+    log "[#$_dl_issue] note: kept local branch $_dl_branch — $EPIC_BRANCH does not contain it"
+    return 0
+  fi
+  git worktree prune >/dev/null 2>&1   # an rm -rf'd checkout would still hold the branch
+  if git branch -D "$_dl_branch" >>"$_dl_logf" 2>&1; then
+    log "[#$_dl_issue] deleted merged branch $_dl_branch (local)"
+  else
+    log "[#$_dl_issue] note: could not delete local branch $_dl_branch — see $_dl_logf"
+  fi
 }
 
 case "$ACTION" in
@@ -614,6 +800,7 @@ total_fail=$((failed + mergefail))
 if [ -n "$EPIC_BRANCH" ] && [ "$KEEP_WORKTREES" -ne 1 ]; then
   git worktree remove --force "$EPIC_WT" >/dev/null 2>&1 || rm -rf "$EPIC_WT"
 fi
-log "wave complete [${ACTION:-run}]: $pushed pushed, $merged merged, $failed failed, $mergefail merge-conflict."
+_pushed_word=pushed; [ "$HARNESS_MODE" = local ] && _pushed_word="committed (local mode)"
+log "wave complete [${ACTION:-run}]: $pushed $_pushed_word, $merged merged, $failed failed, $mergefail merge-conflict."
 [ "$total_fail" -gt 0 ] && log "not integrated: $(tr '\n' ' ' < "$WORKTREES_DIR/.failed") $(tr '\n' ' ' < "$WORKTREES_DIR/.mergefail")"
 exit "$total_fail"

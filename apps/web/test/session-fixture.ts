@@ -26,6 +26,8 @@ export const ALL_POSTULANTE_CODES = [
   "branch.addHito",
   "branch.addFeedback",
   "branch.archive",
+  "chat.list",
+  "chat.send",
   "cv.list",
   "cv.create",
   "cv.upload",
@@ -52,4 +54,8 @@ export const ADMINISTRADOR_CODES = [
   "security.removeRoot",
   "usuario.list",
   "usuario.view",
+  "backup.list",
+  "backup.create",
+  "backup.verify",
+  "backup.restore",
 ];

@@ -12,6 +12,10 @@
 # One-shot per repository: run it once after installing the scaffold, and again only when
 # .agents/labels.md changes.
 #
+# GitHub mode only. It loads the harness config first and refuses (exit 4) when that config is
+# refused or when USE_GITHUB=false: in local mode nothing leaves the machine (S22), and a local
+# issue carries no labels anyway.
+#
 #   sh .agents/scripts/sync-labels.sh
 #
 # Exit codes:
@@ -19,11 +23,26 @@
 #   1  one or more labels failed to sync
 #   2  gh is not on PATH, or not authenticated
 #   3  .agents/labels.md is missing or declares no labels
+#   4  refused by .agents/harness.config — invalid or unmigrated, or local mode (S22)
 
 set -eu
 
 PROJECT_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$PROJECT_ROOT"
+
+# The harness config decides whether anything may reach GitHub (ADR-0023). Loaded before the gh
+# checks below because `gh auth status` is itself a GitHub API call, and in local mode nothing
+# leaves the machine, by any harness command (S22).
+. "$PROJECT_ROOT/.agents/scripts/harness-config.sh"
+harness_config_load "$PROJECT_ROOT" || {
+  echo "sync-labels: refused by the harness config — nothing synced" >&2
+  exit 4
+}
+if [ "$HARNESS_MODE" = local ]; then
+  echo "sync-labels: refused — local mode (USE_GITHUB=false in .agents/harness.config) makes no GitHub call (S22)." >&2
+  echo "sync-labels: there are no labels in local mode; set USE_GITHUB=true in .agents/harness.config to provision them." >&2
+  exit 4
+fi
 
 _taxonomy=.agents/labels.md
 

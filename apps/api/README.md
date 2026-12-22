@@ -69,11 +69,13 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | `auth` | Register, login, logout and `GET /auth/me`. Owns the `Sesion` entity and its repository, and `ContextosSesionStore`, the in-memory `ContextoSeguridad` of each live `Sesion`. `IniciarSesionUseCase` starts a `Sesion`, `ValidarSesionUseCase` checks it on every request, `CerrarSesionUseCase` ends it |
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
+| `chat` | The messages between the Postulante and the Recruiter of a branch |
+| `backup` | Database backups: list, create, verify and restore, for the Administrador only, plus a daily automatic one |
 | `health` | `GET /health` liveness probe (pings the database); public |
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (29 Acciones, each traced to its use cases). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (35 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -89,6 +91,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /branches/:id/archive` | `branch.archive` | CU-09 | postulante¹, recruiter |
 | `POST /branches/:id/hitos` | `branch.addHito` | CU-08 | postulante¹, recruiter |
 | `POST /branches/:id/hitos/:hitoId/feedback` | `branch.addFeedback` | CU-08 | postulante¹, recruiter |
+| `GET /chat/:applicationId/messages` | `chat.list` | — | postulante², recruiter |
+| `POST /chat/:applicationId/messages` | `chat.send` | — | postulante², recruiter |
 | `GET /cv-versions` | `cv.list` | CU-16 | postulante |
 | `POST /cv-versions` | `cv.create` | CU-16 | postulante |
 | `POST /cv-versions/:id/file` | `cv.upload` | CU-16 | postulante |
@@ -108,8 +112,16 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `DELETE /security/personas/:personaId/roots/:componenteId` | `security.removeRoot` | CU-15 | administrador |
 | `GET /users` | `usuario.list` | CU-15 | administrador |
 | `GET /users/:id` | `usuario.view` | CU-15 | administrador |
+| `GET /backup` | `backup.list` | — | administrador³ |
+| `POST /backup` | `backup.create` | — | administrador³ |
+| `GET /backup/:fileName/verify` | `backup.verify` | — | administrador³ |
+| `POST /backup/:fileName/restore` | `backup.restore` | — | administrador³ |
 
 ¹ Interim grant: the Postulante keeps the pipeline and follow-up it had before the Recruiter side of the pipeline is split out; those two roots will then be removed from `PostulanteMatrizFactory`.
+
+² Not interim: the chat group sits under Pipeline so that every existing Persona gets it. Give it its own root before removing the Postulante's Pipeline root.
+
+³ An Administrador created before these codes existed does not hold the "Administración de respaldos" root. Assign it from the matrix screen; it applies from the next login.
 
 The matrix decides **which action** a caller may perform; the use case decides **on which data** — a Postulante's own branches and CV versions are scoped by owner in the use case, never in the Composite. The Administrador changes the matrix at runtime (groups and a Persona's roots); Acciones, Formularios and Modulos are seed data, because an Accion is bound to an endpoint in code. A change applies from each Persona's next login.
 
@@ -235,7 +247,7 @@ The full containerized stack (Postgres + API + web) is wired in the root [`docke
 
 ## Domain
 
-Canonical entities and events (`Usuario`, `Persona`, `Sesion`, the permission-matrix classes, the `user.created` event) live in the repo-root domain glossary — [`.agents/ubiquitous-language.md`](../../.agents/ubiquitous-language.md) — and its product invariants in [`.agents/ubiquitous-language-invariants.md`](../../.agents/ubiquitous-language-invariants.md). Read them before touching domain types; the Drizzle `usuarios` table mirrors the `@repo/models` `Usuario` shape. In the security and identity scope the code takes the academic spec's names literally (`Usuario`, `ListaUsuarios`, `nombreCompleto`, `agregar`/`remover`) — [ADR-0023](../../.agents/adr/0023-code-follows-the-spec-class-diagram-first.md).
+Canonical entities and events (`Usuario`, `Persona`, `Sesion`, the permission-matrix classes, the `user.created` event) live in the repo-root domain glossary — [`.agents/ubiquitous-language.md`](../../.agents/ubiquitous-language.md) — and its product invariants in [`.agents/ubiquitous-language-invariants.md`](../../.agents/ubiquitous-language-invariants.md). Read them before touching domain types; the Drizzle `usuarios` table mirrors the `@repo/models` `Usuario` shape. In the security and identity scope the code takes the academic spec's names literally (`Usuario`, `ListaUsuarios`, `nombreCompleto`, `agregar`/`remover`) — [ADR-0101](../../.agents/adr/0101-code-follows-the-spec-class-diagram-first.md).
 
 Each `Usuario` composes a `Persona` (`usuario_id`, unique FK), specialized by a `tipo` discriminant into `Recruiter`, `Postulante` or `Administrador`, persisted in the `personas` table (single-table-with-discriminator) and created at registration by `modules/persona/`, except the Administrador, which only `db:seed` creates. The `Usuario` stores no role: `obtenerRol()` returns its Persona's `tipo`, fixed for life. `passwordHash` never leaves `apps/api`. `cv_versions` also carries a nullable `snapshot_vacante_id` (FK → `vacantes`) — the `VersionPerfil → Vacante` snapshot reference set via `PATCH /cv-versions/:id/snapshot-vacante`, alongside (not replacing) `applications.vacante_id`.
 

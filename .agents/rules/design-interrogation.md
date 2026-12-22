@@ -168,6 +168,9 @@ command and the exact invocation, including the spec path.
 | A single GitHub issue | `/create-issue` → `git checkout -b <n>-<slug>` → `/execute-issue` → `/ship-note` |
 | Large enough to split (3–8 slices) | `/spec-breakdown <spec path>` → `/execute-epic` (or `/spec`) |
 
+Whichever command the spec routes to runs a plan review on what it drafts, before it presents or
+creates anything (S23, ADR-0025).
+
 Reuse the thresholds already set by `parallel-orchestration.md` (Decomposition Heuristics):
 fewer than 3 slices → `/create-issue` instead of an epic; more than `MAX_CHILDREN` (default
 12) → coarsen the spec first.

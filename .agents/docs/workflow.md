@@ -42,19 +42,30 @@ The scaffold's day-to-day shape, whether or not GitHub issues are involved:
    Step-by-Step Implementation detailed enough for a less capable model to execute
    without guessing, Architecture Decisions, Validation Criteria, Open Questions.
    Status starts at `draft`.
-3. **Review.** The plan is presented before any implementation starts. Approve it,
+3. **Plan review.** Before you see the draft, reviewers that did not write it check it on
+   two axes: **Code** (does the proposed code fit the repository and its standards?) and
+   **Business** (does it serve its goal and respect the product's domain?). You get both
+   reports side by side and approve or send it back for rework. `/planning`,
+   `/create-issue` and `/spec-breakdown` run this on what they draft, and
+   `skip plan-review` typed with the command is the only opt-out (S23, ADR-0025). Run
+   `/review-plan <path>` to review any other plan, or one you edited later.
+4. **Approve.** The plan is presented before any implementation starts. Approve it,
    or send it back for changes — status moves to `approved` once you do.
-4. **Implement.** The agent works the plan's Step-by-Step Implementation in order,
+5. **Implement.** The agent works the plan's Step-by-Step Implementation in order,
    marking status `in-progress`, then `completed` once every Validation Criteria
    item passes. Any domain code touched along the way must first be checked
    against the glossary family (`.agents/ubiquitous-language*.md`, see below).
-5. **Verify.** Run whatever your project's `## Commands` in `AGENTS.md` define for
+   Once the checks pass, it captures the **evidence** the plan announced under
+   `### Expected evidence` — screenshots, backend returns, a schema delta — into
+   `.agents/evidence/<id>/` (`.agents/rules/evidence.md`).
+6. **Verify.** Run whatever your project's `## Commands` in `AGENTS.md` define for
    lint/build/test. If you're modifying the scaffold itself rather than an adopting
    project, `sh .agents/scripts/verify-scaffold.sh` is the acceptance gate — see
    below.
-6. **Ship.** Commit, and if the work is tracked as a GitHub issue, run `/ship-note`
-   to post what actually happened as a comment (see the GitHub issue workflow
-   below). `/ship-note` never closes the issue — that's a deliberate human checkpoint.
+7. **Ship.** Commit, and if the work is tracked as an issue — on GitHub or, in local
+   mode, as a local issue — run `/ship-note` to post what actually happened as a
+   comment, including the evidence (see the GitHub issue workflow below). `/ship-note` never
+   closes the issue — that's a deliberate human checkpoint.
 
 ## Keeping domain vocabulary honest
 
@@ -109,20 +120,23 @@ Invoke identically as `/<name>` in either agent.
 | Command | Use it for |
 |---|---|
 | `/grill` | Settling a design by interrogation before any artifact is written. |
-| `/planning` | Producing a reviewable implementation plan before writing code. |
+| `/planning` | Producing a reviewable implementation plan before writing code. A plan review checks the draft before you see it. |
 | `/commit-message` | Generating a Conventional-Commits message from the current diff. |
 | `/install-scaffold` | Installing this scaffold into a target project (see below). |
-| `/create-issue` | Turning a requirement description into a GitHub issue with a full plan in its body. |
+| `/create-issue` | Turning a requirement description into a GitHub issue with a full plan in its body. The draft passes a plan review before the issue is created. |
 | `/update-issue` | Correcting an issue's body/title when the first generation was off. |
 | `/execute-issue` | Executing the current branch's linked issue, three phases: confirm, implement, then review. |
 | `/review-branch` | Reviewing the current branch's work on two axes (Standards + Spec) and looping rework rounds until you approve. Sees uncommitted work. |
+| `/review-plan` | Reviewing a plan file, an issue or an epic's breakdown on two axes (Code + Business) before anything implements it. User-invocable only. |
 | `/comment-issue` | Adding a comment to the current branch's issue thread without touching state. |
 | `/ship-note` | Posting a comment describing what actually shipped, once work is done. |
-| `/spec-breakdown` | Decomposing a large spec into an epic issue + dependency-graphed child issues. |
-| `/execute-epic` | Running an epic's children wave-by-wave in parallel worktrees — push, agentic review, automatic rework on a hard violation, integrate — with nobody watching, then opening one PR. |
+| `/spec-breakdown` | Decomposing a large spec into an epic issue + dependency-graphed child issues. One plan review covers the whole drafted breakdown before anything is created. |
+| `/execute-epic` | Running an epic's children wave-by-wave in parallel worktrees — run, agentic review, automatic rework on a hard violation, integrate — with nobody watching, then opening one PR (in local mode, printing the push instead). |
 | `/supervise-epic` | The same staged pipeline as `/execute-epic`, with your explicit approve/reject decision per child at the review gate before it integrates. User-invocable only. |
-| `/spec` | One-shot: `/spec-breakdown` then, by default, `/execute-epic`, chained. Add `--supervised` to route execution through `/supervise-epic` instead. |
+| `/spec` | One-shot: `/spec-breakdown` then, by default, `/execute-epic`, chained. Add `--supervised` to route execution through `/supervise-epic` instead. It pauses after the breakdown's plan review and creation, before executing; `skip plan-review` passes through to the breakdown. |
 | `/handoff` | Passing this conversation to a fresh background agent that picks the work up immediately. |
+
+In local mode every issue and epic command works on local issues instead of GitHub issues — see "Local mode" below.
 
 ## Skills
 
@@ -140,6 +154,7 @@ place Claude Code looks. One real file, two agents, no drift possible
 |---|---|
 | `resolving-merge-conflicts` | A git merge or rebase is mid-conflict. Reconstructs the intent behind each side, resolves every hunk without inventing behavior, runs the project's checks, and finishes the merge. |
 | `standards-and-spec-review` | A branch needs checking on two axes at once — **Standards** (does it follow `AGENTS.md`, `.agents/rules/`, the glossary, and the ADRs?) and **Spec** (does it implement the issue, plan, or spec it came from?). Each axis runs in its own sub-agent and the two reports are presented side by side, never reranked against each other. Not a correctness-bug hunt — that is `/code-review`. |
+| `code-and-business-review` | A plan needs reviewing before anything implements it, on two axes at once — **Code** (does the proposed code fit this repository as it is and follow its standards?) and **Business** (does the plan serve its goal and respect the product's domain?). Each axis runs in isolation and the two reports are presented side by side, never merged. Not a diff review — that is `standards-and-spec-review`. |
 
 One caveat worth knowing before you add your own: a skills directory that did not exist
 when the agent started is not watched. Restart the agent after adding the first one.
@@ -152,7 +167,8 @@ using the precedence in `.agents/rules/issue-resolution.md`: a leading numeric
 branch segment first, then a linked PR's `Closes #N`, then a title-slug fuzzy
 match, and only then asking you directly. They reach GitHub through the GitHub MCP
 server registered in `.mcp.json` / `opencode.json`, which needs a `GITHUB_TOKEN` in
-`.env` (see the root README's "GitHub MCP server" section).
+`.env` (see the root README's "GitHub MCP server" section). Without GitHub, use
+local mode (below).
 
 A typical single-issue flow:
 
@@ -174,10 +190,10 @@ an **epic/child** model: an epic issue holds a child task-list and a
 per child. `main` only receives the work once, through a single `epic → main` PR
 opened after every child is integrated.
 
-A child no longer merges the instant it's pushed. It passes through a **review
+A child no longer merges the instant it's done. It passes through a **review
 gate** first: the runner fans out an agentic `standards-and-spec-review` against the
 epic branch as the fixed point, and only a child that clears the gate gets
-integrated. Two commands run the identical pipeline — push → agentic review →
+integrated. Two commands run the identical pipeline — run → agentic review →
 optional rework → integrate — and differ only in who resolves what the review
 finds:
 
@@ -206,7 +222,8 @@ or drive the phases yourself with `/spec-breakdown` followed by `/execute-epic` 
 starts.
 
 One-time setup before the first `/execute-epic` or `/supervise-epic`: copy
-`.agents/parallel.config.example` → `.agents/parallel.config` and set
+`.agents/harness.config.example` → `.agents/harness.config` (gitignored; rename an existing
+`.agents/parallel.config` to it, since every entry point refuses the old name) and set
 `AGENT_EXEC_CMD` (defaults to `claude -p --dangerously-skip-permissions`; Codex and
 OpenCode adapters are documented in the same file). Optionally set
 `REVIEW_AGENT_EXEC_CMD` to give the agentic reviewer a different model than the
@@ -219,6 +236,56 @@ Safety caps live in the same rule file: `MAX_CHILDREN=12`,
 disables rework, so a rejection simply blocks the child). `GITHUB_TOKEN` is never
 sourced by the runner — headless child agents have no GitHub access by design; all
 GitHub API calls are made by the orchestrating agent's own session via MCP.
+
+## Local mode: the same workflow without GitHub
+
+Everything above assumes GitHub. When you cannot or will not use the repository's tracker — a
+shared repository whose issues you do not own, or no network — set the switch in your
+per-machine config:
+
+```sh
+# .agents/harness.config (gitignored; copy .agents/harness.config.example)
+USE_GITHUB=false
+```
+
+From then on no command calls the GitHub API or reads or writes a remote (S22, ADR-0023).
+Every issue and epic command states the mode before it writes anything, and refuses outright
+when the config is invalid — a value other than `true` or `false`, or an old
+`.agents/parallel.config` that still needs `mv .agents/parallel.config .agents/harness.config`.
+
+Issues become **local issues**: plan files in `.agents/plans/` whose header carries
+`> Issue: #local-<n>`. The single-issue flow keeps its shape:
+
+```
+/create-issue "add CSV export to the reports page"   # writes .agents/plans/<date>-local-7-<slug>.md
+git checkout -b local-7-<slug>                        # you create the branch; it carries the local ID
+/execute-issue                                        # resolves local-7 from the branch
+/ship-note                                            # appends "## Ship Note — <date>" to the plan file
+```
+
+So does an epic:
+
+```
+/spec-breakdown .agents/specs/<spec>.md   # epic plan + one plan per child, IDs assigned up front
+/execute-epic local-12                    # or the epic plan's path; every wave on local branches
+```
+
+Children run in worktrees cut from the local epic branch `epic/local-12-<slug>`, pass the same
+review gate, and integrate into it; nothing is pushed. Where GitHub would have recorded
+something, the plan file does: closing a child sets its `> Status:` to `completed`, the epic's
+`## Children & Waves` table is ticked, and ship-notes, comments, failure notes and the final
+epic summary are dated sections appended to the relevant plan file. When the epic completes,
+the command prints `git push -u origin epic/local-12-<slug>` and a suggested `gh pr create` —
+you decide when, and whether, the work leaves the machine.
+
+Three things to know:
+
+- **No command commits plan files.** Commit them yourself, as with any plan.
+- **An epic stays in the mode that created it.** Switching `USE_GITHUB` mid-epic, or turning
+  local issues into GitHub issues when you push, is not supported.
+- **GitHub-only tools refuse.** `sync-labels.sh` (local mode has no labels) and
+  `/handoff with-github` stop and tell you to set `USE_GITHUB=true`. The GitHub MCP server and
+  `GITHUB_TOKEN` are not needed.
 
 ## Installing this scaffold elsewhere
 
@@ -266,8 +333,10 @@ Fill in the placeholders this scaffold ships with `_not yet documented_` markers
 `AGENTS.md` › `## Workspace`, `## Commands`, `## Testing`, `## Verification Quirks`,
 `## Code Structure`; `.agents/ubiquitous-language.md`'s `Last updated` date and
 canonical domain code path; and the canonical domain paths in
-`.agents/rules/domain-glossary.md`. Leave `AGENTS.md` › `## Skills` alone — it is
-already populated, and it describes skills you inherit rather than a blank to fill.
+`.agents/rules/domain-glossary.md`. Fill in `.agents/evidence-recipe.md` too, or write
+`Not applicable` where your project has nothing of a kind. Leave `AGENTS.md` › `## Skills`
+alone — it is already populated, and it describes skills you inherit rather than a blank to
+fill.
 
 Two things carry over rather than starting fresh. ADRs `0001`–`0007` ship with the
 scaffold, recording decisions your project inherits, so your own first ADR starts at

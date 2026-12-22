@@ -1,26 +1,46 @@
 # Command: spec-breakdown
 
-Decompose a large specification into a parent **epic** GitHub issue plus N child issues
-(each a full implementation plan), with a dependency graph persisted in an epic plan file.
-After this command completes, run `/execute-epic` to execute the children in parallel.
+Decompose a large specification into a parent **epic** plus N child issues (each a full
+implementation plan), with a dependency graph persisted in an epic plan file. In GitHub mode the
+epic and its children are GitHub issues. In local mode (`USE_GITHUB=false` in
+`.agents/harness.config`, ADR-0023) they are **local issues**, plan files under
+`.agents/plans/` identified `local-<n>`, and nothing leaves the machine. The whole breakdown is
+drafted first, and nothing is created until one plan review over those drafts approves them,
+unless `skip plan-review` is given at the call site (ADR-0025). After this command completes,
+run `/execute-epic` to execute the children in parallel.
 
 ## Context injected by the wrapper
 
-- **Repository remote URL** — parse `owner` and `repo` from the injected
-  `git remote get-url origin` output (HTTPS or SSH).
+- **Harness mode**: the injected `sh .agents/scripts/harness-mode.sh` output. Its first
+  line is `Mode: github`, `Mode: local` or `Mode: refused`. Its second line is
+  `Remote: <url>`, `Remote: (none)`, or `Reason: <message>` when refused. Step 0 acts on it.
 - **Spec** — `$ARGUMENTS` is either a path to a spec file (read it) or the spec text
-  directly; if empty, ask the user to provide one.
+  directly, optionally with `skip plan-review` (step 1); if empty, ask the user to provide one.
 
-The command also reads `.agents/labels.md` — the label taxonomy the epic and every child must
-pick from (steps 5 and 6).
+In GitHub mode the command also reads `.agents/labels.md`, the label taxonomy the epic and every child must pick from (steps 5 and 6). Local mode has no labels.
 
 ## Instructions
 
+### 0 — State the mode
+
+Read the injected `Mode:` line. If the context has none, because a caller such as `/spec`
+still injects only `git remote get-url origin`, run `sh .agents/scripts/harness-mode.sh`
+yourself and use its output.
+
+- `Mode: refused`: stop. Relay the `Reason:` line verbatim and write nothing.
+- `Mode: github`: follow steps 1–9.
+- `Mode: local`: follow step 1, then the **Local mode** section below, in place of steps 2–9.
+
+Name the mode in your first message, before anything is created or written (ADR-0023).
+
 ### 1 — Ingest the spec
 
-If `$ARGUMENTS` is a path that exists in the working tree, read it. Otherwise treat
-`$ARGUMENTS` as the spec text itself. If `$ARGUMENTS` is empty, ask the user to
-supply a spec file path or description and stop until they do.
+`$ARGUMENTS` may contain `skip plan-review`, surrounded by whitespace. Strip it before deciding
+whether the remainder is a path or spec text, and note whether it was present (step 4a).
+
+If the remainder is a path that exists in the working tree, read it. Otherwise treat it as the
+spec text itself. If it is empty, ask the user to supply a spec file path or description and stop
+until they do.
 
 **Settled design specs.** If the path is under `.agents/specs/` and its header says
 `Status: **settled**`, it is the output of a `/grill` session
@@ -32,8 +52,11 @@ entries under `## ADRs Raised` into the epic body so the epic references them.
 
 ### 2 — Parse owner/repo
 
-Extract `owner` and `repo` from the injected remote URL. Supports both HTTPS
+Extract `owner` and `repo` from the injected `Remote:` line. Supports both HTTPS
 (`https://github.com/<owner>/<repo>.git`) and SSH (`git@github.com:<owner>/<repo>.git`).
+
+If it reads `Remote: (none)`, stop: GitHub mode needs an `origin` remote. To break the spec
+down without GitHub, set `USE_GITHUB=false` in `.agents/harness.config`.
 
 ### 3 — Duplicate guard
 
@@ -58,6 +81,34 @@ before proceeding.
 
 Assign a branch name per child: `<placeholder#>-<kebab-title>` (use sequential
 placeholder numbers; update to real numbers in step 7).
+
+### 4a — Draft and review the breakdown
+
+Derive `<epic-slug>` from the epic title (`epic: <short title>` without its prefix), slugged the
+way step L5 slugs titles. Under `.worktrees/.plan-drafts/<epic-slug>/` write:
+
+- `epic.md`: the step-5 epic body, with its `<TBD-*>` placeholders, children list and waves
+  block;
+- one `<TBD-x>-<slug>.md` per child: the full step-6 body under its `> Epic: #<TBD-epic>` and
+  `> Depends on: #<TBD-…>` headers. That is the house style, with Architecture Decisions carrying
+  the spec's decisions and Acceptance Criteria using the project's commands and ending with its
+  `### Expected evidence`.
+
+Unless `skip plan-review` was given, run the procedure in `.agents/commands/review-plan.md`,
+following its **When another command runs this procedure** section. Hand it:
+
+- every draft as the plan text, reviewed as one breakdown;
+- the spec from step 1 as the source. A spec given as text is first written to
+  `.worktrees/.plan-drafts/<epic-slug>/requirement.md`;
+- `<epic-slug>` as the slug.
+
+Rework rounds edit the drafts and may restructure the breakdown: merge, split, add or drop
+children, or change edges. After a structural change, recompute the waves with Kahn leveling and
+its cycle guard (`parallel-orchestration.md`), and keep between 3 and `MAX_CHILDREN` children.
+
+On **approve** — or, with `skip plan-review`, once the drafts are written — steps 5–8 create the
+epic and the children from those drafts verbatim, substituting the real numbers. Otherwise stop:
+nothing is created on GitHub.
 
 ### 5 — Create the epic issue
 
@@ -114,7 +165,9 @@ identical set and destroy the filter's value. The `> Epic: #N` header is what gr
 **Acceptance Criteria** must use the project's actual acceptance commands from
 `AGENTS.md` › Commands (e.g. `xcodebuild -scheme KeyCount build` for a Swift project,
 or `pnpm lint && pnpm build` for a Node project). Do **not** hardcode `pnpm` for a
-non-Node project.
+non-Node project. It ends with an `### Expected evidence` subsection written from the child's
+own criteria (`.agents/rules/evidence.md` › Expected evidence). A child that changes no UI,
+backend or database writes `None` on all three lines.
 
 Record each created child's real issue number and branch name
 (`<issue#>-<kebab-title>`).
@@ -165,13 +218,142 @@ Respond with:
 - The labels applied to the epic and to each child. If any label could not be applied, say
   which and why — the issues still exist, since labelling is best-effort.
 - The computed waves table
+- The plan review report path (`.worktrees/<epic-slug>.plan-review.md`) and its last decision.
+  If the review was skipped with `skip plan-review`, say so plainly instead.
 - A reminder to run `/execute-epic` (or `/spec` if this was called stand-alone)
+
+## Local mode (`USE_GITHUB=false`)
+
+Followed in place of steps 2–9 when step 0 reads `Mode: local`. The epic and its children are
+**local issues**, plan files in the formats of `.agents/rules/local-mode.md` › Local epics.
+Nothing leaves the machine: no `mcp__github__*` call, no `gh` call, and no `git fetch`,
+`git push` or `git ls-remote`. Nothing is committed and no branch is created. The user commits
+the plan files when they choose, and the runner creates the integration branch at
+`/execute-epic` time. Step 1 (ingest, including the settled-spec rules) and the decomposition
+rules of step 4 apply unchanged.
+
+### L2 — No owner/repo
+
+There is no repository to address. Ignore the `Remote:` line. `Remote: (none)` is fine here.
+
+### L3 — Duplicate guard
+
+Derive the epic title from the spec: `epic: <short title>`, the same title step 5 would give a
+GitHub epic issue. Run `sh .agents/scripts/local-issues.sh list --epics --open`. It prints one
+tab-separated line per open local epic: `<id>`, `<status>`, `<path>`, `<title>`. Compare each
+`<title>` with yours case-insensitively, after stripping a leading `epic:` and the surrounding
+whitespace from both. On a match, stop and write nothing: name that epic's ID, status and path,
+and point the user at `/execute-epic <id>`.
+
+### L4 — Decompose and compute the waves
+
+Decompose exactly as step 4, with the same heuristics and the same stops for fewer than 3
+slices or more than `MAX_CHILDREN`. Name the slices `S1`, `S2`, … in decomposition order
+instead of assigning branch names, and record each dependency as an edge `Sx -> Sy`. Compute
+the waves with Kahn leveling (`parallel-orchestration.md` › Wave / Frontier Algorithm),
+including the cycle guard.
+
+### L4a — Draft and review the breakdown
+
+The same as step 4a, including its run of `.agents/commands/review-plan.md` unless
+`skip plan-review` was given, with the slice names `S1`, `S2`, … as placeholders. Write
+`epic.md` in the local epic format (`.agents/rules/local-mode.md` › Local epics) and one
+`S<k>-<slug>.md` per child in the child format.
+
+On **approve** — or, with `skip plan-review`, once the drafts are written — L5 allocates the IDs
+and L6–L7 write the files from those drafts, with the IDs in place of the slice names. Otherwise
+stop: no ID is allocated and no plan file is written.
+
+### L5 — Allocate the IDs
+
+Order the slices by wave, then by decomposition order within a wave. Run
+`sh .agents/scripts/local-issues.sh next-ids <k>`, where `<k>` is 1 + the number of slices.
+It prints `<k>` consecutive fresh IDs, one per line.
+
+- The **first** ID is the epic's.
+- The rest go to the slices in the order just fixed, so every dependency carries a smaller ID
+  than its dependents and each wave reads in ascending ID order.
+
+Never compute an ID yourself. The script is the only allocator. From here on, use the IDs in
+place of `S1…Sk` everywhere.
+
+For each title, `<slug>` is the title without its Conventional-Commits prefix (`epic:`,
+`feat:`, …), lowercased. Collapse every run of characters outside `[a-z0-9]` into one `-`,
+strip any leading or trailing `-`, and cut at a `-` boundary to at most 30 characters.
+`<yyyy-mm-dd>` is today's date.
+
+| | Epic | Child |
+|---|---|---|
+| Plan file | `.agents/plans/<yyyy-mm-dd>-epic-local-<n>-<slug>.md` | `.agents/plans/<yyyy-mm-dd>-local-<n>-<slug>.md` |
+| Branch | `epic/local-<n>-<slug>` (the integration branch) | `local-<n>-<slug>` |
+
+If any of these plan files already exists, stop, name it, and write nothing.
+
+### L6 — Write the child plan files
+
+Write one file per slice in the child format of `.agents/rules/local-mode.md` › Local epics.
+
+- **Header:** `# <title>`, then `> Issue: #local-<n>` with nothing after the ID,
+  `> Status: **draft**`, and `> Created:` and `> Updated:`, both today. Then
+  `> Epic: #local-<epic>` and `> Depends on: #local-<a>, #local-<b>`. Omit the
+  `> Depends on:` line for a slice with no dependency.
+- **Body:** the full `/create-issue` house style, as step 6 describes it: Goal, Context,
+  Affected Files, Step-by-Step Implementation, Architecture Decisions, Acceptance Criteria
+  (with the project's own acceptance commands and its `### Expected evidence`), and Open
+  Questions. A settled spec's decisions carry into each child's `## Architecture Decisions`, as
+  step 1 says.
+- **Footer:** the footer line from the template.
+
+Local mode has no labels.
+
+### L7 — Write the epic plan file
+
+Use the epic format of `.agents/rules/local-mode.md` › Local epics:
+
+- the header, including `> Integration branch: epic/local-<n>-<slug>`;
+- `## Goal`, naming the spec file when the input was one;
+- `## Children & Waves`, with every child's Status `pending`;
+- `## Dependency Edges`;
+- `## ADRs Raised`, only when the input was a settled spec with entries under its
+  `## ADRs Raised`. Copy those entries verbatim.
+
+Every ID is already known, so there is no second pass. Step 7 has no local counterpart.
+
+### L8 — Check what was written
+
+- For the epic and every child, run `sh .agents/scripts/local-issues.sh find local-<n>`. Each
+  must print exactly the path you wrote and exit 0.
+- Run `sh .agents/scripts/local-issues.sh list --epics`. The new epic must appear with status
+  `draft`.
+
+A failure means a header deviates from the format. Fix that header in place and check again.
+Never delete or renumber a file.
+
+### L9 — Report
+
+Respond with:
+- `Mode: local`, and that nothing was sent to GitHub or to any remote
+- The epic's ID and plan-file path
+- The integration branch `epic/local-<n>-<slug>`. `/execute-epic` creates it from the local
+  `BASE_BRANCH`, and no command pushes it: that is the user's call
+- Each child's ID, plan-file path, branch and wave
+- The computed waves table
+- The plan review report path (`.worktrees/<epic-slug>.plan-review.md`) and its last decision.
+  If the review was skipped with `skip plan-review`, say so plainly instead.
+- That the plan files are uncommitted and are the user's to commit
+- A reminder to run `/execute-epic local-<n>` (or `/supervise-epic local-<n>`), or, when
+  `/spec` called this command, to continue to its Phase 2
 
 ## Rules
 
 - Follow `parallel-orchestration.md` for all decomposition and naming decisions.
-- Follow `plan-creation.md` for the epic plan file format.
-- Never create a duplicate — check open issues first (step 3).
+- Follow `plan-creation.md` for the epic plan file format in GitHub mode, and `local-mode.md` › Local epics for every file local mode writes.
+- Never create a duplicate. Check open issues first (step 3) or the local epics (L3).
 - Use project-derived acceptance commands in child issues, not hardcoded `pnpm`.
 - If fewer than 3 slices result, stop and recommend `/create-issue` instead.
-- Label the epic `type:epic`; label each child from its own content, never by inheritance.
+- Label the epic `type:epic`; label each child from its own content, never by inheritance. (GitHub mode; local mode has no labels.)
+- State the mode before writing anything, and stop on `Mode: refused` (step 0).
+- Nothing is created — no GitHub issue, no local ID, no plan file — until one plan review over
+  the whole breakdown has approved its drafts. `skip plan-review` at the call site is the only
+  exception, and the report states it (ADR-0025).
+- In local mode, make no GitHub call and run no remote command. IDs come only from `local-issues.sh next-ids`. Never commit the plan files and never create a branch.

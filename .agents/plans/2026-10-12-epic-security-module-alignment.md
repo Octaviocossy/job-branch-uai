@@ -10,7 +10,7 @@
 Bring the security module — the permission matrix, session and identity, and how permissions are
 enforced across `apps/api` and `apps/web` — in line with the academic spec's latest iteration
 (document v8.0), as settled in `.agents/specs/2026-10-12-security-module-spec-alignment.md`, with
-the class diagram 19.13 governing (ADR-0023).
+the class diagram 19.13 governing (ADR-0101).
 
 ## Children & Waves
 
@@ -71,7 +71,7 @@ Foundation-first, data-before-UI and shared-artifact ordering
 
 ## Notes for execution
 
-- **Prerequisite:** commit the design spec, ADR-0023, the glossary-family updates and this plan to
+- **Prerequisite:** commit the design spec, ADR-0101, the glossary-family updates and this plan to
   `main` before `/execute-epic`. The epic branch is cut from `main`, and children read the
   invariants and the spec from their worktrees.
 - **Timeout:** #26 (≈60 small edits) and #27 (≈35 files) are the largest slices. Consider

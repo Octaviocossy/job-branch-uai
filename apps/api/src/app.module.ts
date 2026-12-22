@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { EventEmitterModule } from "@nestjs/event-emitter";
+import { ScheduleModule } from "@nestjs/schedule";
 import { validateEnv } from "./config/env.validation";
 import { DatabaseModule } from "./database/database.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { BackupModule } from "./modules/backup/backup.module";
 import { BranchesModule } from "./modules/branches/branches.module";
 import { ChatModule } from "./modules/chat/chat.module";
 import { CvVersionsModule } from "./modules/cv-versions/cv-versions.module";
@@ -19,6 +21,7 @@ import { LoggerModule } from "./shared/logger/logger.module";
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
     LoggerModule,
     DatabaseModule,
     AuthSharedModule,
@@ -26,6 +29,7 @@ import { LoggerModule } from "./shared/logger/logger.module";
     UsersModule,
     SecurityModule,
     AuthModule,
+    BackupModule,
     CvVersionsModule,
     BranchesModule,
     ChatModule,

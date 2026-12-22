@@ -13,8 +13,10 @@ default this command diffs the **working tree** against the fixed point — see 
 `committed-only`.
 
 This command reads, reviews, and reworks the working tree. It never commits, never pushes, and
-never **writes** to GitHub — it does *read* the branch's issue, which the Spec axis needs. To
-put a report on the branch's issue, run `/comment-issue`; to record an outcome, `/ship-note`.
+never **writes** to GitHub — it does *read* the branch's issue, which the Spec axis needs. In
+local mode (`USE_GITHUB=false`) that issue is the local issue file under `.agents/plans/`,
+read from disk: no GitHub call and no remote git command at all. To put a report on the
+branch's issue, run `/comment-issue`; to record an outcome, `/ship-note`.
 
 ## User-invocable only
 
@@ -33,8 +35,19 @@ asking. This is the same boundary `design-interrogation.md` draws around `/grill
 
 ## Context injected by the wrapper
 
-- **Repository remote URL** — parse `owner`/`repo` from the injected `git remote get-url origin`
-  output (HTTPS or SSH). The Spec axis needs it to resolve branch → issue.
+- **Harness mode** — the injected `sh .agents/scripts/harness-mode.sh` output, two lines. The
+  first is `Mode: github`, `Mode: local`, or `Mode: refused`.
+  - `Mode: refused` — print the second line (`Reason: …`) verbatim and **stop**: resolve
+    nothing, write nothing, call no tool. The reason names the fix (a rename of
+    `.agents/parallel.config`, or a `USE_GITHUB` value other than `true`/`false`).
+  - `Mode: github` — the second line is the **repository remote URL** (`Remote: <url>`); parse
+    `owner`/`repo` from it (HTTPS or SSH). In GitHub mode, the Spec axis needs it to resolve
+    branch → issue. If it reads `Remote: (none)`, stop and say there is no `origin` to resolve
+    the repository from.
+  - `Mode: local` — `USE_GITHUB=false` (`.agents/rules/local-mode.md`). The second line is
+    ignored. For the whole run: no `mcp__github__*` tool, no `gh`, and no remote git command
+    (`fetch`, `pull`, `push`, `ls-remote`).
+  - **State the mode** (`Mode: github` or `Mode: local`) before this command writes anything.
 - **Current branch** — the injected `git rev-parse --abbrev-ref HEAD` output.
 
 ---
@@ -46,12 +59,13 @@ asking. This is the same boundary `design-interrogation.md` draws around `/grill
 - If `$ARGUMENTS` holds a token other than `committed-only` and `git rev-parse --verify <token>`
   succeeds, that token is the fixed point.
 - Otherwise deduce it, per the `standards-and-spec-review` grounding (Step 1): if the branch
-  matches `<issue#>-<kebab-title>` and an `epic/*` branch contains it
-  (`git branch --contains HEAD --list 'epic/*'`), that epic integration branch is the fixed
+  matches `<issue#>-<kebab-title>` — or, in local mode, `local-<n>-<kebab-title>` — and an
+  `epic/*` branch contains it (`git branch --contains HEAD --list 'epic/*'`, which also matches
+  a local epic's `epic/local-<n>-<slug>`), that epic integration branch is the fixed
   point — children are cut from the epic branch, so diffing against `main` would drag in every
   already-integrated sibling. Otherwise `main`.
-- **Always print the fixed point you picked**, so the user can correct it before anything
-  expensive runs.
+- **Always print the mode and the fixed point you picked**, so the user can correct it before
+  anything expensive runs — and before step 2 writes anything.
 
 ### 2 — Build the diff
 
@@ -131,12 +145,13 @@ sh .agents/scripts/run-review-agent.sh "<Spec prompt>"        # dispatch B
 Issue **both calls in a single message** so they actually run concurrently. Each is an
 independent process with its own wall-clock cap, and each one's stdout **is** that axis's report.
 
-The script sources `.agents/parallel.config`, resolves `REVIEW_AGENT_EXEC_CMD` (falling back to
-`AGENT_EXEC_CMD` when empty — never to "skip the review"), and appends the prompt as the final
-positional argument. The reviewer runs outside this session for one reason: **you wrote this
-code**. A reviewer running on your model inherits your blind spots, so the config deliberately
-allows a different model than the implementer's (ADR-0012). An in-session sub-agent gets a fresh
-*context* but not a fresh *model*, which is the weaker half of the guarantee.
+The script loads `.agents/harness.config` — from the main checkout, even when this session runs
+in a linked worktree — resolves `REVIEW_AGENT_EXEC_CMD` (falling back to `AGENT_EXEC_CMD` when
+empty — never to "skip the review"), and appends the prompt as the final positional argument.
+The reviewer runs outside this session for one reason: **you wrote this code**. A reviewer
+running on your model inherits your blind spots, so the config deliberately allows a different
+model than the implementer's (ADR-0012). An in-session sub-agent gets a fresh *context* but not a
+fresh *model*, which is the weaker half of the guarantee.
 
 #### Prepare the inputs before dispatching
 
@@ -145,19 +160,35 @@ to go find a source is a reviewer with an unbounded search space.
 
 ```sh
 sh .agents/scripts/build-corpus-pack.sh .worktrees/.corpus-pack.md          # Standards
-gh issue view <n> --repo <owner>/<repo> --json body -q .body > .worktrees/<branch>.issue.md
+# Spec — the issue body; exactly one of the two, by mode:
+gh issue view <n> --repo <owner>/<repo> --json body -q .body > .worktrees/<branch>.issue.md   # GitHub mode
+cp .agents/plans/<local-issue-file> .worktrees/<branch>.issue.md                              # local mode
 ```
 
 - **Corpus pack** (ADR-0013) — the verbatim concatenation of every standards source. Hand it to
   the **Standards** dispatch as its complete standards sources, and **never** to the Spec one,
   whose sources are per-change. Axis isolation is blindness between findings, never exclusivity
   over sources (ADR-0008).
-- **Issue body** — fetch it with `gh`, not `mcp__github__issue_read`: the MCP tool returns the
+- **Issue body** — In GitHub mode, fetch it with `gh`, not `mcp__github__issue_read`: the MCP tool returns the
   body HTML-sanitized and deletes every `<...>` placeholder, silently corrupting paths and git
   commands in the very document the Spec axis reviews against. If the branch resolves to no
   issue, say so and let the Spec dispatch work from the plan alone.
+  In local mode, resolve the local issue by the local precedence in
+  `.agents/rules/issue-resolution.md` (`sh .agents/scripts/local-issues.sh find local-<n>`)
+  and copy the file verbatim with `cp`, giving its root-relative `.agents/plans/` path — no
+  `gh`, no MCP. The copy is the issue body **and** the linked plan at once: name it once, as
+  the issue body, and say it is a copy of `<path>`, so the Spec axis does not read the same
+  text twice. If its header carries `> Epic: #local-<m>`, also name the epic's plan file
+  (`local-issues.sh find local-<m>`) — it scopes what this child owns and is already on
+  disk. If no local issue resolves, say so and let the Spec dispatch work from whatever spec
+  path the user names, or report "no spec available".
 - **Plan and design spec** — the linked `.agents/plans/` file, and any `.agents/specs/` file it
-  or the issue references. Pass paths; they are already on disk.
+  or the issue references. Pass paths; they are already on disk. In local mode the local issue
+  file is the linked plan (above). Still pass any `.agents/specs/` file it references.
+- **Evidence** — `.agents/evidence/<id>/evidence.md` and the screenshots beside it, if the
+  file exists, for the **Spec** dispatch only (`.agents/rules/evidence.md` › Reviewing).
+  Say in the Spec prompt that every finding on it is a judgement call; when the file is
+  absent, say that instead. `<id>` is the issue number, or `local-<n>` in local mode.
 - **The diff** — the file written in step 2, for **both** axes.
 
 #### What both prompts must carry
@@ -177,8 +208,9 @@ per-axis sources, both prompts state:
 - that **every source it needs is already on disk at the named paths**: it must not use GitHub
   tools and must not go looking for sources it was not given. The reviewer may well *have* GitHub
   reachable — a CLI that registers the MCP server from `opencode.json` or `.mcp.json` gets it via
-  `.agents/scripts/run-github-mcp.sh`, which sources `.env` itself. Reaching for it is what turns
-  a bounded review into an open-ended hunt;
+  `.agents/scripts/run-github-mcp.sh`, which itself reads only `GITHUB_TOKEN` (from the
+  environment, `.env.mcp`, `.env.local` or `.env`). Reaching for it is what turns a bounded
+  review into an open-ended hunt;
 - that this is a **non-interactive run**: it must never stop to ask. If something cannot be
   resolved, note it in the report and continue;
 - that its **entire final message is the report**, saved verbatim, under 400 words — without a
@@ -191,6 +223,7 @@ per-axis sources, both prompts state:
 | `0` | report on stdout | use it |
 | `124` | exceeded `REVIEW_TIMEOUT` and was killed | report that axis as **timed out**, say so at the gate, and offer to re-run it with a larger `REVIEW_TIMEOUT`. Never present a timed-out axis as a pass |
 | `3` / `4` | no reviewer configured / CLI not on `PATH` | fall back (below) |
+| `5` | the harness config was refused — an un-renamed `.agents/parallel.config`, or a `USE_GITHUB` that is neither `true` nor `false` | relay its stderr verbatim (it names the fix) and stop the gate. Do **not** fall back: the fix is the user's, and an in-session review would only hide it. The work is not done until the review runs (S11) |
 | other | the reviewer failed | surface its stderr; treat the axis as unreviewed, not as a pass |
 
 Because the axes are separate processes, one can time out while the other returns a full report.
@@ -222,6 +255,14 @@ until an agentic review has seen it* (S11 in
   ```
 
   A count is not a rerank. There is no combined verdict, by design.
+- Below the gate line, name the evidence on one line — never inside either report, and
+  never in the count:
+
+  ```
+  **Evidence:** `.agents/evidence/<id>/evidence.md` — UI: <n screenshot(s) | Not applicable | Not captured — <reason>> · Backend: <…> · Database: <…>
+  ```
+
+  or `**Evidence:** none recorded`. The user can open the screenshots before deciding.
 - If `N > 0`, **pre-select rework** and list each hard violation's reason. A **judgement call**
   pre-selects nothing — you weigh it yourself. (Severity definitions:
   `.agents/ubiquitous-language-scaffold.md` › Branch review.)
@@ -234,6 +275,9 @@ until an agentic review has seen it* (S11 in
   the same way the runner re-dispatches the child's own agent rather than a stranger.
 - Input: the user's written feedback (if any) plus the full aggregated report.
 - Working tree only. No commits, no pushes, no GitHub writes.
+- After the rework edits, capture the evidence again, as `/execute-issue` Phase 2 step 5a
+  describes, replacing the files in `.agents/evidence/<id>/` — before rebuilding the diff
+  and re-dispatching. The reviewer must see evidence for the code it reviews.
 - After each rework round, **return to step 3 with fresh dispatches** — including rebuilding the
   diff file from step 2, which the rework just invalidated — and re-present the gate. A rework can
   break something the previous round passed; skipping the re-review is how that regression
@@ -278,6 +322,7 @@ until an agentic review has seen it* (S11 in
   > Fixed point: `<fixed-point>`
   > Comparison: working tree (`git diff $(git merge-base <fixed-point> HEAD)`) | committed only (`git diff <fixed-point>...HEAD`)
   > Reviewer: `<the REVIEW_AGENT_EXEC_CMD used, or "in-session sub-agents (fallback)">`
+  > Evidence: <the evidence.md path, or "none recorded">
   ```
 
 ### 7 — Close out
@@ -298,8 +343,10 @@ user wants the report on it, point them at `/comment-issue`; after an approved r
 - **The comparison form follows what is under review** — working tree by default, three-dot
   under `committed-only`. Never review an empty diff.
 - **Working tree only:** never commit, push, or **write** to GitHub; reading the branch's issue
-  is expected. The intent-to-add in step 2 is the single index mutation, and it stages no
-  content.
+  is expected. In local mode the issue is read from `.agents/plans/`, and nothing touches
+  GitHub or the remote. The intent-to-add in step 2 is the single index mutation, and it stages
+  no content.
+- **State the mode first.** On `Mode: refused`, stop before step 1.
 - **The reviewer runs under `REVIEW_AGENT_EXEC_CMD`**, dispatched through
   `.agents/scripts/run-review-agent.sh` — a different model from the implementer's whenever the
   config says so (ADR-0012). In-session sub-agents are the stated fallback, never the default.

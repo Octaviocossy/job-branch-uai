@@ -14,10 +14,14 @@ moment it is written.
 
 `$ARGUMENTS` is **optional** — a description of what the next session will focus on; tailor the
 summary toward it. Two reserved tokens: `with-github` (give the child GitHub MCP access — off by
-default, see step 7) and `skip confirm` (launch without the pre-launch review, step 8).
+default, see step 7; refused in local mode, see step 0) and `skip confirm` (launch without the
+pre-launch review, step 8).
 
 ## Context injected by the wrapper
 
+- **Harness mode** — the injected `sh .agents/scripts/harness-mode.sh` output: `Mode: github`,
+  `Mode: local` or `Mode: refused`, then a `Remote:` line (or, when refused, a `Reason:` line).
+  Read by step 0.
 - **Current branch** — the injected `git rev-parse --abbrev-ref HEAD` output. The input to issue
   resolution (step 2).
 - **Working tree state** — the injected `git status --short` output. The child inherits this exact
@@ -80,6 +84,27 @@ OpenCode `/handoff` is a *written* handoff, not a *launched* one.
 
 ## Instructions
 
+### 0 — Read the harness mode
+
+Read the injected harness mode before anything else and state it in one line ("Harness mode:
+local"). Always say *local mode* or *GitHub mode* in full — this command's own "default" and
+`with-github` launches are not harness modes.
+
+- **`Mode: refused`** — stop. Relay the `Reason:` line verbatim and launch nothing; the harness
+  config has to be fixed first (`.agents/rules/local-mode.md`).
+- **`Mode: local` and `$ARGUMENTS` contains `with-github`** — stop and refuse, with this message:
+
+  > `/handoff with-github` refused — local mode is on (`USE_GITHUB=false` in
+  > `.agents/harness.config`), and local mode forbids GitHub access to every harness command
+  > (S22). Set `USE_GITHUB=true` in `.agents/harness.config` to hand off with GitHub, or re-run
+  > `/handoff` without `with-github` for a sandboxed child. No agent was launched.
+
+  Do not draft the summary, do not run the launcher, and do not fall back to the sandboxed
+  launch on your own: the user asked for a capability the mode forbids, and silently dropping
+  it would hand off a child that cannot do what they meant it to.
+- **Otherwise** — continue at step 1. Without `with-github`, local mode changes nothing here:
+  the child is launched sandboxed, exactly as in GitHub mode.
+
 ### 1 — Refuse if a design interrogation is unfinished
 
 If this conversation contains an in-flight `/grill` — a round emitted and not fully answered, or a
@@ -111,8 +136,16 @@ Identify what already exists so the summary can point at it instead of restating
    command makes **no GitHub calls at all**; it names `#N` so the child (or the user) can fetch it.
    If the branch yields no numeric token, record "no issue resolves from this branch" and move on —
    never fuzzy-match, never ask, never create.
+
+   **In local mode** resolve through the local-mode precedence in
+   `.agents/rules/issue-resolution.md` instead, step 1 only: for a `local-<n>-<slug>` branch run
+   `sh .agents/scripts/local-issues.sh find local-<n>`. Never parse a bare number in local mode.
+   Exit 0 → the printed path is the local issue; exit 1 → "no issue resolves from this branch";
+   exit 2 → report the clashing paths. Same narrowing as above: never fall through to the "ask"
+   step, never create.
 2. **Plan** — from the injected `ls .agents/plans/`, the file whose header carries `> Issue: #N`
-   (`.agents/rules/plan-creation.md`). Read only enough to confirm the match.
+   (`.agents/rules/plan-creation.md`). Read only enough to confirm the match. In local mode the
+   local issue *is* the plan: the path `find` printed.
 3. **Spec** — from the injected `ls .agents/specs/`, the settled design spec this work descends
    from, if any.
 4. **ADRs** — any `.agents/adr/NNNN-slug.md` raised or relied on during this conversation. You
@@ -175,6 +208,14 @@ that will fail on first use.
 The default mode's omissions are deliberate, and they mirror the split the parallel runner already
 uses: headless children do the work, the session agent does GitHub.
 
+**In local mode** the rows naming `/execute-issue`, `/ship-note` and `/comment-issue` change, and
+the sandbox note above does not apply: those commands run on the local issue — a plan file — with
+no GitHub, so the sandboxed child can use them. Point it at the path `find` printed in step 2.
+`/execute-issue` on the local issue, with the same explicit stop-at-Phase-1-and-wait instruction
+as the `with-github` column; `/ship-note` appends a `## Ship Note` section to the plan file;
+`/comment-issue` appends a `## Comment` section. Say nothing that implies they cannot fetch the
+issue body or need GitHub. The GitHub-mode wording in the table stands for GitHub mode.
+
 The `/execute-issue` recommendation to **wait** at Phase 1 is likewise deliberate. The parallel
 runner pre-approves Phase 1 because its children cannot be resumed; a background child *can* be, so
 waiting is the safer default.
@@ -185,8 +226,8 @@ The summary becomes a **shell command argument**. It lands in shell history and 
 table, where `ps auxww` exposes it to every local process — not just to the child. Treat it as
 public.
 
-- Never inline the **value** of anything from `.env` / `.env.local`. Name the variable
-  (`GITHUB_TOKEN`) and the file path; never the value.
+- Never inline the **value** of anything from `.env` / `.env.local` / `.env.mcp`. Name the
+  variable (`GITHUB_TOKEN`) and the file path; never the value.
 - Never paste raw `git diff`, log, or MCP-server output that could carry a credential.
 - Strip personally identifying information.
 
@@ -212,7 +253,8 @@ Pick the launcher from the `## Launcher` table and honor all three argument-orde
 OpenCode, skip to printing (see that section). On Claude Code, default to the **sandboxed** form.
 
 **Why sandboxed is the default.** The child starts in this project directory, so by default it
-would load `.mcp.json` → `.agents/scripts/run-github-mcp.sh`, which sources `.env` and exports
+would load `.mcp.json` → `.agents/scripts/run-github-mcp.sh`, which reads only `GITHUB_TOKEN`
+(from the environment, `.env.mcp`, `.env.local` or `.env`) and exports it as
 `GITHUB_PERSONAL_ACCESS_TOKEN`. That grants full GitHub MCP **write** access — closing issues,
 editing bodies and labels, opening, updating, and **merging** pull requests, pushing and deleting
 files. It also **inverts** the security position in `parallel-orchestration.md` › Adapter Contract,
@@ -243,6 +285,17 @@ verbatim into the summary's `**Boundaries**` section:
 These are prose in a prompt, not an enforced capability boundary — which is exactly why the
 sandboxed mode is the default and this one is opt-in.
 
+**In local mode** (the sandboxed launch — step 0 has already refused `with-github`), write these
+boundaries verbatim into the summary's `**Boundaries**` section:
+
+- **Nothing leaves this machine.** Never run `git push`, `git fetch`, `git pull`, `git ls-remote`
+  or `git push --delete`, and never call a GitHub tool or `gh`. Local mode forbids it for every
+  harness command (S22).
+- **Never invoke `/grill`,** and never start `/execute-epic` or `/spec` unattended.
+
+The sandbox removes the GitHub token, not the git remote, so this is prose in a prompt too: it
+cannot be left to the sandbox.
+
 ### 8 — Confirm before launching
 
 Unless `$ARGUMENTS` contains `skip confirm`, print and wait for explicit confirmation:
@@ -250,8 +303,9 @@ Unless `$ARGUMENTS` contains `skip confirm`, print and wait for explicit confirm
 - The child's **`--name`**.
 - The **full summary**, verbatim — it *is* the prompt, so the user must read it, not a précis.
 - The **exact launcher command** that will run.
-- **Capabilities:** the working directory; whether GitHub MCP is sandboxed (default) or inherited
-  (`with-github`); the permission mode.
+- **Capabilities:** the working directory; the harness mode (local mode or GitHub mode); whether
+  GitHub MCP is sandboxed (default) or inherited (`with-github`, GitHub mode only); the
+  permission mode.
 - **Redactions applied**, or "none needed."
 - **Duplicate-job warning:** if the injected `claude agents --json` contains a `background` entry
   whose `cwd` equals this project root, say so by name and warn that launching a second child puts
@@ -284,7 +338,8 @@ to the user:
 - **Never hand off an unfinished `/grill`.** Refuse, don't degrade. The failure mode is silent
   fabrication of decisions (`design-interrogation.md` › Interactive-Only Boundary).
 - **GitHub is off by default.** `with-github` is opt-in, flagged at confirmation, and constrained by
-  the Boundaries block. Never pass `--dangerously-skip-permissions` in either mode.
+  the Boundaries block. In local mode it is refused outright (step 0, S22). Never pass
+  `--dangerously-skip-permissions` in either mode.
 - **Honor all three argument-order invariants.** `claude --bg --name` first, `--strict-mcp-config`
   after `--mcp-config`, `--` before the summary. Each has a concrete failure mode; see `## Launcher`.
 - **`--name` is mandatory.** It is the only handle the user has on the job.
@@ -306,7 +361,7 @@ Different axes: one is **continuity over time**, the other is **parallelism over
 | Children | exactly one | N, one per child issue, capped by `PARALLEL_MAX_CONCURRENCY` |
 | Seeded from | this conversation's live state | a GitHub issue body / plan file |
 | Isolation | **none** — same cwd, same working tree | one git worktree per child |
-| GitHub access | off by default; `with-github` to opt in | none — token never sourced |
+| GitHub access | off by default; `with-github` to opt in, refused in local mode | none — token never sourced |
 | Permissions | normal prompting | `--dangerously-skip-permissions` |
 | Commits / pushes | the child's own, under supervision | the runner's; the agent never commits |
 | Integration | none | auto-merge into the epic branch, single writer |

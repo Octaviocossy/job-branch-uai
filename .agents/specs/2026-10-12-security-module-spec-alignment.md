@@ -24,13 +24,13 @@ project treats as its source of truth, and record the document's own contradicti
 | 6 | Does the evaluations module (iteration D) enter? | No; the matrix only has to be able to host its permissions | The module does not exist in code; it gets its own design |
 | 7 | What does the glossary cite as domain source? | v8.0 with its section numbers, for the whole glossary | Follows from 1 |
 | 8 | Are Formulario and Modulo nodes of the Composite? | No: associated classes outside the tree — `Accion *—1 Formulario *—1 Modulo` | 20.1 and 18.10 fill 19.13's gap; reverses epic #18 (#20) |
-| 9 | Code names or spec names? | The spec's literal names | So the code reads name for name against the class diagram (ADR-0023) |
+| 9 | Code names or spec names? | The spec's literal names | So the code reads name for name against the class diagram (ADR-0101) |
 | 10 | Where does the matrix live? | Persisted and shared: `componentes` (self-referencing parent, `tipo`, `nombre`, `descripcion`, `codigoAccion`, Formulario reference), `formularios`, `modulos`, and a join holding each Persona's 1..* roots | 19.13's association, 19.14's `findArbolByPersona` and 20.1's tables; sharing avoids a copy of every group per Persona |
 | 11 | Is the session an entity? | Yes: persisted Sesion (`tokenJWT`, `fechaEmision`, `fechaExpiracion`); every authenticated request needs a live Sesion; the Sesion initializes the ContextoSeguridad | 20.1's table, 19.1's creation and 18.10's initialization; enables logout and revocation |
 | 12 | Which Usuario methods from 19.13? | A domain entity Usuario with `autenticar(password)` (through a hashing port) and `incrementarIntentos()`, orchestrated by `LoginUseCase` | `pertenece()`, `tiene()` and `evaluaPermisos()` are association names drawn as `void` methods: errata |
 | 13 | Which role holds which actions? | The CU actors, strictly: Recruiter — pipeline (CU-02, 06, 07, 08, 09) and follow-up (CU-13); Postulante — CV profiles (CU-16); both — analytics (CU-10, 11), recruiter contact (CU-12), account | The user chose "only as the PDF says" |
 | 14 | Does the web show only what is allowed? | Yes: menu sections and action buttons filtered by `permisos`, through a static route → `codigoAccion` map; the server still enforces | RF_Core_14 step 6 |
-| 15 | Is the alignment rule an ADR? | Yes: precedence project-wide, literal names in security and identity | Passes the three-part test (ADR-0023) |
+| 15 | Is the alignment rule an ADR? | Yes: precedence project-wide, literal names in security and identity | Passes the three-part test (ADR-0101) |
 | 16 | How is the Recruiter side of the pipeline handled? | Separate `/grill` and epic. This work grants the Recruiter its CU actions; the Postulante keeps its current grants until that epic removes them | The app never loses its pipeline and the end state is the same |
 | 17 | How far do literal names reach? | Every class and attribute 19.13 draws: `User` → `Usuario` (in `apps/api`, `@repo/models` and `apps/web`), `displayName` → `nombreCompleto` (column, API, web), `UserRepository` → `ListaUsuarios`, `agregarHijo` → `agregar` plus `remover`. Tables keep the snake_case plural convention with spec names (`usuarios`, `sesiones`, `componentes`, `formularios`, `modulos`); use cases and controllers keep the `apps/api` architecture | `AuthService` and `PermisoService` are sequence-diagram participants, not 19.13 classes |
 | 18 | What does the Factory do once the matrix is persisted? | One factory per role (Postulante, Recruiter, Administrador) defines the role's default tree: it seeds the shared groups when missing and hands a newly registered Persona its root. Runtime trees are loaded from the database | Keeps the project's mandatory Factory pattern with a real job; the PDF draws no factory, so this is no contradiction |
@@ -117,7 +117,7 @@ Recorded for v8.0's next version (decision 4). The code follows the governing fi
   grants. It gets its own `/grill` and epic.
 - Account lockout on `intentosFallidos`; the spec only counts attempts.
 - Literal renames outside security and identity (`Application` → `RamaAplicacion`,
-  `CvVersion` → `VersionPerfil`, …); ADR-0023 confines literal names to this scope.
+  `CvVersion` → `VersionPerfil`, …); ADR-0101 confines literal names to this scope.
 - Renaming use cases and controllers after the sequence diagrams' services (`AuthService`,
   `PermisoService`) or the adapters after 19.14's DAOs.
 - Creating Acciones, Formularios or Modulos at runtime; they are seed data.
@@ -127,7 +127,7 @@ Recorded for v8.0's next version (decision 4). The code follows the governing fi
 ## Glossary Changes
 
 - `.agents/ubiquitous-language.md` — domain source re-pointed to v8.0 and its section numbers, and
-  the naming convention now states the security and identity exception (ADR-0023). Identity and
+  the naming convention now states the security and identity exception (ADR-0101). Identity and
   access: **User** renamed **Usuario** (stores no role; `autenticar`, `incrementarIntentos`),
   **Persona** has three subtypes, new **Administrador**, **Sesion** and **ListaUsuarios**.
   Permission matrix area rewritten for a persisted, shared Composite: **ComponentePermiso**
@@ -145,7 +145,7 @@ Recorded for v8.0's next version (decision 4). The code follows the governing fi
 
 ## ADRs Raised
 
-- `.agents/adr/0023-code-follows-the-spec-class-diagram-first.md` — The code follows the spec, class
+- `.agents/adr/0101-code-follows-the-spec-class-diagram-first.md` — The code follows the spec, class
   diagram first.
 
 ## Residual Unknowns

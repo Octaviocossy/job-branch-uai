@@ -42,7 +42,7 @@ Zod-schema package. The Drizzle `usuarios` table in `apps/api/src/database/schem
 that schema's shape. See `.agents/ubiquitous-language.md` (repo root) for the canonical entity
 definitions and their aliases-to-avoid. In the security and identity scope the code uses the
 academic spec's names literally (`Usuario`, `ListaUsuarios`, `nombreCompleto`, `agregar`/
-`remover`) — ADR-0023.
+`remover`) — ADR-0101.
 
 Feature modules live under `src/modules/`, one per bounded concern:
 
@@ -55,6 +55,8 @@ Feature modules live under `src/modules/`, one per bounded concern:
 - `security` — the persisted permission matrix: Composite (`ComponentePermiso`,
   `GrupoPermisos`, `Accion`), one `MatrizPermisosFactory` per role, the seed catalog
   `domain/catalogo-matriz.ts`, the boot/seed sync, and the Administrador's matrix endpoints.
+- `chat` — the messages between the Postulante and the Recruiter of a branch.
+- `backup` — database backup and restore (Administrador only), plus a daily automatic backup.
 - `cv-versions`, `branches`, `analytics`, `followup`, `health`.
 
 `modules/persona/` follows the same use-case layout as every other module

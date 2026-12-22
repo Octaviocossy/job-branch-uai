@@ -113,6 +113,15 @@ How to verify the plan was implemented correctly:
 - [ ] Lint passes
 - [ ] Manual smoke test steps if applicable
 
+### Expected evidence
+
+What the implementer captures before the review (`.agents/rules/evidence.md` › Expected
+evidence).
+
+- **UI:** `<URL>` — <what must be visible> — covers <criterion>. At most 3 lines. Or `None`.
+- **Backend:** `<test or call>` — expected return <…>. Or `None`.
+- **Database:** <the tables that change>. Or `None`.
+
 ## Open Questions
 
 List anything unresolved that needs user input before or during implementation. If none, write "None."
@@ -130,14 +139,22 @@ List anything unresolved that needs user input before or during implementation. 
 6. **No vague steps** — "set up the service" is not a valid step. "Create `src/services/foo.service.ts` exporting `foo_service.get(signal?: AbortSignal)`" is.
 7. **Flag blockers** — if a step depends on user input, an env var, or an external action, call it out explicitly.
 8. **Update the status** — when starting or completing the plan, update the `Status` field.
+9. **Announce the evidence** — end Validation Criteria with `### Expected evidence`
+   (`.agents/rules/evidence.md` › Expected evidence). Read `.agents/evidence-recipe.md` first
+   and announce only what it can capture. A plan that changes no UI, backend or database
+   writes `None` on all three lines.
 
 ---
 
 ## Workflow
 
-1. **Draft** — Create the plan file, present it to the user for review.
-2. **Approve** — User confirms or requests changes. Update status to `approved`.
-3. **Implement** — Execute steps in order. Update status to `in-progress`.
-4. **Complete** — All validation criteria pass. Update status to `completed`.
+1. **Draft** — Create the plan file.
+2. **Plan review** — A plan review checks the draft on the Code and Business axes. `/planning`,
+   `/create-issue` and `/spec-breakdown` run it, and `skip plan-review` at the call site is the
+   only exception (S23).
+3. **Approve** — Present the plan to the user, who confirms or requests changes. Update status to
+   `approved`.
+4. **Implement** — Execute steps in order. Update status to `in-progress`.
+5. **Complete** — All validation criteria pass. Update status to `completed`.
 
 If the plan is abandoned or superseded, update status to `abandoned` and note why.

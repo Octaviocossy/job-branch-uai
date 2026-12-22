@@ -2,6 +2,9 @@
 description: Hand this conversation off to a fresh background agent that picks up the work immediately
 ---
 
+Harness mode (local mode refuses `with-github` — step 0):
+!`sh .agents/scripts/harness-mode.sh`
+
 Current branch:
 !`git rev-parse --abbrev-ref HEAD`
 

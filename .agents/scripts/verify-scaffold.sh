@@ -486,6 +486,27 @@ else
   pass "CLAUDE.md is absent — reported by section 1, skipped here"
 fi
 
+# ---- 15. The per-machine harness config is gitignored ----
+# .agents/harness.config holds per-machine knobs — USE_GITHUB among them (ADR-0023) — and must
+# never be committed. .gitignore is project-owned, so the sync never adds the line for a project
+# whose .gitignore predates the rename from .agents/parallel.config (local-mode spec, decision 14).
+# A warning, not a failure: a missing ignore line is not yet a leak, and the fix is a one-line
+# edit only the project may make. `git check-ignore` answers for a path that does not exist, so
+# the check holds before the file is ever created; it reports a TRACKED path as not ignored,
+# whatever .gitignore says, so that case is told apart first. Outside a git work tree there is
+# nothing to commit the file into.
+section "Harness config"
+hc=.agents/harness.config
+if ! command -v git >/dev/null 2>&1 || ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  pass "not a git work tree — skipped"
+elif git ls-files --error-unmatch "$hc" >/dev/null 2>&1; then
+  warn "$hc is tracked by git — it is per-machine: git rm --cached $hc, and list it in .gitignore"
+elif git check-ignore -q "$hc" 2>/dev/null; then
+  pass "$hc is gitignored"
+else
+  warn "$hc is not gitignored — add a line reading $hc to .gitignore"
+fi
+
 # ---- Summary ----
 section "Summary"
 if [ "$FAILS" -eq 0 ]; then

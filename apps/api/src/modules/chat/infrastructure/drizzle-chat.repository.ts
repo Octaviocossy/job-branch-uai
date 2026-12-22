@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Message, SendMessageInput } from "@repo/models";
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import {
@@ -21,12 +21,6 @@ export class DrizzleChatRepository implements ChatRepository {
     applicationId: string,
     userId: string,
   ): Promise<Message[] | null> {
-    /*
-     * El chat solamente puede ser consultado por:
-     *
-     * 1. El postulante dueño de la application.
-     * 2. El recruiter asignado a esa application.
-     */
     const [application] = await this.db
       .select({ id: applications.id })
       .from(applications)
@@ -53,6 +47,18 @@ export class DrizzleChatRepository implements ChatRepository {
       return [];
     }
 
+    // Marca como leídos los mensajes recibidos de la otra parte que aún no tienen `leidoAt`
+    await this.db
+      .update(mensajes)
+      .set({ leidoAt: new Date() })
+      .where(
+        and(
+          eq(mensajes.conversacionId, conversacion.id),
+          ne(mensajes.usuarioId, userId),
+          isNull(mensajes.leidoAt),
+        ),
+      );
+
     const rows = await this.db
       .select()
       .from(mensajes)
@@ -68,12 +74,6 @@ export class DrizzleChatRepository implements ChatRepository {
     input: SendMessageInput,
   ): Promise<Message | null> {
     return this.db.transaction(async (tx) => {
-      /*
-       * Para enviar mensajes aplicamos exactamente
-       * la misma autorización:
-       *
-       * postulante OR recruiter asignado.
-       */
       const [application] = await tx
         .select({ id: applications.id })
         .from(applications)
@@ -91,18 +91,11 @@ export class DrizzleChatRepository implements ChatRepository {
         return null;
       }
 
-      /*
-       * Buscamos la conversación asociada a la application.
-       */
       let [conversacion] = await tx
         .select()
         .from(conversaciones)
         .where(eq(conversaciones.applicationId, applicationId));
 
-      /*
-       * Si todavía no existe una conversación,
-       * el primer mensaje la crea.
-       */
       if (!conversacion) {
         [conversacion] = await tx
           .insert(conversaciones)
@@ -118,12 +111,6 @@ export class DrizzleChatRepository implements ChatRepository {
         );
       }
 
-      /*
-       * usuarioId viene del JWT.
-       *
-       * Nunca permitimos que el frontend decida
-       * qué usuario está enviando el mensaje.
-       */
       const [created] = await tx
         .insert(mensajes)
         .values({

@@ -12,7 +12,8 @@ commands, adapted to how each agent discovers skills.
 .claude/skills/<name>              # relative symlink -> ../../.agents/skills/<name>
 ```
 
-There is no `.opencode/skills/` entry: OpenCode reads `.agents/skills/` natively.
+There is no `.opencode/skills/` entry: OpenCode reads `.agents/skills/` natively. Nor is
+there a `.cursor/` one: Cursor does too.
 
 ## Why a symlink rather than a wrapper
 
@@ -23,8 +24,11 @@ That premise does not hold for skills:
 |---|---|---|
 | **Claude Code** | no | **yes** — project skills; follows symlinks and loads the target once |
 | **OpenCode** | **yes** — native | yes — Claude-compatible path |
+| **Cursor** (reader only) | **yes** — native | yes — compatibility path |
 
-So one real file serves both agents, and drift becomes impossible rather than merely detectable.
+So one real file serves every agent, and drift becomes impossible rather than merely detectable.
+Cursor is a reader only: it loads skills and `AGENTS.md`, but no command wrapper exists for it,
+and slash commands stay Claude Code and OpenCode (`command-creation.md`).
 The reasoning and the rejected alternatives are in
 `.agents/adr/0001-skills-canonical-in-agents-skills.md`.
 

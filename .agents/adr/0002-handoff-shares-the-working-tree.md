@@ -18,7 +18,8 @@ reports back.
 
 Without this opt-out the child would silently inherit full GitHub **write** access, because it
 starts in the project directory and loads `.mcp.json` → `.agents/scripts/run-github-mcp.sh`, which
-sources `.env`. That contradicts `parallel-orchestration.md` › Adapter Contract ("headless agents
-have no GitHub access by design"), which covers the runner but not a `--bg` child.
+reads only `GITHUB_TOKEN` (from the environment, `.env.mcp`, `.env.local` or `.env`). That
+contradicts `parallel-orchestration.md` › Adapter Contract ("headless agents have no GitHub
+access by design"), which covers the runner but not a `--bg` child.
 
 > Raised by: `/handoff` adoption, 2026-08-06. See `.agents/commands/handoff.md`.

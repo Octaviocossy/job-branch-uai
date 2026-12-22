@@ -61,7 +61,7 @@ export function CvVersionDialog({ version, onClose }: CvVersionDialogProps) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{version ? "Editar versión de CV" : "Nueva versión de CV"}</DialogTitle>
           <DialogDescription>{version ? "Cambiá los datos de esta versión de tu perfil." : "Crea una nueva versión de tu perfil para postular a nuevas ramas."}</DialogDescription>

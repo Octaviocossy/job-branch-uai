@@ -34,7 +34,7 @@ export function FeedbackDialog({ app, hito, onClose }: FeedbackDialogProps) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Feedback de la entrevista</DialogTitle>
           <DialogDescription>

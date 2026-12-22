@@ -62,6 +62,15 @@ describe("MobileNav", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("shows no way to the notifications to a session that may not open them", async () => {
+    vi.mocked(notificaciones_service.noLeidas).mockClear();
+    vi.mocked(auth_service.me).mockResolvedValue(okResult(sessionWith(ALL_POSTULANTE_CODES.filter((code) => code !== "notificacion.list"))));
+    renderWithClient(<MobileNav />);
+
+    await waitFor(() => expect(notificaciones_service.noLeidas).toHaveBeenCalled());
+    await expect(screen.findByRole("link", { name: "3 sin leer" })).rejects.toThrow();
+  });
+
   it("opens the menu with the sections of the session", async () => {
     const { menu } = await openMenu();
 

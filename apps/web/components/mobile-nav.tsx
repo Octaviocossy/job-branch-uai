@@ -5,6 +5,7 @@ import { Menu } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Logo, SidebarContent, UnreadBadge } from "@/components/sidebar-content";
+import { codigoParaRuta } from "@/config/permissions.config";
 import { useNoLeidas } from "@/hooks/use-no-leidas";
 import { usePermissions } from "@/hooks/use-permissions";
 import { cn } from "@/utilities/tailwind.utility";
@@ -14,13 +15,15 @@ export function MobileNav() {
   const [open, setOpen] = useState(false);
   const { can } = usePermissions();
   const noLeidas = useNoLeidas(can("notificacion.countUnread"));
+  const codigo = codigoParaRuta("/notificaciones");
+  const verAviso = noLeidas > 0 && codigo !== undefined && can(codigo);
   const close = () => setOpen(false);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border bg-sidebar px-4 md:hidden">
         <Logo />
-        {noLeidas > 0 && (
+        {verAviso && (
           <Link href="/notificaciones" className="ml-auto py-2 pl-2">
             <UnreadBadge count={noLeidas} />
           </Link>
@@ -29,7 +32,7 @@ export function MobileNav() {
           aria-label="Abrir menú"
           className={cn(
             "flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-            noLeidas === 0 && "ml-auto",
+            !verAviso && "ml-auto",
           )}
         >
           <Menu className="h-5 w-5" />

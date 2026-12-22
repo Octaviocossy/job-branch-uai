@@ -42,6 +42,7 @@ const modulosPorClave = {
   ALERTAS: new Modulo("65f83945-8a21-4b27-a7a2-1821aad4b09d", "Alertas"),
   NOTIFICACIONES: new Modulo("802c26cf-0a99-4d88-bbae-780c017c40da", "Notificaciones"),
   ADMINISTRACION: new Modulo("2ba23030-23da-4bca-a5db-39c1fcded489", "Administración"),
+  EVALUACIONES: new Modulo("f044b0af-83de-4096-9e4c-8481e02da854", "Evaluaciones y tests"),
 };
 
 // Formularios: a screen or form of a Modulo.
@@ -68,6 +69,13 @@ const formulariosPorClave = {
   RESPALDOS: new Formulario("e08a649d-489b-4904-a3b1-d33493b85f2f", "Respaldos", modulosPorClave.ADMINISTRACION.id),
   MIS_DATOS: new Formulario("27d00415-96c6-4724-8f23-db1ac0d70e0a", "Mis datos", modulosPorClave.CUENTA.id),
   RAMAS_ADMIN: new Formulario("0ea5efba-1228-4f45-aedb-5f0bb2ab14b5", "Ramas", modulosPorClave.ADMINISTRACION.id),
+  BANCO_TESTS: new Formulario("e6b7a6c2-b9ba-4e75-a3fe-054302df5eeb", "Banco de tests", modulosPorClave.EVALUACIONES.id),
+  EDITOR_PLANTILLA: new Formulario("5b9f77ee-2532-43dd-91d1-54869d1ba957", "Editor de plantilla", modulosPorClave.EVALUACIONES.id),
+  EVALUACIONES: new Formulario("99f94782-3227-497b-bdfe-3198e3ac54ae", "Evaluaciones", modulosPorClave.EVALUACIONES.id),
+  ASIGNAR_EVALUACION: new Formulario("720d67e5-ceb1-4775-aefd-18a93538c5ef", "Asignar evaluación", modulosPorClave.EVALUACIONES.id),
+  RENDIR_EVALUACION: new Formulario("239ff648-ebf2-4331-98fb-d031d5070758", "Rendir evaluación", modulosPorClave.EVALUACIONES.id),
+  CORRECCION_EVALUACION: new Formulario("40f29dc5-f5e4-4450-a1be-85e7a709b891", "Corrección de evaluación", modulosPorClave.EVALUACIONES.id),
+  RESULTADO_EVALUACION: new Formulario("3c9f763f-3c28-4d6a-a908-f91760369707", "Resultado de evaluación", modulosPorClave.EVALUACIONES.id),
 };
 
 export const MODULOS: readonly Modulo[] = Object.values(modulosPorClave);
@@ -90,6 +98,13 @@ export const GRUPOS = {
   PIPELINE_ARCHIVAR: { id: "f7879bb9-3eab-4300-8794-6407e3c84de5", nombre: "Archivar rama", descripcion: "CU-09", padreId: PIPELINE_ID },
   // Under Pipeline so every Persona that already holds that root gets the chat.
   PIPELINE_CHAT: { id: "8f35393c-2f72-4b12-81c3-13b511464e90", nombre: "Mensajes", descripcion: "Chat of an application branch", padreId: PIPELINE_ID },
+  // Under Pipeline too: both parties of a branch read its evaluations.
+  PIPELINE_EVALUACIONES: {
+    id: "fc9ad591-9ec8-4bd0-b971-2319020f4bcc",
+    nombre: "Evaluaciones",
+    descripcion: "Evaluations of an application branch (CU-22–CU-24)",
+    padreId: PIPELINE_ID,
+  },
   PERFILES: { id: "2ca7ffcb-a3c5-416a-975b-1639f66e7fd2", nombre: "Perfiles CV", descripcion: "CU-16", padreId: null },
   ANALITICA: { id: "8bc531b5-160d-48e2-96c6-9ffe202a2d8d", nombre: "Analítica", descripcion: "CU-10, CU-11", padreId: null },
   SEGUIMIENTO: { id: "90c270d4-827c-40f2-8641-bc4de0bfb298", nombre: "Seguimiento", descripcion: "CU-13", padreId: null },
@@ -103,9 +118,17 @@ export const GRUPOS = {
   ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
   CONTACTO: { id: "d4105d16-7615-4a01-b3ee-5a6bd0dda3bd", nombre: "Datos de contacto", descripcion: "A Recruiter's own contact (CU-12)", padreId: null },
   ADMIN_RAMAS: { id: "cf30bf87-b5e9-4ab9-8c08-9ec92c860eb8", nombre: "Administración de ramas", descripcion: "Reassignment and reactivation (CU-09, CU-12)", padreId: null },
+  EVALUACIONES: {
+    id: "a7774703-cf9a-4d44-bebc-05e9168df97a",
+    nombre: "Evaluaciones técnicas",
+    descripcion: "Test bank, assignment and correction (CU-21, CU-22, CU-24)",
+    padreId: null,
+  },
+  // A root of its own: only Postulantes take a test.
+  RENDICION: { id: "fae5c6d8-3c8e-4808-9597-6e153ba10034", nombre: "Rendición de evaluaciones", descripcion: "Take an assigned test (CU-23)", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 77 in all. */
+/** One Accion per protected endpoint, 97 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -360,6 +383,104 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "recruiter.list", nombre: "Listar reclutadores", formularioId: formulariosPorClave.RAMAS_ADMIN.id, grupoPorDefecto: GRUPOS.ADMIN_RAMAS.id, cu: ["CU-12"] },
   { codigoAccion: "persona.viewOwn", nombre: "Ver datos propios", formularioId: formulariosPorClave.MIS_DATOS.id, grupoPorDefecto: GRUPOS.CONTACTO.id, cu: ["CU-12"] },
   { codigoAccion: "persona.updateOwn", nombre: "Editar datos propios", formularioId: formulariosPorClave.MIS_DATOS.id, grupoPorDefecto: GRUPOS.CONTACTO.id, cu: ["CU-12"] },
+  { codigoAccion: "plantilla.list", nombre: "Listar plantillas", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.view", nombre: "Ver plantilla", formularioId: formulariosPorClave.EDITOR_PLANTILLA.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.create", nombre: "Crear plantilla", formularioId: formulariosPorClave.EDITOR_PLANTILLA.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.update", nombre: "Editar plantilla", formularioId: formulariosPorClave.EDITOR_PLANTILLA.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  {
+    codigoAccion: "plantilla.publish",
+    nombre: "Publicar plantilla",
+    formularioId: formulariosPorClave.EDITOR_PLANTILLA.id,
+    grupoPorDefecto: GRUPOS.EVALUACIONES.id,
+    cu: ["CU-21"],
+  },
+  { codigoAccion: "plantilla.derive", nombre: "Derivar versión", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.archive", nombre: "Archivar plantilla", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.discard", nombre: "Descartar borrador", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  {
+    codigoAccion: "evaluacion.list",
+    nombre: "Listar evaluaciones",
+    formularioId: formulariosPorClave.EVALUACIONES.id,
+    grupoPorDefecto: GRUPOS.PIPELINE_EVALUACIONES.id,
+    cu: ["CU-22", "CU-23", "CU-24"],
+  },
+  {
+    codigoAccion: "evaluacion.view",
+    nombre: "Ver evaluación",
+    formularioId: formulariosPorClave.EVALUACIONES.id,
+    grupoPorDefecto: GRUPOS.PIPELINE_EVALUACIONES.id,
+    cu: ["CU-22", "CU-23", "CU-24"],
+  },
+  {
+    codigoAccion: "evaluacion.listPlantillas",
+    nombre: "Elegir plantilla",
+    formularioId: formulariosPorClave.ASIGNAR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.EVALUACIONES.id,
+    cu: ["CU-22"],
+  },
+  {
+    codigoAccion: "evaluacion.assign",
+    nombre: "Asignar evaluación",
+    formularioId: formulariosPorClave.ASIGNAR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.EVALUACIONES.id,
+    cu: ["CU-22"],
+  },
+  {
+    codigoAccion: "evaluacion.start",
+    nombre: "Iniciar evaluación",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
+  },
+  {
+    codigoAccion: "evaluacion.viewAttempt",
+    nombre: "Ver intento",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
+  },
+  {
+    codigoAccion: "evaluacion.answer",
+    nombre: "Guardar respuesta",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
+  },
+  {
+    codigoAccion: "evaluacion.submit",
+    nombre: "Entregar evaluación",
+    formularioId: formulariosPorClave.RENDIR_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.RENDICION.id,
+    cu: ["CU-23"],
+  },
+  {
+    codigoAccion: "evaluacion.viewCorrection",
+    nombre: "Ver corrección",
+    formularioId: formulariosPorClave.CORRECCION_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.EVALUACIONES.id,
+    cu: ["CU-24"],
+  },
+  {
+    codigoAccion: "evaluacion.correct",
+    nombre: "Calificar ítem",
+    formularioId: formulariosPorClave.CORRECCION_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.EVALUACIONES.id,
+    cu: ["CU-24"],
+  },
+  {
+    codigoAccion: "evaluacion.issueVerdict",
+    nombre: "Emitir veredicto",
+    formularioId: formulariosPorClave.CORRECCION_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.EVALUACIONES.id,
+    cu: ["CU-24"],
+  },
+  {
+    codigoAccion: "evaluacion.viewResult",
+    nombre: "Ver resultado",
+    formularioId: formulariosPorClave.RESULTADO_EVALUACION.id,
+    grupoPorDefecto: GRUPOS.PIPELINE_EVALUACIONES.id,
+    cu: ["CU-25"],
+  },
 ];
 
 const TODOS_LOS_GRUPOS: readonly GrupoDefinicion[] = Object.values(GRUPOS);

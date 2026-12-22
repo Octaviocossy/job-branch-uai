@@ -120,6 +120,62 @@
       "when": 1797922533920,
       "tag": "0016_feedback_drop_comentarios",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797953807720,
+      "tag": "0017_plantillas_test",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797953811664,
+      "tag": "0018_otorgar_evaluaciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797957689875,
+      "tag": "0019_evaluaciones_tecnicas",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797959752020,
+      "tag": "0020_recordatorio_de_evaluacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797960756080,
+      "tag": "0021_respuestas_candidato",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797960756946,
+      "tag": "0022_otorgar_rendicion",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797961841434,
+      "tag": "0023_correcciones_manuales",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797962689659,
+      "tag": "0024_resultados_tecnologia",
+      "breakpoints": true
     }
   ]
 }

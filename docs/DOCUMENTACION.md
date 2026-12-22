@@ -35,8 +35,8 @@ vacancy.
 
 The project started as an academic deliverable (Parcial N2, Software Engineering, UAI): it covers
 functional requirements RF01–RF16, business rules BR-1 to BR-11, use cases CU1–CU16 and the
-domain's state machines. Later work added vacancy publications, alerts and notifications. The
-project's canonical domain glossary is
+domain's state machines. Later work added vacancy publications, alerts and notifications, and then
+technical evaluations (RF21–RF25). The project's canonical domain glossary is
 [`.agents/ubiquitous-language.md`](../.agents/ubiquitous-language.md).
 
 ### Functional modules
@@ -46,8 +46,9 @@ project's canonical domain glossary is
 | Profile repository | Versioned CVs with their cover letter: create, edit, upload, open, archive, unarchive and choose the "Output Profile". The file and the letter are stored encrypted | RF01, RF16 |
 | Branch management | Life cycle of an application: create, clone, record Hitos, archive; an `Administrador` reassigns and reactivates. Who works on a branch depends on its kind | RF02, RF03, RF07, RF08, RF09 |
 | Feedback | One post-mortem per interview Hito: two scores, strengths, weaknesses, a verdict and missing skills. Written once, its texts stored encrypted | RF04 |
-| Analytics | ROI per CV version, technology heatmap, conversion funnel, sources and skill gaps, over the caller's own processes or those assigned to them | RF06, RF10, RF11 |
+| Analytics | ROI per CV version, technology heatmap, conversion funnel, sources and skill gaps, over the caller's own processes or those assigned to them; corrected technical evaluations feed the ROI, the heatmap and the gaps | RF06, RF10, RF11, RF25 |
 | Follow-up (anti-ghosting) | Reminders for processes without activity, listed to whoever works on each one, with e-mail templates per role | RF05, RF12, RF13 |
+| Technical evaluations | A bank of versioned test templates that every `Recruiter` shares; assigning one to a published branch with a deadline; a single timed attempt; automatic correction of multiple choice and manual correction of code; the verdict and the result per technology, which feeds the analytics | RF21–RF25 (CU-21 to CU-25) |
 | Publications | Life cycle of the vacancies a `Recruiter` publishes; the listing of published vacancies, applying to one and adding a candidate | RF_Core_26 (CU-26) |
 | Alerts | A `Postulante`'s subscriptions to vacancies by technology, modality and seniority | RF_Core_27 (CU-27) |
 | Notifications | Notification center, in-app and e-mail delivery, preferences | RF_Core_28, 29, 30 (CU-28, 29, 30) |
@@ -110,7 +111,7 @@ recruiter and no state
 ([ADR-0104](../.agents/adr/0104-external-and-published-vacancies-share-one-table.md)). The first
 publication emits `vacante.publicada`, and the `notificaciones` module notifies, once, every
 `Postulante` with a matching active `Suscripcion`. That module also listens to the changes of a
-branch, the chat messages and the follow-up reminders. Each event is stored as one `Notificacion`
+branch, the chat messages, the follow-up reminders and the technical evaluations. Each event is stored as one `Notificacion`
 per recipient, and `ServicioNotificaciones` delivers it with the **Strategy** pattern:
 `EstrategiaInApp`, always, and `EstrategiaEmail`, if the `PreferenciaNotificacion` asks for it. A
 failed e-mail is retried and does not change the notification.
@@ -156,7 +157,9 @@ Security is spread over four modules of `apps/api/src/modules/` plus two cross-c
 | `common/` | `PermissionsGuard`, the `@RequiereAccion` and `@ContextoActual` decorators, and the endpoint audit |
 
 The job search itself lives in `modules/branches/`, `modules/cv-versions/`, `modules/followup/`,
-`modules/analytics/` and `modules/chat/`. `modules/publicaciones/` gathers vacancies and alerts,
+`modules/analytics/` and `modules/chat/`. `modules/evaluaciones/` holds the test bank and the
+evaluations, with one class per state of an `EvaluacionTecnica` (the **State** pattern, described in
+[`patrones-de-diseno.md`](./patrones-de-diseno.md)). `modules/publicaciones/` gathers vacancies and alerts,
 `modules/notificaciones/` the notification center, its preferences, its channels and the WebSocket
 that updates the unread count, and `modules/backup/` copies and restores the database.
 
@@ -185,10 +188,10 @@ mandatory design patterns of the project and applies requirement **RF15** ("hier
 matrix") together with use case **CU15**: the `Sesion` initializes its `ContextoSeguridad` when it
 starts (the Composite tree of its `Persona`) and the `Administrador` manages the matrix.
 
-### 2.1 Encryption of CVs and Feedback
+### 2.1 Encryption of CVs, Feedback and corrections
 
-The API encrypts a CV file, its cover letter and the free text of a Feedback (strengths,
-weaknesses and verdict) before writing them, with AES-256-GCM
+The API encrypts a CV file, its cover letter, the free text of a Feedback (strengths,
+weaknesses and verdict) and the observations of a `CorreccionManual` before writing them, with AES-256-GCM
 (`apps/api/src/shared/crypto/cipher.ts`) and a 32-byte key read from `ENCRYPTION_KEY`, which has no
 default: the API does not start without it. Each value carries its own random initialization
 vector and authentication tag, so a value that was altered, or written with another key, fails to
@@ -200,8 +203,8 @@ The application encrypts, rather than the database or the disk, so that the data
 in a database dump and in the project's own JSON backups
 ([ADR-0102](../.agents/adr/0102-cv-and-feedback-are-encrypted-by-the-application.md)). Three
 consequences follow: losing the key loses the data, backups included; the scores and missing skills
-of a Feedback stay in clear, because analytics reads them; and an encrypted column cannot be
-searched or filtered in SQL.
+of a Feedback stay in clear, because analytics reads them, and so do the answers and scores of an
+evaluation; and an encrypted column cannot be searched or filtered in SQL.
 
 ---
 
@@ -744,9 +747,9 @@ The factories are plain classes (not `@Injectable`) so that the seed script can 
 
 ### 4.3 Who uses the factories
 
-**Seed catalog — `.../domain/catalogo-matriz.ts`.** Pure data defining 9 `Modulo`s (Cuenta,
+**Seed catalog — `.../domain/catalogo-matriz.ts`.** Pure data defining 10 `Modulo`s (Cuenta,
 Pipeline, Perfiles CV, Analítica, Seguimiento, Publicaciones, Alertas, Notificaciones,
-Administración), 22 `Formulario`s, 21 default groups and the `Accion`es (§1 says where their number is). Each `Accion` names its
+Administración, Evaluaciones y tests), 29 `Formulario`s, 24 default groups and the `Accion`es (§1 says where their number is). Each `Accion` names its
 `Formulario`, the group it is first seeded under (`grupoPorDefecto`) and the use cases it traces to
 (`cu`). Seven `Accion`es have an empty `cu`, because the specification has no use case for them:
 `chat.list`, `chat.send`, `chat.viewAttachment`, `backup.list`, `backup.create`, `backup.verify`
@@ -797,7 +800,8 @@ for (const { personaId, tipo } of personasSinRaices) {
 
 The last step is a safety net (rows written before the matrix existed, or by hand): it is not the
 usual way a `Persona` receives its roots. A default root added to a role later reaches the existing
-`Persona`s through a data migration that runs once (`0009` and `0013` in `apps/api/drizzle/`), so a
+`Persona`s through a data migration that runs once (`0009`, `0013`, `0018` and `0022` in
+`apps/api/drizzle/`), so a
 grant an `Administrador` removes afterwards stays removed. The sync refreshes the `nombre` and the
 `Formulario` of existing `Accion`es, but **never their parent group** — a change made by the
 `Administrador` survives a restart.
@@ -1074,8 +1078,8 @@ contradicts the governing one **is recorded as an erratum and never implemented*
 identity the code also takes the specification's names literally (`ListaUsuarios`,
 `nombreCompleto`, `agregar`/`remover`).
 
-Each list of errata for the next version of the document lives in one place only, and is not copied
-here:
+Each list of errata for the next version of the document is kept with the specification that found
+it. The two older lists are not copied here:
 
 - security (Figs. 18.9, 19.13, 20.1, 18.10, 19.1, 19.2 and 17.5), in the section "Errata for the
   Document" of the
@@ -1083,3 +1087,28 @@ here:
   written against the *Evaluación Parcial 1* edition of version 8.0;
 - the job-search domain, in the section of the same name of the
   [iteration 1 specification](../.agents/specs/2026-12-21-iteration-1-core-gaps.md#errata-for-the-document).
+- technical evaluations (RF21–RF25), in the section of the same name of the
+  [iteration 2 specification](../.agents/specs/2026-12-21-iteration-2-evaluations.md#errata-for-the-document).
+
+The list for technical evaluations is reproduced here in full. A "decision" is a row of that
+specification's table of settled decisions.
+
+| Where in the document | Erratum |
+|---|---|
+| RN-06 and Fig. 14.4 | They discard an attempt when `fechaLimite` passes during `EnCurso`, against RF23 and rule 4 of RF_Core_23 (decision 1) |
+| Fig. 14.4 | It archives only from `Corregida` and `Vencida`; it lacks closing a branch with an unfinished evaluation (decisions 6 and 22) |
+| RF_Core_24, rule 2 | It sends every code item to manual correction, even a blank one (decision 21) |
+| RF_Core_25, rule 5 and flow B | They foresee a verdict on an archived branch, which cannot happen once closing a branch cancels its evaluation |
+| Fig. 16.11 | It ties the deadline's `Recordatorio` to the Recruiter (decision 24) |
+| 19.20 and 20.2, `PlantillaTest` | There is no publication date, though Fig. 16.10 shows three states, and no link between the versions of one template |
+| 19.20 and 20.2 | They link an evaluation to one `HitoProceso`, while CU-22 to CU-24 register one per event |
+| 20.2 | It lacks `plantillaCodigo`, which 19.20 gives `PreguntaCodigo`; a link from the evaluation to its Postulante, which 19.20 draws, though the code reaches the Postulante through the branch; and a link from the `Recordatorio` to the evaluation |
+| 19.16 | It calls `buscarVigentesPorRama`, absent from `RepositorioEvaluaciones` in 19.20 |
+| 20.2 | It gives a template's technologies a table of their own, `PlantillaTecnologia`, where 19.20, which governs (ADR-0101), draws an attribute |
+| 19.20 | It stores `modalidad` in `PlantillaTest`, though the mix of its questions already says it: the code computes it |
+| 19.20 | It gives `RepositorioResultados` a `buscarPorPostulante` with no caller, because the analytics read through their own read repository |
+| 19.20 | It draws repositories that save without a lock. `guardar` is `agregar` and `modificar` in the code, `buscarVencidas` is `buscarPorCerrar`, and `buscarPendientesRevision` has no caller |
+| §12.4 | It names an approval threshold per technology that no figure models (decision 5) |
+| RF25 and RF_Core_25 | RF25 adjusts the ROI without giving a formula (decision 4), and RF_Core_25 reclassifies the heatmap without saying how (decision 26) |
+| Fig. 16.14 | It marks Node and API REST as "parciales", a category with no rule, though the same screen lists Node as a gap and API REST as approved |
+| Figs. 16.10 to 16.14 | They use technologies outside the catalog: SQL, CSS, API REST, Algoritmos (decision 20) |

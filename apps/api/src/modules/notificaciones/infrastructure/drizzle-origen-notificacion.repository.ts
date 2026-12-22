@@ -3,7 +3,7 @@ import type { TipoOrigen } from "@repo/models";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
-import { applications, empresas, mensajes, vacantes } from "../../../database/schema/index";
+import { applications, empresas, evaluacionesTecnicas, mensajes, vacantes } from "../../../database/schema/index";
 import type { DescripcionRama, OrigenNotificacionRepository } from "../domain/origen-notificacion.repository";
 
 @Injectable()
@@ -18,7 +18,9 @@ export class DrizzleOrigenNotificacionRepository implements OrigenNotificacionRe
     }
 
     if (tipoOrigen === "Evaluacion") {
-      return false;
+      const [evaluacion] = await this.db.select({ id: evaluacionesTecnicas.id }).from(evaluacionesTecnicas).where(eq(evaluacionesTecnicas.id, idOrigen));
+
+      return evaluacion !== undefined;
     }
 
     const [rama] = await this.db.select({ id: applications.id }).from(applications).where(eq(applications.id, idOrigen));
@@ -36,8 +38,15 @@ export class DrizzleOrigenNotificacionRepository implements OrigenNotificacionRe
       return vacante !== undefined;
     }
 
+    // Its parties keep reading an evaluation after its branch is archived: that is where they learn what became of it.
     if (tipoOrigen === "Evaluacion") {
-      return false;
+      const [evaluacion] = await this.db
+        .select({ id: evaluacionesTecnicas.id })
+        .from(evaluacionesTecnicas)
+        .innerJoin(applications, eq(evaluacionesTecnicas.ramaId, applications.id))
+        .where(and(eq(evaluacionesTecnicas.id, idOrigen), or(eq(applications.usuarioId, usuarioId), eq(applications.recruiterUsuarioId, usuarioId))));
+
+      return evaluacion !== undefined;
     }
 
     const [rama] = await this.db

@@ -5,7 +5,7 @@ describe("preferenciasPorDefecto", () => {
   it("enables every tipo of the role in the app and none by email", () => {
     const preferencias = preferenciasPorDefecto("postulante");
 
-    expect(preferencias).toHaveLength(5);
+    expect(preferencias).toHaveLength(6);
     expect(preferencias.every((preferencia) => preferencia.habilitada && !preferencia.recibirEmail)).toBe(true);
   });
 
@@ -21,7 +21,7 @@ describe("resolverPreferencias", () => {
     const guardada = { tipo: "MENSAJE_RECIBIDO" as const, habilitada: false, recibirEmail: false, obligatoria: false };
     const resueltas = resolverPreferencias("recruiter", [guardada]);
 
-    expect(resueltas).toHaveLength(4);
+    expect(resueltas).toHaveLength(5);
     expect(resueltas.find((preferencia) => preferencia.tipo === "MENSAJE_RECIBIDO")?.habilitada).toBe(false);
     expect(resueltas.find((preferencia) => preferencia.tipo === "CAMBIO_ESTADO_RAMA")?.habilitada).toBe(true);
   });

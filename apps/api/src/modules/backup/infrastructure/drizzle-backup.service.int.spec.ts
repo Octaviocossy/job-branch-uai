@@ -121,6 +121,56 @@ describe("DrizzleBackupService", () => {
     });
     await db.insert(schema.preferenciasNotificacion).values({ usuarioId: usuario.id, tipo: "NUEVA_VACANTE", habilitada: false, recibirEmail: true, obligatoria: false });
 
+    const plantilla = await first(
+      db
+        .insert(schema.plantillasTest)
+        .values({
+          titulo: "Backend",
+          tecnologias: ["Node.js"],
+          duracionMinutos: 45,
+          puntajeAprobacion: 60,
+          version: "1.0",
+          activa: true,
+          fechaPublicacion: new Date("2026-12-01T12:00:00Z"),
+          familiaId: RAIZ,
+        })
+        .returning(),
+    );
+    const pregunta = await first(
+      db
+        .insert(schema.preguntas)
+        .values({ plantillaId: plantilla.id, tipo: "codigo", enunciado: "Debounce", puntaje: 100, orden: 0, lenguaje: "TypeScript", rubrica: "Rubrica" })
+        .returning(),
+    );
+    await db.insert(schema.opcionesRespuesta).values({ preguntaId: pregunta.id, texto: "Una", esCorrecta: true, orden: 0 });
+    const evaluacion = await first(
+      db
+        .insert(schema.evaluacionesTecnicas)
+        .values({
+          ramaId: application.id,
+          plantillaId: plantilla.id,
+          recruiterUsuarioId: usuario.id,
+          fechaAsignacion: new Date("2026-12-02T12:00:00Z"),
+          fechaLimite: new Date("2027-01-01T00:00:00Z"),
+          estado: "Corregida",
+          puntajeMaximo: 100,
+          puntajeObtenido: 70,
+          aprobada: true,
+        })
+        .returning(),
+    );
+    const respuesta = await first(
+      db
+        .insert(schema.respuestasCandidato)
+        .values({ evaluacionId: evaluacion.id, preguntaId: pregunta.id, contenido: "codigo", fechaRespuesta: new Date("2026-12-02T13:00:00Z") })
+        .returning(),
+    );
+    await db
+      .insert(schema.correccionesManuales)
+      .values({ respuestaId: respuesta.id, evaluadorUsuarioId: usuario.id, fechaCorreccion: new Date("2026-12-02T14:00:00Z"), observaciones: "cifrado", puntajeAjustado: 70 });
+    await db.insert(schema.resultadosTecnologia).values({ evaluacionId: evaluacion.id, tecnologia: "Node.js", puntajeObtenido: 70, puntajeMaximo: 100, aprobada: true });
+    await db.insert(schema.recordatorios).values({ ramaId: application.id, fechaVencimiento: "2026-12-31", evaluacionId: evaluacion.id });
+
     mkdirSync(join(uploads, "chat", application.id), { recursive: true });
     writeFileSync(join(uploads, "chat", application.id, "adjunto.png"), "imagen");
 

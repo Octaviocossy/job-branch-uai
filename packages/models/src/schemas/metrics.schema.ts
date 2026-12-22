@@ -22,11 +22,16 @@ export const techHeatmapSchema = z.object({
   applications: z.number().int().nonnegative(),
   rejections: z.number().int().nonnegative(),
   advances: z.number().int().nonnegative(),
+  /** Measured, not inferred: one per corrected evaluation that scored the technology. */
+  testsPassed: z.number().int().nonnegative(),
+  testsFailed: z.number().int().nonnegative(),
 });
 
 export const skillGapSchema = z.object({
   skill: z.string().min(1),
   missingCount: z.number().int().nonnegative(),
+  /** Whether some Postulante's latest test of the skill was failed. */
+  measured: z.boolean(),
 });
 
 export const userStatsSchema = z.object({

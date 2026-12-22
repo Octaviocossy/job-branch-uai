@@ -1,5 +1,21 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Bell, Briefcase, Clock, FileText, FolderKanban, GitBranch, LayoutDashboard, Search, ShieldCheck, SlidersHorizontal, Target, UserRound } from "lucide-react";
+import {
+  BarChart3,
+  Bell,
+  Briefcase,
+  ClipboardCheck,
+  ClipboardList,
+  Clock,
+  FileText,
+  FolderKanban,
+  GitBranch,
+  LayoutDashboard,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Target,
+  UserRound,
+} from "lucide-react";
 
 /** Every screen and the codigoAccion its data needs (decision 14). Dynamic segments use `[param]`. */
 export const ROUTE_PERMISSIONS = [
@@ -12,6 +28,14 @@ export const ROUTE_PERMISSIONS = [
   { route: "/publicaciones", codigoAccion: "vacante.listOwn" },
   { route: "/publicaciones/nueva", codigoAccion: "vacante.create" },
   { route: "/publicaciones/[id]/editar", codigoAccion: "vacante.update" },
+  { route: "/plantillas", codigoAccion: "plantilla.list" },
+  { route: "/plantillas/nueva", codigoAccion: "plantilla.create" },
+  { route: "/plantillas/[id]", codigoAccion: "plantilla.view" },
+  { route: "/evaluaciones", codigoAccion: "evaluacion.list" },
+  { route: "/evaluaciones/[id]", codigoAccion: "evaluacion.view" },
+  { route: "/evaluaciones/[id]/rendir", codigoAccion: "evaluacion.viewAttempt" },
+  { route: "/evaluaciones/[id]/correccion", codigoAccion: "evaluacion.viewCorrection" },
+  { route: "/evaluaciones/[id]/resultado", codigoAccion: "evaluacion.viewResult" },
   { route: "/vacantes", codigoAccion: "vacante.list" },
   { route: "/vacantes/[id]", codigoAccion: "vacante.view" },
   { route: "/alertas", codigoAccion: "suscripcion.list" },
@@ -65,6 +89,20 @@ export const ACTION_PERMISSIONS = {
   reassignBranch: ["branch.reassign", "recruiter.list"], // the dialog lists who it can be assigned to
   reactivateBranch: ["branch.reactivate"],
   editMisDatos: ["persona.updateOwn"],
+  createPlantilla: ["plantilla.create"],
+  updatePlantilla: ["plantilla.update"],
+  publishPlantilla: ["plantilla.publish"],
+  derivePlantilla: ["plantilla.derive"],
+  archivePlantilla: ["plantilla.archive"],
+  discardPlantilla: ["plantilla.discard"],
+  viewEvaluaciones: ["evaluacion.list"],
+  assignEvaluacion: ["evaluacion.assign", "evaluacion.listPlantillas"], // the dialog lists the templates it assigns
+  takeEvaluacion: ["evaluacion.viewAttempt", "evaluacion.answer", "evaluacion.submit"],
+  startEvaluacion: ["evaluacion.start", "evaluacion.viewAttempt", "evaluacion.answer", "evaluacion.submit"], // starting opens the attempt
+  viewCorreccion: ["evaluacion.viewCorrection"],
+  correctEvaluacion: ["evaluacion.correct"],
+  issueVeredicto: ["evaluacion.issueVerdict"],
+  viewResultado: ["evaluacion.viewResult"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ActionKey = keyof typeof ACTION_PERMISSIONS;
@@ -81,7 +119,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/branches", icon: GitBranch, label: "Ramas" },
   { href: "/vacantes", icon: Search, label: "Vacantes" },
+  { href: "/evaluaciones", icon: ClipboardCheck, label: "Evaluaciones" },
   { href: "/publicaciones", icon: Briefcase, label: "Publicaciones" },
+  { href: "/plantillas", icon: ClipboardList, label: "Banco de Tests" },
   { href: "/analytics", icon: BarChart3, label: "Analítica" },
   { href: "/followup", icon: Clock, label: "Follow-up" },
   { href: "/profiles", icon: FileText, label: "Perfiles CV" },

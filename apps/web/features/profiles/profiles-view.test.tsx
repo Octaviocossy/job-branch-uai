@@ -158,6 +158,15 @@ describe("ProfilesView", () => {
     expect(screen.queryByText("ROI")).not.toBeInTheDocument();
   });
 
+  it("says, under the figures of a used version, that an approved test counts as an interview", async () => {
+    listar(disponible, sinUsar);
+
+    renderWithClient(<ProfilesView />);
+
+    expect((await tarjeta(disponible.name)).getByText("Un test aprobado cuenta como entrevista.")).toBeInTheDocument();
+    expect((await tarjeta(sinUsar.name)).queryByText("Un test aprobado cuenta como entrevista.")).not.toBeInTheDocument();
+  });
+
   it("offers the upload only on a version that no application uses", async () => {
     listar(disponible, sinUsar);
 

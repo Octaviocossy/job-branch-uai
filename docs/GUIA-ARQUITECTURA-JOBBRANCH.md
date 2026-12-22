@@ -2,7 +2,8 @@
 
 > Documento de estudio para las materias **Ingeniería de Software** y **Trabajo de Diploma**.
 > Guía original de **Ailén Rodríguez**, actualizada al 2026-12-22 para describir el código después de
-> la iteración 1 del equipo (épica #44) y los cambios del issue #57.
+> la iteración 1 del equipo (épica #44), los cambios del issue #57 y la iteración 2 (épica #60,
+> evaluaciones técnicas).
 >
 > **Cómo se verificó:** leyendo el código, sin ejecutar la aplicación, los tests ni la base de datos.
 > Lo que dice **(sin verificar)** viene de la versión anterior o de otro documento y no se comprobó.
@@ -27,9 +28,7 @@
 | Nunca se borra nada | Se borran suscripciones, borradores de vacante, grupos de permisos y, en un restore, todo |
 | `vacantes` sin estado | Ciclo de vida completo en la clase `Vacante` |
 | 11 transacciones | Más de veinte bloques `db.transaction` |
-
-**Lo único grande que sigue sin construir:** el módulo de **evaluaciones técnicas** (Iteración D,
-RF21–RF25) y su **patrón State**. Está diseñado, no programado.
+| Evaluaciones técnicas y patrón State: diseñados, no programados | Implementados: módulo `evaluaciones` (RF21–RF25), con una clase por estado (Parte F bis) |
 
 ## Índice
 
@@ -39,6 +38,7 @@ RF21–RF25) y su **patrón State**. Está diseñado, no programado.
 - [Parte D — Modelo de dominio](#parte-d--modelo-de-dominio-objetos-y-sus-relaciones)
 - [Parte E — Análisis, seguimiento y el núcleo de ramas](#parte-e--análisis-seguimiento-y-el-núcleo-de-ramas)
 - [Parte F — Publicaciones y notificaciones](#parte-f--publicaciones-y-notificaciones)
+- [Parte F bis — Evaluaciones técnicas](#parte-f-bis--evaluaciones-técnicas)
 - [Parte G — Seguridad, chat, respaldos y lo no construido](#parte-g--seguridad-chat-respaldos-y-lo-no-construido)
 - [Parte H — Patrones de diseño aplicados](#parte-h--patrones-de-diseño-aplicados)
 - [Parte I — Manejo de datos y consistencia](#parte-i--manejo-de-datos-y-consistencia)
@@ -148,7 +148,7 @@ Componente (features/ o app/) → Hook (hooks/use-*.ts) → Service (services/*.
 
 ## A.5 Mapa de módulos
 
-Trece módulos en `apps/api/src/modules/`:
+Catorce módulos en `apps/api/src/modules/`:
 
 | Módulo | Qué hace | Requisitos (según la versión anterior y los specs) |
 |---|---|---|
@@ -161,6 +161,7 @@ Trece módulos en `apps/api/src/modules/`:
 | `followup` | Anti-ghosting | RF05, RF13 |
 | `publicaciones` | Vacantes publicadas y suscripciones | RF26, RF27 |
 | `notificaciones` | Centro de notificaciones | RF28–RF30 |
+| `evaluaciones` | Banco de tests y evaluaciones técnicas | RF21–RF25 |
 | `chat` | Mensajes por rama | fuera del alcance del documento que rige (ADR-0103) |
 | `backup` | Respaldo y restauración | no está en el documento (ADR-0103) |
 | `health` | Estado | — |
@@ -338,8 +339,12 @@ Rectángulo = tabla; PK = `id uuid` en casi todas; FK = referencia; CHECK y UNIQ
 | Notificacion y preferencia | clase `Notificacion` + esquemas | `notificaciones`, `preferencias_notificacion` | `notificaciones` |
 | Recordatorio | `recordatorioSchema` | `recordatorios` | `followup` |
 | Conversación y mensaje | `messageSchema` | `conversaciones`, `mensajes` | `chat` |
+| PlantillaTest, Pregunta, OpcionRespuesta | clases + `plantillaTestSchema` | `plantillas_test`, `preguntas`, `opciones_respuesta` | `evaluaciones` |
+| EvaluacionTecnica | clase `EvaluacionTecnica` + una clase por estado | `evaluaciones_tecnicas` | `evaluaciones` |
+| RespuestaCandidato, CorreccionManual | clases | `respuestas_candidato`, `correcciones_manuales` | `evaluaciones` |
+| ResultadoTecnologia | clase `ResultadoTecnologia` | `resultados_tecnologia` | `evaluaciones` |
 
-Son **20 tablas**.
+Son **27 tablas**.
 
 > **Ojo con la herencia de Persona.** `persona/domain/persona.ts` declara `Persona` abstracta con
 > `Recruiter`, `Postulante` y `Administrador`, pero **ningún archivo las importa**: lo que circula es
@@ -362,6 +367,13 @@ CvVersion 0..1 ──▶ Vacante           (snapshot_vacante_id)
 Application 1 ── 1..* Hito 1 ── 0..1 Feedback
 Application 1 ── 0..* Recordatorio
 Application 1 ── 0..1 Conversacion 1 ── 0..* Mensaje
+
+PlantillaTest 1 ── 0..* Pregunta 1 ── 0..* OpcionRespuesta   (opciones: solo opción múltiple)
+PlantillaTest 1 ── 0..* EvaluacionTecnica
+Application(publicada) 1 ── 0..* EvaluacionTecnica
+EvaluacionTecnica 1 ── 0..1 Recordatorio
+EvaluacionTecnica 1 ── 0..* RespuestaCandidato 1 ── 0..1 CorreccionManual
+EvaluacionTecnica 1 ── 0..* ResultadoTecnologia              (uno por tecnología)
 
 Persona * ── 1..* ComponentePermiso  (raíces; nunca cero)
 ComponentePermiso 0..1 ── 0..* ComponentePermiso   (un solo padre)
@@ -390,8 +402,9 @@ Accion * ── 1 Formulario * ── 1 Modulo
 | Suscripcion | `Activa ⇄ Pausada` (y se puede eliminar) | clase `Suscripcion` |
 | Notificacion | `Pendiente, Entregada, Leída, Archivada, Cancelada` | clase `Notificacion` |
 | Email de una notificación | `Pendiente, Enviado, Fallido, Omitido` (aparte del estado) | job de emails |
-| Recordatorio | `pendiente, notificado, resuelto` (**`notificado` nunca se escribe**) | `followup.utils.ts` |
-| EvaluacionTecnica | diseñada en el documento | **no construida** |
+| Recordatorio | `pendiente, notificado, resuelto` (`notificado` lo escribe el aviso de la fecha límite de una evaluación; el seguimiento no) | `followup.utils.ts`; `reclamarRecordatorios` |
+| PlantillaTest | Borrador, Activa, Archivada (`activa` más la fecha de publicación) | clase `PlantillaTest` |
+| EvaluacionTecnica | `Asignada, EnCurso, Entregada, CorreccionAutomatica, PendienteRevision, Corregida, Vencida, Archivada` | una clase por estado (patrón State) |
 
 **Sobre el orden de etapas:** no se impone. `PIPELINE_STAGES` es el orden de las columnas en pantalla;
 se puede pasar de `Enviado` directo a `Entrevista Técnica`. Lo único que se bloquea es escribir en una
@@ -433,10 +446,10 @@ cuentan. Las habilidades faltantes del Feedback solo se leen de ramas que quien 
 
 | Métrica | Fórmula real |
 |---|---|
-| Heatmap | Por tecnología: `applications`, `rejections` (estado `Rechazado`), `advances` (estado `Entrevista Técnica`, `RRHH` u `Oferta`). No distingue mayúsculas ni espacios en los extremos; muestra la primera forma escrita y cuenta una vez por rama. Se descartan las que no tienen ni avances ni rechazos, se ordena por rechazos y quedan 10 |
-| ROI | Por versión de CV **usada**: `entrevistas / aplicaciones`; entrevista = alcanzó `Entrevista Técnica`. Incluye el nombre del postulante. Orden descendente |
+| Heatmap | Por tecnología: `applications`, `rejections` (estado `Rechazado`), `advances` (estado `Entrevista Técnica`, `RRHH` u `Oferta`) y, aparte, `testsPassed` y `testsFailed` de las evaluaciones corregidas. No distingue mayúsculas ni espacios en los extremos; muestra la primera forma escrita y cuenta las ramas una vez. Se descartan las que no tienen avances, rechazos ni tests, se ordena por rechazos y quedan 10 |
+| ROI | Por versión de CV **usada**: `entrevistas / aplicaciones`; entrevista = alcanzó `Entrevista Técnica` o aprobó una evaluación, una vez por rama (`database/entrevista-obtenida.ts`, la misma condición en todas las pantallas). Incluye el nombre del postulante. Orden descendente |
 | Embudo | Etapas `Enviado, RRHH, Entrevista Técnica, Oferta`; una rama "alcanzó" una etapa si es su estado o el de algún hito |
-| Brechas | Unión de las habilidades faltantes del Feedback y las tecnologías de ramas rechazadas que se rechazan más de lo que avanzan. No distingue mayúsculas; cuenta una vez por rama |
+| Brechas | Unión de las habilidades faltantes del Feedback y las tecnologías de ramas rechazadas que se rechazan más de lo que avanzan. El último test de cada Postulante manda sobre ambas: si aprobó, no es brecha suya; si desaprobó, es brecha marcada como **medida** (`measured`). No distingue mayúsculas; cuenta una vez por rama |
 | Fuentes | Cantidad por `source` (sin dato: `Otro`) |
 | Totales | `roiGlobal = entrevistas / total` y la lista de brechas |
 
@@ -475,6 +488,8 @@ RecordatoriosJob  @Cron("0 8 * * *", America/Argentina/Buenos_Aires)
   inserten dos veces. No hay constraint UNIQUE porque una rama puede tener muchos recordatorios.
 - **Aviso único por período:** la clave del evento es `ramaId:lastUpdated`, así que aunque el job
   corra todos los días, se notifica una vez hasta que la rama se mueva.
+- **Evaluaciones:** asignar, entregar y corregir cuentan como actividad de la rama; un vencimiento no.
+  El seguimiento ignora los recordatorios que son de una evaluación.
 - **Plantillas:** `features/followup/followup-templates.ts`, distintas según a quién se escribe; se
   abren con `mailto:` en el programa de correo del usuario.
 
@@ -517,7 +532,7 @@ Administrador. Las automáticas y las de "Asignación de responsable" las leen a
 
 | Campo | Qué es |
 |---|---|
-| `tipo` | `Postulación, RRHH, Entrevista Técnica, Oferta, Candidato Rechazado, Archivo, Asignación de responsable, Reactivación` |
+| `tipo` | `Postulación, RRHH, Entrevista Técnica, Oferta, Candidato Rechazado, Archivo, Asignación de responsable, Reactivación` y los de una evaluación: `Evaluación asignada`, `entregada`, `corregida` y `vencida` |
 | `date` | Fecha de ejecución que elige quien registra |
 | `registradoEn` | Hora del servidor (`clock_timestamp()`); ordena la línea de tiempo |
 | `emisor` | Usuario, o `SYSTEM` si `autor_id` es null |
@@ -660,7 +675,8 @@ Algo pasa (caso de uso o job) → persiste → emite evento de dominio
 | `CAMBIO_ESTADO_RAMA` | `hito.created` (si cambió el estado), `branch.archived`, `branch.reassigned`, `branch.reactivated` | `CambioEstadoRamaListener` |
 | `RECORDATORIO_SEGUIMIENTO` | `recordatorio.pendiente` | `RecordatorioPendienteListener` |
 | `MENSAJE_RECIBIDO` | `mensaje.enviado` (sin el texto) | `MensajeEnviadoListener` |
-| `RESULTADO_EVALUACION` | **nadie**: no hay módulo de evaluaciones | — |
+| `EVALUACION_PENDIENTE` | `evaluacion.asignada`, `evaluacion.por-vencer` (al Postulante); `evaluacion.por-corregir` (al Recruiter) | `EvaluacionListener` |
+| `RESULTADO_EVALUACION` | `evaluacion.corregida` (a las partes, salvo quien dio el veredicto); `evaluacion.vencida` (al Recruiter) | `EvaluacionListener` |
 
 Además, `persona.created` crea las preferencias por defecto (`PersonaCreatedListener`).
 
@@ -695,7 +711,7 @@ export interface EstrategiaNotificacion {
 ## F.6 Preferencias y confiabilidad
 
 - Por defecto: habilitadas, sin email. El recordatorio de seguimiento del Recruiter es **obligatorio**.
-- Tipos por rol (`TIPOS_POR_ROL`): Postulante 5, Recruiter 4 (no recibe `NUEVA_VACANTE`),
+- Tipos por rol (`TIPOS_POR_ROL`): Postulante 6, Recruiter 5 (no recibe `NUEVA_VACANTE`),
   Administrador ninguno.
 - In-app es obligatorio; el email es una copia y su resultado no cambia el estado (invariante 23).
 - **Emails:** `EnviarEmailsPendientesUseCase`, lotes de 50, reintentos al minuto y a los 5 minutos; el
@@ -716,6 +732,85 @@ Endpoints: `GET /notificaciones`, `GET /notificaciones/no-leidas`, `POST /notifi
 `POST /notificaciones/:id/abrir`, `:id/no-leida`, `:id/archivar`; `GET` y `PUT
 /preferencias-notificacion`, `POST /preferencias-notificacion/restablecer`. Abrir marca como leída e
 informa si el destino es `accesible` para esa persona.
+
+---
+
+# Parte F bis — Evaluaciones técnicas
+
+## F bis.1 Qué hace
+
+Un Recruiter arma **plantillas de test** en un banco que comparten todos, y asigna una a una rama
+publicada con una fecha límite. El Postulante tiene **un solo intento cronometrado por el servidor**.
+La opción múltiple se corrige sola; el código **no se ejecuta**: lo puntúa el Recruiter responsable
+contra una rúbrica. El veredicto es inmutable y el resultado por tecnología alimenta las métricas.
+
+| Qué | Dónde (`modules/evaluaciones/`) |
+|---|---|
+| Banco de tests | `domain/plantilla-test.ts`, `pregunta.ts`; puerto `CatalogoPlantillas` |
+| Evaluación | `domain/evaluacion-tecnica.ts`, `respuesta-candidato.ts`, `correccion-manual.ts`; puerto `RepositorioEvaluaciones` |
+| Estados | `domain/estado-evaluacion.ts` (patrón State) |
+| Resultado por tecnología | `domain/resultado-tecnologia.ts`; puerto `RepositorioResultados` |
+| Job | `EvaluacionesJob`, cada minuto |
+| Endpoints | `/plantillas` y `/evaluaciones` (la tabla está en [`apps/api/README.md`](../apps/api/README.md)) |
+
+## F bis.2 Plantillas
+
+```
+Borrador ──publicar──▶ Activa ──archivar──▶ Archivada
+                         │ derivar (clonarVersion)
+                         └──▶ Borrador de la versión siguiente
+```
+
+- Publicar exige al menos una pregunta, al menos una tecnología y un corte no mayor que el total;
+  cada pregunta de opción múltiple, dos opciones o más y **una sola correcta**; cada una de código,
+  lenguaje y rúbrica.
+- Una plantilla **ya asignada no se edita**: se deriva una versión. Al publicarla se archiva la que
+  estaba activa (una sola activa por familia; lo garantiza un índice único parcial).
+- Las tecnologías salen del mismo catálogo que las Vacantes: se ofrecen las plantillas activas que
+  comparten al menos una con la vacante de la rama.
+
+## F bis.3 El ciclo de vida (patrón State)
+
+```
+Asignada → EnCurso → Entregada → CorreccionAutomatica → PendienteRevision → Corregida
+CorreccionAutomatica → Corregida       (no hay código respondido)
+Asignada → Vencida                     (pasó la fecha límite sin iniciarse)
+cualquier estado → Archivada           (se archiva la rama)
+cualquier estado sin terminar → Archivada   (la rama llega a Oferta o Rechazado)
+```
+
+- `EstadoEvaluacion` **rechaza por defecto** todas las transiciones, salvo archivar; cada estado
+  concreto redefine solo las suyas y devuelve el estado siguiente.
+- `EvaluacionTecnica` delega: `this.estadoActual = this.estadoActual.iniciar()`.
+- Si el tiempo se agota o pasa la fecha límite con la prueba en curso, **se entrega lo respondido**;
+  `Vencida` es solo para la que nunca se inició (invariante 18).
+- `ponerAlDia(rama, ahora)` es el único lugar que decide qué está vencido. Lo llaman el job y la
+  apertura de la evaluación.
+
+## F bis.4 Cómo se entera de que la rama se cerró (ADR-0106)
+
+`RamaCerradaListener` escucha `branch.archived` y `hito.created` (con estado terminal) y cancela las
+evaluaciones sin terminar. Como los eventos no se guardan, el job de cada minuto cancela lo que un
+evento perdido dejó, y cada operación verifica que la rama siga abierta. Se descartó hacerlo en la
+transacción de `branches` (las reglas quedarían en dos lugares) y confiar solo en el evento.
+
+## F bis.5 Hitos, avisos y recordatorio
+
+- Asignar, entregar, corregir y vencer agregan un **hito** a la rama que conserva su estado; el texto
+  lo leen las dos partes. No disparan el aviso de cambio de estado.
+- El **recordatorio** de la fecha límite (RF22) es una fila de `recordatorios` atada a la evaluación.
+  El job la reclama 24 horas antes, si la prueba no se inició, con un solo `UPDATE` que la pasa a
+  `notificado`: dos pasadas no pueden avisar dos veces.
+
+## F bis.6 Resultado y métricas (RF25)
+
+- Al emitirse el veredicto se suman los puntos por la tecnología de cada pregunta. Una tecnología se
+  aprueba con la **misma proporción** que exige la plantilla (60 de 100 → 60 % en cada una).
+- Solo una evaluación `Corregida` cambia métricas (invariante 20): una aprobada cuenta como
+  entrevista en el ROI, una vez por rama; el heatmap cuenta tests aprobados y desaprobados aparte; y
+  en el skill gap **lo medido pesa más** que un rechazo o un Feedback.
+- El Postulante ve puntaje, veredicto y resultado por tecnología, **nunca la clave**: ni la opción
+  correcta, ni la rúbrica, ni las observaciones (invariante 31).
 
 ---
 
@@ -774,13 +869,11 @@ transacción y tiene un backup automático a las 03:00 con rotación. Un restore
 
 | Tema | Estado |
 |---|---|
-| **Evaluaciones técnicas** (RF21–RF25) | Diseñadas: `PlantillaTest`, `Pregunta`, `EvaluacionTecnica`, `CorreccionManual`, etc. **No hay módulo, tablas ni pantallas** |
-| **Patrón State** | El documento lo usa para `EvaluacionTecnica` (una clase por estado). **No existe en el código** |
+| Ejecutar o corregir código automáticamente | No: lo puntúa una persona contra la rúbrica |
+| Recalificar un veredicto, segundo intento, anular o reprogramar una asignación | No |
 | Login federado | No |
 | Notificaciones push del navegador | No |
 | Pantalla de Empresas, exportar reportes, bloqueo de cuenta | No |
-
-El enum ya tiene `RESULTADO_EVALUACION`, pero nada lo emite.
 
 ---
 
@@ -794,6 +887,7 @@ El enum ya tiene `RESULTADO_EVALUACION`, pero nada lo emite.
 | Abstract Factory (obligatorio) | GoF creacional | `security/application/factories/` |
 | Template Method | GoF comportamiento | `MatrizPermisosFactoryBase` |
 | Strategy | GoF comportamiento | `notificaciones/application/estrategias/` |
+| State | GoF comportamiento | `evaluaciones/domain/estado-evaluacion.ts` |
 | Observer / eventos de dominio | GoF comportamiento | `domain/events/` + listeners |
 | Repository, puertos y adaptadores | Aplicación / arquitectura | `domain/*.repository.ts` + `infrastructure/` |
 | Caso de uso | Aplicación | `application/use-cases/` |
@@ -872,12 +966,14 @@ persistir.
 |---|---|---|
 | `user.created` | `RegisterUseCase` | `UserCreatedListener` (solo loguea) |
 | `persona.created` | `RegisterUseCase` | preferencias por defecto |
-| `hito.created` | `AddHitoUseCase`, `AgregarCandidatoUseCase`, `CloneBranchUseCase` | notificaciones; `HitoCreatedListener` solo loguea |
-| `branch.archived` | `ArchiveBranchUseCase` | notificaciones; `BranchArchivedListener` solo loguea |
+| `hito.created` | `AddHitoUseCase`, `AgregarCandidatoUseCase`, `CloneBranchUseCase` | notificaciones; `RamaCerradaListener` (evaluaciones); `HitoCreatedListener` solo loguea |
+| `branch.archived` | `ArchiveBranchUseCase` | notificaciones; `RamaCerradaListener`; `BranchArchivedListener` solo loguea |
 | `branch.reassigned`, `branch.reactivated` | `ReasignarRamaUseCase`, `ReactivarRamaUseCase` | notificaciones |
 | `vacante.publicada` | `CrearVacanteUseCase`, `ActualizarVacanteUseCase` | notificar suscriptores |
 | `mensaje.enviado` | `SendMessageUseCase` | notificar destinatario |
 | `recordatorio.pendiente` | job diario | notificar |
+| `evaluacion.asignada`, `evaluacion.por-vencer`, `evaluacion.vencida`, `evaluacion.por-corregir` | casos de uso de `evaluaciones` | `EvaluacionListener` (notificaciones) |
+| `evaluacion.corregida` | `PonerAlDiaUseCase` | `EvaluacionListener`; `EvaluacionCorregidaListener` guarda el resultado por tecnología |
 
 `PostularseUseCase` no emite evento.
 
@@ -909,18 +1005,26 @@ Una clase por acción, con `execute()`; no conoce HTTP ni SQL (salvo las excepci
 `PostularseUseCase`, `ReasignarRamaUseCase`, `EmitirNotificacionUseCase`. Algunos son muy finos
 (`PostularseUseCase` delega en el repositorio), y la regla `validarPostulacion` vive en el dominio.
 
-## H.7 Máquinas de estados (sin patrón State)
+## H.7 Máquinas de estados: con y sin patrón State
 
 | Dónde | Cómo |
 |---|---|
+| `EvaluacionTecnica` | **patrón State**: una clase por estado (`estado-evaluacion.ts`); la base rechaza y cada estado admite lo suyo |
 | `Vacante` | método por transición + `exigirEstado` (lanza error) |
 | `Notificacion` | método por transición + `pasar()` (ignora en silencio lo inválido) |
 | `Suscripcion` | `pausar` / `activar` |
 | Rama | `TERMINAL_STATUSES` y flag `archived`, revalidados en la transacción |
 
-**State** tendría una clase por estado que implementa la misma interfaz y el objeto delegaría en ella.
-Acá hay **condicionales con guardas**. Si te preguntan por State: está diseñado para evaluaciones, no
-implementado.
+**State** tiene un **contexto** (`EvaluacionTecnica`), un **estado abstracto** (`EstadoEvaluacion`) y
+**estados concretos**; el contexto delega y se queda con el estado que le devuelven. En las demás hay
+**condicionales con guardas**.
+
+**¿Por qué State ahí y no en `Vacante`?** La evaluación tiene ocho estados y muchas transiciones
+prohibidas; la Vacante tiene cinco y cada transición es un cambio de campo: una clase por estado
+agregaría código sin agregar reglas.
+
+**State vs Strategy:** la estructura se parece, pero en Strategy el que usa el objeto elige el
+algoritmo; en State los propios estados deciden cuál sigue.
 
 ## H.8 Otros patrones y técnicas
 
@@ -961,13 +1065,15 @@ implementado.
 | Persona | Persona con sus raíces; nunca sin permisos |
 | Grupos de permisos | Sin huérfanos |
 | Chat | Conversación y mensaje |
+| Asignar una evaluación | Evaluación, hito y recordatorio juntos |
+| Iniciar, responder, entregar, corregir | La evaluación, sus respuestas y los hitos, con la rama bloqueada |
 | Backup | Foto consistente y restauración completa |
 
 ## I.2 Tres técnicas de concurrencia (buena pregunta)
 
 | Técnica | Ejemplo |
 |---|---|
-| **Bloqueo pesimista** (`FOR UPDATE` / `FOR SHARE`) | vacante al postular, usuario al suscribirse, rama al hacer upsert de recordatorio, versión de CV al cambiar un campo congelado; al cargar feedback, la rama (`FOR SHARE`) |
+| **Bloqueo pesimista** (`FOR UPDATE` / `FOR SHARE`) | vacante al postular, usuario al suscribirse, rama al hacer upsert de recordatorio, versión de CV al cambiar un campo congelado; al cargar feedback, la rama (`FOR SHARE`); toda escritura de una evaluación bloquea primero su rama; toda escritura de una plantilla bloquea su familia |
 | **Condición en el UPDATE** (optimista) | hito solo si la rama sigue activa y no terminal; reasignar solo si sigue el mismo responsable; vacante solo si sigue en el estado leído |
 | **Restricción única** | feedback por hito, notificación por evento, conversación por rama |
 
@@ -977,6 +1083,9 @@ implementado.
   `componentes.codigo_accion`, `modulos.nombre`, `feedback.hito_id`,
   `conversaciones.application_id`, notificaciones `(usuario_id, tipo, clave_evento)`, preferencias
   `(usuario_id, tipo)`.
+- UNIQUE de evaluaciones: versión por familia de plantillas y una sola activa por familia; una
+  evaluación `Asignada` o `EnCurso` por rama y plantilla; una respuesta por pregunta; una corrección
+  por respuesta; un resultado por tecnología; un recordatorio por evaluación.
 - CHECK: `componentes_tipo_check`, `vacantes_publicada_check` (responsable y estado van juntos),
   `vacantes_empresa_check`.
 - PK compuesta en `persona_componentes`.
@@ -993,10 +1102,13 @@ implementado.
 | CV congelado si está en uso | `cv-versions` (`CV_EN_USO`) |
 | Máximo 5 suscripciones activas | `Suscripcion` dentro de la transacción |
 | Una notificación por evento | UNIQUE |
+| Un solo intento cronometrado | estados de la evaluación y la hora del servidor |
+| La clave no llega al Postulante | modelos de lectura sin la opción correcta ni la rúbrica |
+| Una rama cerrada no tiene evaluaciones sin terminar | listener, verificación en cada operación y job |
 | Archivar es borrado lógico | flag `archived`; CV `archivado`; sesiones vencen |
 
 **¿Se borra algo?** Sí, pero poco: suscripciones (con sus coincidencias), vacantes en borrador,
-grupos y raíces de permisos, adjuntos de chat de un envío fallido, backups viejos y, al restaurar, el
+borradores de plantilla, respuestas que el Postulante deja en blanco, grupos y raíces de permisos, adjuntos de chat de un envío fallido, backups viejos y, al restaurar, el
 contenido de las tablas. Ramas, hitos y feedback no se borran desde las funciones del producto.
 
 ## I.5 Consistencia en el frontend
@@ -1004,7 +1116,8 @@ contenido de las tablas. Ramas, hitos y feedback no se borran desde las funcione
 - TanStack Query: `staleTime` 30 s y `retry: false`. Axios **sí** reintenta hasta 3 veces con espera
   creciente ante errores de red y 408, 429 o 5xx.
 - Tras una mutación de rama, `invalidateBranchDependentQueries` refresca `["applications"]`,
-  `["cv-versions"]`, `["analytics","overview"]`, `["followup"]` y las de vacantes.
+  `["cv-versions"]`, `["analytics","overview"]`, `["followup"]`, las de vacantes y las de
+  evaluaciones.
 - Errores como `TResult`; un 401 borra el token y lleva a `/signin`.
 
 ---
@@ -1120,8 +1233,13 @@ forma del árbol.
 **Strategy:** `EstrategiaInApp` y `EstrategiaEmail`, misma interfaz (`aplica`, `entregar`), usadas por
 `ServicioNotificaciones`.
 
-**¿Dónde usan State?** En ningún lado. Está diseñado para las evaluaciones técnicas, que no se
-construyeron. Vacante y Notificación son máquinas de estados con guardas en la entidad.
+**¿Dónde usan State?** En el ciclo de vida de `EvaluacionTecnica`: una clase por estado, la base
+rechaza toda transición salvo archivar, y cada estado redefine las que admite. Vacante y Notificación
+son máquinas de estados con guardas en la entidad.
+
+**¿Por qué el módulo de evaluaciones escucha eventos en vez de que `branches` lo llame?** Para que el
+ciclo de vida viva en un solo lugar y `branches` no conozca las evaluaciones; un job cubre el evento
+perdido (ADR-0106).
 
 ### Ramas
 
@@ -1136,7 +1254,7 @@ construyeron. Vacante y Notificación son máquinas de estados con guardas en la
 ### Análisis y seguimiento
 
 **¿Cómo se calcula el ROI?** Entrevistas sobre aplicaciones, por versión de CV usada; entrevista =
-alcanzó `Entrevista Técnica`.
+alcanzó `Entrevista Técnica` o aprobó una evaluación, una sola vez por rama.
 
 **¿Hay un cron para el anti-ghosting?** Sí, diario a las 08:00 de Argentina. Antes era al abrir la
 pantalla.
@@ -1160,8 +1278,8 @@ sesión.
 
 **¿Cuándo rige un cambio de permisos?** Desde el siguiente login.
 
-**¿Qué se cifra?** Archivo del CV, carta y texto libre del Feedback, con AES-256-GCM desde la
-aplicación.
+**¿Qué se cifra?** Archivo del CV, carta, texto libre del Feedback y observaciones de la corrección
+de una evaluación, con AES-256-GCM desde la aplicación.
 
 ---
 
@@ -1170,12 +1288,12 @@ aplicación.
 | Tema | Documento | Código |
 |---|---|---|
 | Entidad Recruiter | Clase propia con email | Cuenta de usuario (publicada) o texto en la rama (externa) |
-| Recordatorio | pendiente / notificado / resuelto | `notificado` nunca se escribe |
+| Recordatorio | pendiente / notificado / resuelto, el de la evaluación para el Recruiter (fig. 16.11) | `notificado` solo lo escribe el aviso de la fecha límite, que recibe el Postulante |
 | Estado inicial de la rama | "Postulado" en RF02 | `Enviado`, como en los prototipos |
 | Login federado | GitHub y Google | Solo nativo |
 | Comunicación directa | Excluida (§3.2) | Hay chat (ADR-0103) |
 | Respaldos | No aparecen | Existen (ADR-0103) |
-| Evaluaciones y patrón State | RF21–RF25 | No construidos |
+| Evaluaciones | RN-06 descarta el intento si vence la fecha límite en curso | Se entrega lo respondido; el resto, en la [fe de erratas](./DOCUMENTACION.md#71-errata-in-the-academic-deliverable) |
 | `FeedbackPostmortem` | Sin puntaje cultural ni veredicto en las clases | Los tiene, como piden RF04 y CU-08 |
 | `HitoProceso` | Sin emisor ni observaciones en las clases | Los tiene, como pide RF08 |
 

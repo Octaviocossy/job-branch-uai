@@ -12,6 +12,9 @@ const conPrefijo = (...prefijos: string[]) => CODIGOS.filter((codigo) => prefijo
 /** The `branch.*` codes of the Administrador, who is party to no branch: neither party of one holds them. */
 const RAMAS_DEL_ADMINISTRADOR = ["branch.listAll", "branch.reassign", "branch.reactivate"];
 
+/** The `evaluacion.*` codes only a Postulante holds: taking a test. */
+const RENDICION = ["evaluacion.start", "evaluacion.viewAttempt", "evaluacion.answer", "evaluacion.submit"];
+
 /** The `branch.*` codes only a Recruiter holds: a Postulante opens their CV from their own versions. */
 const RAMAS_DEL_RECRUITER = ["branch.viewCv"];
 
@@ -65,15 +68,22 @@ describe("PostulanteMatrizFactory", () => {
       "analytics.",
       "vacante.view",
       "vacante.apply",
+      // Reading them and their result; assigning a test is the Recruiter's.
+      "evaluacion.view",
+      // Taking one.
+      "evaluacion.start",
+      "evaluacion.answer",
+      "evaluacion.submit",
       "suscripcion.",
       "notificacion.",
       "preferencia.",
     );
 
-    // The exact code: as a prefix it would also take the Recruiter's `vacante.listOwn`.
-    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RAMAS_DEL_RECRUITER];
+    // The exact codes: as prefixes they would also take the Recruiter's `vacante.listOwn`, `evaluacion.listPlantillas`
+    // and `evaluacion.viewCorrection`.
+    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RAMAS_DEL_RECRUITER, "evaluacion.viewCorrection"];
 
-    expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !ajenas.includes(codigo)), "vacante.list"].sort());
+    expect(accionesDe(factory)).toEqual([...esperadas.filter((codigo) => !ajenas.includes(codigo)), "vacante.list", "evaluacion.list"].sort());
   });
 
   it("holds no matrix-administration or usuario.* code", () => {
@@ -90,7 +100,7 @@ describe("PostulanteMatrizFactory", () => {
     expect(contexto.tienePermiso("security.createGroup")).toBe(false);
   });
 
-  it("has the nine default roots, in a stable order", () => {
+  it("has the ten default roots, in a stable order", () => {
     expect(factory.raicesPorDefecto()).toEqual(
       [
         GRUPOS.CUENTA,
@@ -102,6 +112,7 @@ describe("PostulanteMatrizFactory", () => {
         GRUPOS.POSTULACION,
         GRUPOS.ALERTAS,
         GRUPOS.NOTIFICACIONES,
+        GRUPOS.RENDICION,
       ].map((grupo) => grupo.id),
     );
   });
@@ -110,7 +121,7 @@ describe("PostulanteMatrizFactory", () => {
 describe("RecruiterMatrizFactory", () => {
   const factory = new RecruiterMatrizFactory(makeComponenteRepository());
 
-  it("holds every branch.* code but the Administrador's, every chat.*, followup.*, notificacion.*, preferencia.*, persona.*, postulante.* and vacante.* one but listing and applying, plus analytics and the account", () => {
+  it("holds every branch.* code but the Administrador's, every chat.*, followup.*, notificacion.*, preferencia.*, persona.*, postulante.*, plantilla.* and vacante.* one but listing and applying, plus analytics and the account", () => {
     const esperadas = conPrefijo(
       "auth.",
       "security.viewMatrix",
@@ -123,8 +134,11 @@ describe("RecruiterMatrizFactory", () => {
       "postulante.",
       "notificacion.",
       "preferencia.",
+      "plantilla.",
+      "evaluacion.",
     );
-    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, "vacante.list", "vacante.apply"];
+    // Taking a test is the Postulante's.
+    const ajenas = [...RAMAS_DEL_ADMINISTRADOR, ...RENDICION, "vacante.list", "vacante.apply"];
 
     expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => !ajenas.includes(codigo)).sort());
   });
@@ -158,6 +172,15 @@ describe("AdministradorMatrizFactory", () => {
     const ajenas = accionesDe(factory).filter((codigo) => /^(branch|chat|cv|followup|analytics)\./.test(codigo) && !RAMAS_DEL_ADMINISTRADOR.includes(codigo));
 
     expect(ajenas).toEqual([]);
+  });
+});
+
+describe("plantilla.*", () => {
+  it("is held by the Recruiter alone: the bank of tests is theirs (CU-21)", () => {
+    const factories = Object.values(crearFactories(makeComponenteRepository()));
+    const conPlantillas = factories.filter((factory) => accionesDe(factory).some((codigo) => codigo.startsWith("plantilla.")));
+
+    expect(conPlantillas.map((factory) => factory.tipo)).toEqual(["recruiter"]);
   });
 });
 
@@ -230,10 +253,12 @@ describe("MatrizPermisosFactory", () => {
         GRUPOS.PIPELINE_HITOS,
         GRUPOS.PIPELINE_ARCHIVAR,
         GRUPOS.PIPELINE_CHAT,
+        GRUPOS.PIPELINE_EVALUACIONES,
         GRUPOS.CONSULTA_VACANTES,
         GRUPOS.POSTULACION,
         GRUPOS.ALERTAS,
         GRUPOS.NOTIFICACIONES,
+        GRUPOS.RENDICION,
       ]
         .map((grupo) => grupo.id)
         .sort(),

@@ -1,12 +1,16 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
 import { NUEVA_NOTIFICACION } from "../../../../test/setup/notificaciones-doubles";
-import { usuarios } from "../../../database/schema/index";
+import { sembrarRama } from "../../../../test/setup/ramas";
+import { applications, evaluacionesTecnicas, plantillasTest, usuarios } from "../../../database/schema/index";
 import { Notificacion } from "../domain/notificacion";
 import { DrizzleNotificacionRepository } from "./drizzle-notificacion.repository";
+import { DrizzleOrigenNotificacionRepository } from "./drizzle-origen-notificacion.repository";
 
 const { pool, db } = makeTestDb();
 const repo = new DrizzleNotificacionRepository(db);
+const origenes = new DrizzleOrigenNotificacionRepository(db);
 const CONSULTA = { vista: "todas", limite: 2 } as const;
 let usuarioId: string;
 
@@ -74,5 +78,44 @@ describe("DrizzleNotificacionRepository", () => {
 
     expect(await repo.listarEmailsPendientes(new Date("2026-12-21T12:14:00Z"), 10)).toEqual([]);
     expect(await repo.listarEmailsPendientes(new Date("2026-12-21T12:15:00Z"), 10)).toMatchObject([{ destinatario: "ana@jobbranch.dev", intentos: 1 }]);
+  });
+});
+
+describe("DrizzleOrigenNotificacionRepository for an evaluation", () => {
+  async function asignada() {
+    const rama = await sembrarRama(db);
+    const plantillaId = crypto.randomUUID();
+    await db
+      .insert(plantillasTest)
+      .values({ id: plantillaId, familiaId: plantillaId, titulo: "Backend", tecnologias: ["Node.js"], duracionMinutos: 45, puntajeAprobacion: 60, version: "1.0" });
+    const id = crypto.randomUUID();
+    await db.insert(evaluacionesTecnicas).values({
+      id,
+      ramaId: rama.ramaId,
+      plantillaId,
+      recruiterUsuarioId: rama.recruiterId,
+      fechaAsignacion: new Date("2026-12-10T12:00:00Z"),
+      fechaLimite: new Date("2099-01-01T00:00:00Z"),
+      estado: "Asignada",
+      puntajeMaximo: 100,
+    });
+
+    return { id, ...rama };
+  }
+
+  it("keeps a notice alive while the evaluation exists", async () => {
+    const { id } = await asignada();
+
+    expect(await origenes.sigueVigente("Evaluacion", id)).toBe(true);
+    expect(await origenes.sigueVigente("Evaluacion", crypto.randomUUID())).toBe(false);
+  });
+
+  it("opens it to the parties of its branch, archived or not, and to nobody else", async () => {
+    const { id, ramaId, postulanteId, recruiterId } = await asignada();
+    await db.update(applications).set({ archived: true }).where(eq(applications.id, ramaId));
+
+    expect(await origenes.esAccesiblePor(postulanteId, "Evaluacion", id)).toBe(true);
+    expect(await origenes.esAccesiblePor(recruiterId, "Evaluacion", id)).toBe(true);
+    expect(await origenes.esAccesiblePor(usuarioId, "Evaluacion", id)).toBe(false);
   });
 });

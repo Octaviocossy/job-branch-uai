@@ -9,8 +9,8 @@ const SIN_CASO_DE_USO = ["backup.create", "backup.list", "backup.restore", "back
 describe("catalogo-matriz", () => {
   const grupos = Object.values(GRUPOS);
 
-  it("holds exactly 77 Acciones", () => {
-    expect(ACCIONES).toHaveLength(77);
+  it("holds exactly 97 Acciones", () => {
+    expect(ACCIONES).toHaveLength(97);
   });
 
   it("has unique codes", () => {
@@ -91,7 +91,7 @@ describe("catalogo-matriz", () => {
         .map((grupo) => grupo.id)
         .sort(),
     ).toEqual(
-      [GRUPOS.PIPELINE_TABLERO, GRUPOS.PIPELINE_CREAR, GRUPOS.PIPELINE_CLONAR, GRUPOS.PIPELINE_HITOS, GRUPOS.PIPELINE_ARCHIVAR, GRUPOS.PIPELINE_CHAT]
+      [GRUPOS.PIPELINE_TABLERO, GRUPOS.PIPELINE_CREAR, GRUPOS.PIPELINE_CLONAR, GRUPOS.PIPELINE_HITOS, GRUPOS.PIPELINE_ARCHIVAR, GRUPOS.PIPELINE_CHAT, GRUPOS.PIPELINE_EVALUACIONES]
         .map((grupo) => grupo.id)
         .sort(),
     );

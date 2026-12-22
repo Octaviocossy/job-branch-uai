@@ -3,6 +3,7 @@ import {
   applicationStatusSchema,
   createHitoSchema,
   ESTADO_DE_HITO,
+  hitoDeEvaluacionSchema,
   hitoSchema,
   hitoTipoRegistrableSchema,
   hitoTipoSchema,
@@ -53,6 +54,14 @@ describe("hitoTipoSchema", () => {
   it("lets a person record four of its types", () => {
     expect(hitoTipoRegistrableSchema.options).toEqual(["RRHH", "Entrevista Técnica", "Oferta", "Candidato Rechazado"]);
     expect(hitoTipoSchema.options).toEqual(expect.arrayContaining(hitoTipoRegistrableSchema.options));
+  });
+
+  it("has four types that only an evaluation records", () => {
+    expect(hitoDeEvaluacionSchema.options).toEqual(["Evaluación asignada", "Evaluación entregada", "Evaluación corregida", "Evaluación vencida"]);
+    for (const tipo of hitoDeEvaluacionSchema.options) {
+      expect(hitoTipoSchema.safeParse(tipo).success).toBe(true);
+      expect(hitoTipoRegistrableSchema.safeParse(tipo).success).toBe(false);
+    }
   });
 
   it("moves the Application to the status of the recorded type", () => {
@@ -115,7 +124,7 @@ describe("createHitoSchema", () => {
     expect(createHitoSchema.parse({ ...registro, observaciones: "  Llamada  " })).toEqual({ ...registro, observaciones: "Llamada" });
   });
 
-  it.each(["Postulación", "Archivo", "Asignación de responsable", "Reactivación"])("refuses %s as input", (tipo) => {
+  it.each(["Postulación", "Archivo", "Asignación de responsable", "Reactivación", "Evaluación asignada"])("refuses %s as input", (tipo) => {
     expect(createHitoSchema.safeParse({ ...registro, tipo }).success).toBe(false);
   });
 

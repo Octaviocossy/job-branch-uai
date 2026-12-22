@@ -1,10 +1,13 @@
 import "dotenv/config";
 import { type ApplicationStatus, type CreateFeedbackInput, TERMINAL_STATUSES } from "@repo/models";
 import bcrypt from "bcrypt";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { envSchema } from "../config/env.validation";
+import { DrizzleCatalogoPlantillas } from "../modules/evaluaciones/infrastructure/drizzle-catalogo-plantillas.repository";
+import { DrizzleRepositorioEvaluaciones } from "../modules/evaluaciones/infrastructure/drizzle-evaluaciones.repository";
+import { DrizzleRepositorioResultados } from "../modules/evaluaciones/infrastructure/drizzle-resultados.repository";
 import { calculateDaysSince } from "../modules/followup/domain/followup.utils";
 import { insertarPersonaConRaices } from "../modules/persona/infrastructure/drizzle-persona.repository";
 import { crearFactories } from "../modules/security/application/factories/matriz-permisos.factory";
@@ -14,6 +17,7 @@ import { Cipher } from "../shared/crypto/cipher";
 import { AppLogger } from "../shared/logger/app.logger";
 import { hoyArgentina } from "../shared/time/fecha-argentina";
 import * as schema from "./schema/index";
+import { evaluacionesDemo, instantesDeSusHitos, plantillasDemo } from "./seed-evaluaciones";
 
 const DEMO_EMAIL = "demo@jobbranch.dev";
 const DEMO_RECRUITER_EMAIL = "recruiter@jobbranch.dev";
@@ -579,12 +583,12 @@ async function seedRamaPublicada(db: Executor, { vacante, postulanteId, recruite
     registrados.push(registrado);
   }
 
-  return registrados;
+  return { ramaId: rama.id, hitos: registrados };
 }
 
 /**
  * One vacancy per state, the demo Postulante's alert that matches them, and applications to the four that were published.
- * Returns how many Feedback entries it wrote.
+ * Returns how many Feedback entries it wrote, and the open applications by the title of their vacancy.
  */
 async function seedPublicaciones(db: Executor, cipher: Cipher, recruiterUsuarioId: string, postulanteId: string, cvVersionId: string) {
   const hoy = hoyArgentina();
@@ -633,9 +637,9 @@ async function seedPublicaciones(db: Executor, cipher: Cipher, recruiterUsuarioI
   await db.insert(schema.suscripciones).values({ usuarioId: postulanteId, tecnologias: ["React", "TypeScript"], modalidad: "Remoto", estado: "Activa" });
 
   const partes = { postulanteId, recruiterUsuarioId, cvVersionId };
-  await seedRamaPublicada(db, { ...partes, vacante: publicada, aplicadaEl: hoy });
+  const sinRespuesta = await seedRamaPublicada(db, { ...partes, vacante: publicada, aplicadaEl: hoy });
   // Three older processes, so that follow-up and analytics have something to show.
-  await seedRamaPublicada(db, {
+  const conLlamada = await seedRamaPublicada(db, {
     ...partes,
     vacante: vencida,
     aplicadaEl: addDays(hoy, -20),
@@ -657,7 +661,7 @@ async function seedPublicaciones(db: Executor, cipher: Cipher, recruiterUsuarioI
     pasos: [{ tipo: "Candidato Rechazado", status: "Rechazado", date: addDays(hoy, -21), daysInStage: 14, observaciones: "Buscamos más experiencia en Java para este puesto." }],
   });
 
-  const entrevista = conEntrevista.find(({ tipo }) => tipo === "Entrevista Técnica");
+  const entrevista = conEntrevista.hitos.find(({ tipo }) => tipo === "Entrevista Técnica");
 
   if (!entrevista) {
     throw new Error("The demo technical interview is missing");
@@ -665,7 +669,50 @@ async function seedPublicaciones(db: Executor, cipher: Cipher, recruiterUsuarioI
 
   await seedFeedback(db, cipher, entrevista, FEEDBACK_DEL_RECRUITER);
 
-  return 1;
+  return {
+    feedbackCount: 1,
+    ramas: { "Frontend Engineer": sinRespuesta.ramaId, "Backend Engineer": conEntrevista.ramaId, "Full Stack Developer": conLlamada.ramaId },
+  };
+}
+
+/**
+ * The demo templates and the evaluations assigned on those applications, written by the application's own repositories
+ * on the seed's transaction. Returns how many of each.
+ */
+async function seedEvaluaciones(tx: Tx, cipher: Cipher, ramas: Awaited<ReturnType<typeof seedPublicaciones>>["ramas"]) {
+  const ahora = new Date();
+  const catalogo = new DrizzleCatalogoPlantillas(tx);
+  const evaluaciones = new DrizzleRepositorioEvaluaciones(tx, cipher);
+  const resultados = new DrizzleRepositorioResultados(tx);
+  const plantillas = plantillasDemo(ahora);
+
+  for (const plantilla of Object.values(plantillas)) {
+    await catalogo.agregar(plantilla);
+  }
+
+  const demos = evaluacionesDemo(ahora);
+
+  for (const demo of demos) {
+    const asignada = await evaluaciones.agregar(ramas[demo.puesto], plantillas[demo.plantilla].id, demo.asignar);
+    const avanzada = asignada && (await evaluaciones.modificar(asignada.evaluacion.id, demo.avanzar));
+
+    if (!avanzada) {
+      throw new Error(`Failed to seed the evaluation of ${demo.puesto}`);
+    }
+
+    const { evaluacion, rama } = avanzada;
+    // Empty unless it has a verdict.
+    await resultados.guardar(evaluacion.id, evaluacion.puntajePorTecnologia());
+
+    for (const { tipo, momento } of instantesDeSusHitos(evaluacion)) {
+      await tx
+        .update(schema.hitos)
+        .set({ registradoEn: momento })
+        .where(and(eq(schema.hitos.ramaId, rama.id), eq(schema.hitos.tipo, tipo), eq(schema.hitos.date, hoyArgentina(momento))));
+    }
+  }
+
+  return { plantillas: Object.keys(plantillas).length, evaluaciones: demos.length };
 }
 
 async function main() {
@@ -687,7 +734,7 @@ async function main() {
   const factories = crearFactories(repository);
   await new SincronizarMatrizUseCase(repository, factories, new AppLogger()).execute();
 
-  const { recordatorioCount, feedbackCount } = await db.transaction(async (tx) => {
+  const { recordatorioCount, feedbackCount, evaluacionCounts } = await db.transaction(async (tx) => {
     // Reverse FK order so re-running the seeder never duplicates rows; the demo user
     // itself stays stable via seedDemoUser's email guard.
     await tx.delete(schema.notificaciones);
@@ -697,6 +744,13 @@ async function main() {
     await tx.delete(schema.conversaciones);
     await tx.delete(schema.feedback);
     await tx.delete(schema.recordatorios);
+    await tx.delete(schema.resultadosTecnologia);
+    await tx.delete(schema.correccionesManuales);
+    await tx.delete(schema.respuestasCandidato);
+    await tx.delete(schema.evaluacionesTecnicas);
+    await tx.delete(schema.opcionesRespuesta);
+    await tx.delete(schema.preguntas);
+    await tx.delete(schema.plantillasTest);
     await tx.delete(schema.hitos);
     await tx.delete(schema.applications);
     // A CvVersion can reference the vacante it was snapshotted for.
@@ -724,10 +778,11 @@ async function main() {
 
     const delPostulante = await seedApplications(tx, cipher, demoUser.id, cvVersionsByName);
     const delRecruiter = await seedPublicaciones(tx, cipher, demoRecruiter.id, demoUser.id, cvVersionId);
-    // Last, once every demo branch of both kinds is in.
+    const evaluaciones = await seedEvaluaciones(tx, cipher, delRecruiter.ramas);
+    // Last, once every demo branch of both kinds is in, and the evaluations have moved their last update.
     const recordatorios = await seedRecordatorios(tx);
 
-    return { recordatorioCount: recordatorios, feedbackCount: delPostulante + delRecruiter };
+    return { recordatorioCount: recordatorios, feedbackCount: delPostulante + delRecruiter.feedbackCount, evaluacionCounts: evaluaciones };
   });
 
   await pool.end();
@@ -736,6 +791,7 @@ async function main() {
     `Seeded demo user ${DEMO_EMAIL} with ${CV_VERSIONS.length} CV versions, ${APPLICATIONS.length} applications, ${recordatorioCount} recordatorios, and ${feedbackCount} feedback entries.`,
   );
   console.log(`Seeded demo recruiter ${DEMO_RECRUITER_EMAIL} with one vacante per state and four applications of the demo user.`);
+  console.log(`Seeded ${evaluacionCounts.plantillas} test templates and ${evaluacionCounts.evaluaciones} evaluations on those applications.`);
   console.log(`Seeded demo recruiter ${DEMO_SECOND_RECRUITER_EMAIL} with no vacante, for the Administrador to reassign a branch to.`);
   console.log(`Seeded ${DEMO_CANDIDATE_EMAIL} with an Output Profile and no application, for the recruiter to add.`);
 }

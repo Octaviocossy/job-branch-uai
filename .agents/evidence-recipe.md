@@ -17,7 +17,7 @@ Both apps run against the local development Postgres (`localhost:5432`, database
 the main checkout and every worktree share. Capturing uses that database as it finds it:
 
 - **Never run `db:seed`, `db:migrate`, `db:restore` or `db:reset`.** The seed deletes every
-  application, CV version, vacancy and reminder before it inserts its own.
+  application, CV version, vacancy, reminder, test template and evaluation before it inserts its own.
 - **The branch adds a migration** (a new file in `apps/api/drizzle/`): record the screens and
   calls that need it as `Not captured — needs migration <name>`.
 - **The branch changes `apps/api/src/modules/security/domain/catalogo-matriz.ts`:** do not start
@@ -56,7 +56,18 @@ the main checkout and every worktree share. Capturing uses that database as it f
   `/vacantes`, `/vacantes/<id>`, `/publicaciones`, `/publicaciones/nueva`,
   `/publicaciones/<id>/editar`, `/analytics`, `/followup`, `/profiles`, `/alertas`,
   `/notificaciones`, `/configuracion/notificaciones`, `/configuracion/datos`, `/admin/permisos`,
-  `/admin/ramas`, and the public `/signin` and `/signup`. The UI is in Spanish.
+  `/admin/ramas`, the evaluation screens below, and the public `/signin` and `/signup`. The UI is
+  in Spanish.
+
+  | Evaluation screen | Who opens it |
+  |-------------------|--------------|
+  | `/plantillas`, `/plantillas/nueva`, `/plantillas/<id>` | Recruiter |
+  | `/evaluaciones`, `/evaluaciones/<id>`, `/evaluaciones/<id>/resultado` | Postulante or Recruiter, a party to its branch |
+  | `/evaluaciones/<id>/rendir` | Postulante, once the attempt has started |
+  | `/evaluaciones/<id>/correccion` | the branch's responsible Recruiter, once it is delivered |
+
+  Starting a test is a write: never start one to capture `/rendir`. The seed leaves none under
+  way, so without one already started record `Not captured — no attempt under way`.
 - **Sign in:** as the seeded demo Postulante. The web app keeps the token in `localStorage`, so
   sign in through the API and hand the token to the capture script.
 
@@ -70,7 +81,8 @@ the main checkout and every worktree share. Capturing uses that database as it f
 
   An empty `TOKEN` means the database was never seeded: record
   `Not captured — demo user not seeded`. The demo user is a Postulante. For the Recruiter's
-  screens (`/publicaciones`, `/configuracion/datos`) sign in with `$(seed DEMO_RECRUITER_EMAIL)`
+  screens (`/publicaciones`, `/plantillas`, `/evaluaciones/<id>/correccion`,
+  `/configuracion/datos`) sign in with `$(seed DEMO_RECRUITER_EMAIL)`
   instead, with the same password. Neither can open `/admin/permisos` or `/admin/ramas`, which
   need the Administrador. Its credentials are `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the
   developer's own `apps/api/.env`, absent from a worktree; without them, record

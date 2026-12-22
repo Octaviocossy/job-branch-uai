@@ -26,7 +26,7 @@ import { useNotificacionesSocket } from "@/hooks/use-notificaciones-socket";
 import { auth_service } from "@/services/auth.service";
 import { notificaciones_service } from "@/services/notificaciones.service";
 
-const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Vacantes", "Analítica", "Follow-up", "Perfiles CV", "Alertas", "Configuración"];
+const POSTULANTE_SECTIONS = ["Dashboard", "Ramas", "Vacantes", "Evaluaciones", "Analítica", "Follow-up", "Perfiles CV", "Alertas", "Configuración"];
 
 describe("Sidebar", () => {
   isolateLocalStorage();
@@ -55,15 +55,18 @@ describe("Sidebar", () => {
     }
     expect(screen.queryByRole("link", { name: "Administración" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Publicaciones" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Banco de Tests" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Mis datos" })).not.toBeInTheDocument();
   });
 
-  it("shows a Recruiter Publicaciones and no Alertas", async () => {
+  it("shows a Recruiter Publicaciones and Banco de Tests, and no Alertas", async () => {
     vi.mocked(auth_service.me).mockResolvedValue({ type: EResult.SUCCESS, value: sessionWith(RECRUITER_CODES), status: 200 });
 
     renderWithClient(<Sidebar />);
 
     expect(await screen.findByRole("link", { name: "Publicaciones" })).toHaveAttribute("href", "/publicaciones");
+    expect(screen.getByRole("link", { name: "Banco de Tests" })).toHaveAttribute("href", "/plantillas");
+    expect(screen.getByRole("link", { name: "Evaluaciones" })).toHaveAttribute("href", "/evaluaciones");
     expect(screen.getByRole("link", { name: "Mis datos" })).toHaveAttribute("href", "/configuracion/datos");
     expect(screen.queryByRole("link", { name: "Ramas (admin)" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Alertas" })).not.toBeInTheDocument();

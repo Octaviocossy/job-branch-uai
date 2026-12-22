@@ -4,6 +4,7 @@ import { makeLogger } from "../../../../../test/setup/doubles";
 import { makeOrigenRepository, makePreferenciaRepository } from "../../../../../test/setup/notificaciones-doubles";
 import type { EmitirNotificacionUseCase } from "../use-cases/emitir-notificacion.use-case";
 import { CambioEstadoRamaListener } from "./cambio-estado-rama.listener";
+import { EvaluacionListener } from "./evaluacion.listener";
 import { MensajeEnviadoListener } from "./mensaje-enviado.listener";
 import { PersonaCreatedListener } from "./persona-created.listener";
 import { RecordatorioPendienteListener } from "./recordatorio-pendiente.listener";
@@ -168,12 +169,126 @@ describe("MensajeEnviadoListener", () => {
   });
 });
 
+describe("EvaluacionListener", () => {
+  const evento = { evaluacionId: "e1", ramaId: "rama-1", usuarioId: "p1", titulo: "Frontend semi senior", fechaLimite: new Date("2026-12-31T02:59:00Z") };
+
+  it("tells the Postulante that they have a test to take, and until when", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleAsignada(evento);
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "p1",
+      tipo: "EVALUACION_PENDIENTE",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:asignada",
+      titulo: "Tenés un test para rendir: Backend",
+      mensaje: 'Acme te asignó "Frontend semi senior". Tenés tiempo hasta el 30/12/2026, 23:59.',
+    });
+  });
+
+  it("reminds the Postulante of the deadline, apart from the notice of the assignment", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handlePorVencer(evento);
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "p1",
+      tipo: "EVALUACION_PENDIENTE",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:recordatorio",
+      titulo: "Tu test vence pronto: Backend",
+      mensaje: 'Tenés tiempo hasta el 30/12/2026, 23:59 para rendir "Frontend semi senior" de Acme.',
+    });
+  });
+
+  it("tells the Recruiter, and not the Postulante, that a test expired", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleVencida({
+      evaluacionId: "e1",
+      ramaId: "rama-1",
+      recruiterUsuarioId: "r1",
+      postulante: "Ana Pérez",
+      titulo: "Frontend semi senior",
+    });
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "r1",
+      tipo: "RESULTADO_EVALUACION",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:vencida",
+      titulo: "Test vencido: Backend",
+      mensaje: 'Ana Pérez no inició "Frontend semi senior" a tiempo.',
+    });
+  });
+
+  const corregida = {
+    evaluacionId: "e1",
+    ramaId: "rama-1",
+    usuarioId: "p1",
+    recruiterUsuarioId: "r1",
+    evaluadorId: null,
+    postulante: "Ana Pérez",
+    puesto: "Backend",
+    titulo: "Frontend semi senior",
+    aprobada: true,
+    puntajeObtenido: 80,
+    puntajeMaximo: 100,
+  };
+  const comun = { tipo: "RESULTADO_EVALUACION", tipoOrigen: "Evaluacion", idOrigen: "e1", claveEvento: "e1:corregida" };
+
+  it("tells the Recruiter that a delivered test has code to score", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handlePorCorregir(corregida);
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "r1",
+      tipo: "EVALUACION_PENDIENTE",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:por-corregir",
+      titulo: "Tenés un test para corregir: Backend",
+      mensaje: 'Ana Pérez entregó "Frontend semi senior" y hay ítems de código para puntuar.',
+    });
+  });
+
+  it("tells both parties of a verdict the application issued", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleCorregida(corregida);
+
+    expect(execute.mock.calls.map(([datos]) => datos)).toEqual([
+      { ...comun, usuarioId: "p1", titulo: "Resultado de tu test: Backend", mensaje: 'Aprobaste "Frontend semi senior" con 80 de 100 puntos.' },
+      { ...comun, usuarioId: "r1", titulo: "Test corregido: Backend", mensaje: 'Ana Pérez aprobó "Frontend semi senior" con 80 de 100 puntos.' },
+    ]);
+  });
+
+  it("tells the Recruiter no result when a person issued it", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleCorregida({ ...corregida, evaluadorId: "r1", aprobada: false });
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ usuarioId: "p1", mensaje: 'No aprobaste "Frontend semi senior" con 80 de 100 puntos.' }));
+  });
+
+  it("keeps a failure away from the assignment that caused it", async () => {
+    const { emitir, origenes } = setup(vi.fn().mockRejectedValue(new Error("boom")));
+
+    await expect(new EvaluacionListener(origenes, emitir, makeLogger()).handleAsignada(evento)).resolves.toBeUndefined();
+  });
+});
+
 describe("PersonaCreatedListener", () => {
   it("stores the defaults of the new account's role", async () => {
     const preferencias = makePreferenciaRepository();
 
     await new PersonaCreatedListener(preferencias, makeLogger()).handle({ usuarioId: "r1", tipo: "recruiter" });
 
-    expect(vi.mocked(preferencias.guardar).mock.calls[0]?.[1]).toHaveLength(4);
+    expect(vi.mocked(preferencias.guardar).mock.calls[0]?.[1]).toHaveLength(5);
   });
 });

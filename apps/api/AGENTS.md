@@ -61,6 +61,9 @@ Feature modules live under `src/modules/`, one per bounded concern:
 - `notificaciones` — the notification center: listeners store one `Notificacion` per event and
   recipient, `ServicioNotificaciones` delivers it through one `EstrategiaNotificacion` per channel
   (in-app over Socket.IO, email over SMTP), and a job retries what is pending.
+- `evaluaciones` — technical evaluations: the bank of test templates every Recruiter shares (`PlantillaTest`,
+  `Pregunta`, port `CatalogoPlantillas`) and their assignment to a branch (`EvaluacionTecnica`, port
+  `RepositorioEvaluaciones`). The names are the academic spec's.
 - `chat` — the messages between the Postulante and the Recruiter of a branch.
 - `backup` — database backup and restore (Administrador only), plus a daily automatic backup.
 - `branches` — the application branches of both kinds; `/admin/branches` lets the Administrador,

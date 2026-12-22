@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { type ApplicationStatus, type CreateRecordatorioInput, type FollowupContacto, type Recordatorio, type RecordatorioEstado, TERMINAL_STATUSES } from "@repo/models";
-import { and, asc, eq, inArray, notInArray, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { gestionadaPor } from "../../../database/gestionada-por";
@@ -88,7 +88,12 @@ export class DrizzleFollowupRepository implements FollowupRepository {
       return new Map();
     }
 
-    const rows = await db.select().from(recordatorios).where(inArray(recordatorios.ramaId, ramaIds)).orderBy(asc(recordatorios.fechaVencimiento), asc(recordatorios.id));
+    // A row with an evaluation is that test's deadline reminder, not the branch's follow-up.
+    const rows = await db
+      .select()
+      .from(recordatorios)
+      .where(and(inArray(recordatorios.ramaId, ramaIds), isNull(recordatorios.evaluacionId)))
+      .orderBy(asc(recordatorios.fechaVencimiento), asc(recordatorios.id));
 
     // In ascending order, the latest of each branch is the one that stays.
     return new Map(rows.map((row) => [row.ramaId, toRecordatorio(row)]));

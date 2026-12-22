@@ -100,6 +100,7 @@ describe("plantillaTestSchema", () => {
     puntajeAprobacion: 60,
     puntajeTotal: 0,
     cantidadPreguntas: 0,
+    evaluaciones: 0,
   };
 
   it("adds the description, the publication date and the questions, each with its ids, to the summary", () => {
@@ -119,6 +120,12 @@ describe("plantillaTestSchema", () => {
     expect(plantillaTestSchema.parse(plantilla)).toEqual(plantilla);
     expect(plantillaResumenSchema.parse(plantilla)).toEqual(resumen);
     expect(plantillaTestSchema.safeParse({ ...plantilla, preguntas: [opcionMultiple] }).success).toBe(false);
+  });
+
+  it("says how many evaluations were assigned from it, never fewer than none", () => {
+    expect(plantillaResumenSchema.parse({ ...resumen, evaluaciones: 3 }).evaluaciones).toBe(3);
+    expect(plantillaResumenSchema.safeParse({ ...resumen, evaluaciones: -1 }).success).toBe(false);
+    expect(plantillaResumenSchema.safeParse({ ...resumen, evaluaciones: undefined }).success).toBe(false);
   });
 
   it("refuses an unknown state or mix", () => {

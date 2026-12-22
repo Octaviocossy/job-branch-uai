@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import type { AuthResponse, Notificacion } from "@repo/models";
+import type { AuthResponse, Notificacion, PreferenciaNotificacion } from "@repo/models";
 import { eq, sql } from "drizzle-orm";
 import { io, type Socket } from "socket.io-client";
 import request from "supertest";
@@ -154,7 +154,7 @@ describe("Notificaciones (e2e)", () => {
   });
 
   it("stores the defaults at registration and refuses to turn a mandatory tipo off", async () => {
-    await vi.waitFor(async () => expect(await db.select().from(preferenciasNotificacion).where(eq(preferenciasNotificacion.usuarioId, recruiter.user.id))).toHaveLength(4));
+    await vi.waitFor(async () => expect(await db.select().from(preferenciasNotificacion).where(eq(preferenciasNotificacion.usuarioId, recruiter.user.id))).toHaveLength(5));
     await request(http)
       .put("/preferencias-notificacion")
       .set("Authorization", `Bearer ${recruiter.token}`)
@@ -188,7 +188,7 @@ describe("Notificaciones (e2e)", () => {
       raices: (await db.select().from(personaComponentes).where(eq(personaComponentes.personaId, personaId))).length,
       preferencias: (await db.select().from(preferenciasNotificacion).where(eq(preferenciasNotificacion.usuarioId, recruiter.user.id))).length,
     });
-    await vi.waitFor(async () => expect((await contar()).preferencias).toBe(4));
+    await vi.waitFor(async () => expect((await contar()).preferencias).toBe(5));
     const completo = await contar();
     await db.execute(sql`delete from persona_componentes where persona_id = ${personaId} and componente_id in
       ('280e7c15-7797-4d33-9af7-f1cb3e2d34d4', '836c36d9-8d6d-4f85-9240-faa266b17a4b', '155fd3a1-730e-40cc-b190-b34c6a796c00')`);
@@ -202,8 +202,13 @@ describe("Notificaciones (e2e)", () => {
         await db.execute(sql.raw(sentencia));
       }
 
-      expect(await contar()).toEqual(completo);
+      // The file predates EVALUACION_PENDIENTE, which an account without a stored row is answered by default.
+      expect(await contar()).toEqual({ ...completo, preferencias: 4 });
     }
+
+    const preferencias = (await get(recruiter, "/preferencias-notificacion").expect(200)).body as PreferenciaNotificacion[];
+    expect(preferencias).toHaveLength(5);
+    expect(preferencias.find((preferencia) => preferencia.tipo === "EVALUACION_PENDIENTE")).toMatchObject({ habilitada: true, recibirEmail: false });
 
     const token = await login(http, recruiter.user.email, "Password#123");
     await request(http).get("/vacantes/mias").set("Authorization", `Bearer ${token}`).expect(200);

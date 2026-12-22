@@ -4,6 +4,7 @@ import { makeLogger } from "../../../../../test/setup/doubles";
 import { makeOrigenRepository, makePreferenciaRepository } from "../../../../../test/setup/notificaciones-doubles";
 import type { EmitirNotificacionUseCase } from "../use-cases/emitir-notificacion.use-case";
 import { CambioEstadoRamaListener } from "./cambio-estado-rama.listener";
+import { EvaluacionListener } from "./evaluacion.listener";
 import { MensajeEnviadoListener } from "./mensaje-enviado.listener";
 import { PersonaCreatedListener } from "./persona-created.listener";
 import { RecordatorioPendienteListener } from "./recordatorio-pendiente.listener";
@@ -168,12 +169,38 @@ describe("MensajeEnviadoListener", () => {
   });
 });
 
+describe("EvaluacionListener", () => {
+  const evento = { evaluacionId: "e1", ramaId: "rama-1", usuarioId: "p1", titulo: "Frontend semi senior", fechaLimite: new Date("2026-12-31T02:59:00Z") };
+
+  it("tells the Postulante that they have a test to take, and until when", async () => {
+    const { execute, emitir, origenes } = setup();
+
+    await new EvaluacionListener(origenes, emitir, makeLogger()).handleAsignada(evento);
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      usuarioId: "p1",
+      tipo: "EVALUACION_PENDIENTE",
+      tipoOrigen: "Evaluacion",
+      idOrigen: "e1",
+      claveEvento: "e1:asignada",
+      titulo: "Tenés un test para rendir: Backend",
+      mensaje: 'Acme te asignó "Frontend semi senior". Tenés tiempo hasta el 30/12/2026, 23:59.',
+    });
+  });
+
+  it("keeps a failure away from the assignment that caused it", async () => {
+    const { emitir, origenes } = setup(vi.fn().mockRejectedValue(new Error("boom")));
+
+    await expect(new EvaluacionListener(origenes, emitir, makeLogger()).handleAsignada(evento)).resolves.toBeUndefined();
+  });
+});
+
 describe("PersonaCreatedListener", () => {
   it("stores the defaults of the new account's role", async () => {
     const preferencias = makePreferenciaRepository();
 
     await new PersonaCreatedListener(preferencias, makeLogger()).handle({ usuarioId: "r1", tipo: "recruiter" });
 
-    expect(vi.mocked(preferencias.guardar).mock.calls[0]?.[1]).toHaveLength(4);
+    expect(vi.mocked(preferencias.guardar).mock.calls[0]?.[1]).toHaveLength(5);
   });
 });

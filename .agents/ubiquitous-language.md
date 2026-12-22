@@ -130,7 +130,7 @@ becomes one stored Notificacion; delivery is a **Strategy** per channel.
 | Term | Canonical type | Aliases to avoid | Notes |
 |------|----------------|------------------|-------|
 | Notificacion | `Notificacion` (`notificacionSchema`, `notificacion.schema.ts`); domain class `Notificacion`; table `notificaciones` | *Recordatorio* | One notice to one Usuario. `estado` is `Pendiente`, `Entregada`, `Leída`, `Archivada` or `Cancelada` (its origin was gone before delivery). `tipoOrigen` and `idOrigen` name what it opens. Email progress is kept apart, in `estado_email`. |
-| NotificacionTipo | `notificacionTipoSchema` (`notificacion.schema.ts`) | — | `NUEVA_VACANTE`, `CAMBIO_ESTADO_RAMA`, `RECORDATORIO_SEGUIMIENTO`, `MENSAJE_RECIBIDO`, `RESULTADO_EVALUACION`. `TIPOS_POR_ROL` says which ones each role receives. Nothing emits `RESULTADO_EVALUACION` yet: no evaluation can be assigned. |
+| NotificacionTipo | `notificacionTipoSchema` (`notificacion.schema.ts`) | — | `NUEVA_VACANTE`, `CAMBIO_ESTADO_RAMA`, `RECORDATORIO_SEGUIMIENTO`, `MENSAJE_RECIBIDO`, `EVALUACION_PENDIENTE`, `RESULTADO_EVALUACION`. `TIPOS_POR_ROL` says which ones each role receives. Nothing emits `RESULTADO_EVALUACION` yet: no evaluation can be corrected. |
 | PreferenciaNotificacion | `PreferenciaNotificacion` (`preferenciaNotificacionSchema`); table `preferencias_notificacion` | — | What a Usuario wants for one NotificacionTipo: `habilitada` and `recibirEmail`. `obligatoria` marks one that cannot be turned off: the Recruiter's follow-up reminder. |
 | ServicioNotificaciones | class (`application/servicio-notificaciones.ts`) | — | Dispatches a stored Notificacion through every EstrategiaNotificacion that its PreferenciaNotificacion asks for, or cancels it when its origin no longer exists. |
 | EstrategiaNotificacion | interface + `EstrategiaInApp`, `EstrategiaEmail` (`application/estrategias/`) | *channel* as a class name | One delivery channel. In-app always applies and pushes only the unread count over the WebSocket; email is an additional copy, retried by a job. |
@@ -139,7 +139,7 @@ becomes one stored Notificacion; delivery is a **Strategy** per channel.
 
 Iteration D (RF21–RF25, SPEC 19.20): a Recruiter assigns a timed test to an Application and its
 result feeds the analytics. Built so far: the
-bank of test templates (`apps/api/src/modules/evaluaciones/`); assigning, taking and correcting a test are not. The code
+bank of test templates and the assignment of one to an Application (`apps/api/src/modules/evaluaciones/`); taking and correcting a test are not. The code
 takes the spec's names.
 
 | Term | Canonical type | Aliases to avoid | Notes |
@@ -149,7 +149,7 @@ takes the spec's names.
 | CatalogoPlantillas | port `CatalogoPlantillas`, token `CATALOGO_PLANTILLAS` (`domain/catalogo-plantillas.repository.ts`) | *PlantillaRepository* | The «Catálogo» of PlantillaTests (SPEC 19.20): the one bank that every Recruiter shares, with no owner. A write reaches a template together with the rest of its family, locked. |
 | Pregunta | abstract class + `PreguntaOpcionMultiple`, `PreguntaCodigo` (`domain/pregunta.ts`); tables `preguntas`, `opciones_respuesta` | — | One scored item of a PlantillaTest, tagged with the Tecnologia it measures, or with none: it then counts only toward the overall score. Multiple choice corrects itself against its only correct OpcionRespuesta; code carries a language and a rubric and is never executed: an answered one needs a CorreccionManual, a blank one scores zero (invariant 19). |
 | OpcionRespuesta | class (`domain/pregunta.ts`); table `opciones_respuesta` | *answer* (that is a RespuestaCandidato) | One choice of a PreguntaOpcionMultiple: its text and whether it is the correct one, which a Postulante never learns (invariant 31). |
-| EvaluacionTecnica | class (SPEC 19.20) | *PlantillaTest*, *Feedback* | One assignment of a PlantillaTest to an Application: its `fechaLimite`, its single attempt and its verdict. Not the template it instantiates, and not Feedback, which is an opinion attached to a Hito. `estado` follows the lifecycle below, one class per state (State pattern). |
+| EvaluacionTecnica | class (`domain/evaluacion-tecnica.ts`); `Evaluacion` (`evaluacion.schema.ts`); table `evaluaciones_tecnicas` | *PlantillaTest*, *Feedback* | One assignment of a PlantillaTest to an Application: its `fechaLimite`, its single attempt and its verdict. Not the template it instantiates, and not Feedback, which is an opinion attached to a Hito. `estado` follows the lifecycle below, one class per state (State pattern). |
 | RespuestaCandidato | class (SPEC 19.20) | — | The Postulante's answer to one Pregunta within an EvaluacionTecnica, saved as it is entered. `requiereRevision` marks the ones that wait for a CorreccionManual. |
 | CorreccionManual | class (SPEC 19.20) | *Feedback* | A Recruiter's scoring of one RespuestaCandidato to a code item against its rubric, recording the evaluator, the date and the observations, which are encrypted like a Feedback's (ADR-0102). It can be changed until the verdict is issued. |
 | ResultadoTecnologia | class (SPEC 19.20) | *SkillGap* | The score of one corrected EvaluacionTecnica for one technology, approved at the same proportion its PlantillaTest requires overall. Measured evidence: for the same Postulante and Tecnologia, the skill gap prefers it to a rejection and to a Feedback. |
@@ -177,6 +177,7 @@ its payload type live under the emitting module's `domain/events/`.
 | branch.reactivated | `BRANCH_REACTIVATED_EVENT` (`modules/branches/domain/events/branch-reactivated.event.ts`) | — | Emitted by `ReactivarRamaUseCase` after an archived Application is brought back; it notifies its parties like hito.created. |
 | persona.created | `PERSONA_CREATED_EVENT`, payload `{ usuarioId, tipo }` | — | Emitted by `RegisterUseCase` once the new Usuario has its Persona, so its role is known. The `notificaciones` module creates the default preferences on it. |
 | vacante.publicada | `VACANTE_PUBLICADA_EVENT`, payload `{ vacanteId }` | — | Emitted on a Vacante's first publication only, never on a resume or a renewal; it notifies the matching Suscripciones (invariant 21). |
+| evaluacion.asignada | `EVALUACION_ASIGNADA_EVENT`, payload `{ evaluacionId, ramaId, usuarioId, titulo, fechaLimite }` (`modules/evaluaciones/domain/events/evaluacion-asignada.event.ts`) | — | Emitted by `AsignarEvaluacionUseCase` once the EvaluacionTecnica and its Hito are stored; `notificaciones` turns it into the Postulante's `EVALUACION_PENDIENTE`. The `evaluaciones` module itself listens to hito.created and branch.archived, to cancel on a close (ADR-0106). |
 | mensaje.enviado | `MENSAJE_ENVIADO_EVENT`, payload `{ mensajeId, ramaId, autorId, destinatarioId }` | — | Emitted by the `chat` module after a message is stored. It leaves the text out on purpose. |
 | recordatorio.pendiente | `RECORDATORIO_PENDIENTE_EVENT`, payload `{ ramaId, usuarioId, recruiterUsuarioId, lastUpdated, diasInactividad }` | — | Emitted daily by the `followup` module for each Application past the inactivity threshold that no "Hecho" silences; `lastUpdated` identifies the period, so each one notifies once. |
 
@@ -218,7 +219,7 @@ Publicada | Pausada | Vencida → Cerrada
 
 Only a `Borrador` can be edited or discarded. Guards: invariants 17 and 21.
 
-### EvaluacionTecnica `estado` (SPEC 14.4)
+### EvaluacionTecnica `estado` (`evaluacionEstadoSchema`, SPEC 14.4)
 
 ```
 Asignada → EnCurso → Entregada → CorreccionAutomatica → PendienteRevision → Corregida

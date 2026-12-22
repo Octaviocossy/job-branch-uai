@@ -10,12 +10,29 @@ export const PIPELINE_STAGES: ApplicationStatus[] = ["Enviado", "RRHH", "Entrevi
 export const TERMINAL_STATUSES: ApplicationStatus[] = ["Oferta", "Rechazado"];
 
 /** What happened. The four recorded by hand move the Application; the system's own actions write the rest. */
-export const hitoTipoSchema = z.enum(["Postulación", "RRHH", "Entrevista Técnica", "Oferta", "Candidato Rechazado", "Archivo", "Asignación de responsable", "Reactivación"]);
+export const hitoTipoSchema = z.enum([
+  "Postulación",
+  "RRHH",
+  "Entrevista Técnica",
+  "Oferta",
+  "Candidato Rechazado",
+  "Archivo",
+  "Asignación de responsable",
+  "Reactivación",
+  "Evaluación asignada",
+  "Evaluación entregada",
+  "Evaluación corregida",
+  "Evaluación vencida",
+]);
 
 export const hitoTipoRegistrableSchema = hitoTipoSchema.extract(["RRHH", "Entrevista Técnica", "Oferta", "Candidato Rechazado"]);
 
+/** What an EvaluacionTecnica records on its Application: none of them moves it. */
+export const hitoDeEvaluacionSchema = hitoTipoSchema.extract(["Evaluación asignada", "Evaluación entregada", "Evaluación corregida", "Evaluación vencida"]);
+
 export type HitoTipo = z.infer<typeof hitoTipoSchema>;
 export type HitoTipoRegistrable = z.infer<typeof hitoTipoRegistrableSchema>;
+export type HitoDeEvaluacionTipo = z.infer<typeof hitoDeEvaluacionSchema>;
 
 /** The status a recorded Hito moves its Application to. */
 export const ESTADO_DE_HITO: Record<HitoTipoRegistrable, ApplicationStatus> = {

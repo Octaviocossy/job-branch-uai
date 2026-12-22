@@ -20,6 +20,17 @@ describe("AbrirNotificacionUseCase", () => {
     await expect(abrir(true, true)).resolves.toMatchObject({ accesible: true, notificacion: { estado: "Leída" } });
   });
 
+  it("leads a notice of an evaluation to it, for whoever may see evaluations and is a party to it", async () => {
+    const origenes = makeOrigenRepository();
+    const tienePermiso = vi.fn().mockReturnValue(true);
+    const notificacion = makeNotificacion({ tipo: "EVALUACION_PENDIENTE", tipoOrigen: "Evaluacion", idOrigen: "evaluacion-1" });
+    const useCase = new AbrirNotificacionUseCase(makeNotificacionRepository({ buscar: vi.fn().mockResolvedValue(notificacion) }), origenes, makeLogger());
+
+    await expect(useCase.execute("notificacion-1", "postulante-1", { tienePermiso } as unknown as ContextoSeguridad)).resolves.toMatchObject({ accesible: true });
+    expect(tienePermiso).toHaveBeenCalledWith("evaluacion.view");
+    expect(origenes.esAccesiblePor).toHaveBeenCalledWith("postulante-1", "Evaluacion", "evaluacion-1");
+  });
+
   it.each([
     ["the origin is not available", false, true],
     ["the role lost the permission to see it", true, false],

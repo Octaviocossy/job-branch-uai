@@ -134,6 +134,13 @@
       "when": 1797953811664,
       "tag": "0018_otorgar_evaluaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797957689875,
+      "tag": "0019_evaluaciones_tecnicas",
+      "breakpoints": true
     }
   ]
 }

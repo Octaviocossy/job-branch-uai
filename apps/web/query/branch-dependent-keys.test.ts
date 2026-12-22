@@ -22,4 +22,8 @@ describe("invalidateBranchDependentQueries", () => {
   it("includes vacantes so a listed vacancy stops or starts saying it was applied to", () => {
     expect(BRANCH_DEPENDENT_QUERY_KEYS).toContainEqual(["vacantes"]);
   });
+
+  it("includes evaluaciones so closing a branch shows its test cancelled", () => {
+    expect(BRANCH_DEPENDENT_QUERY_KEYS).toContainEqual(["evaluaciones"]);
+  });
 });

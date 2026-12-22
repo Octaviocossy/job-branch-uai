@@ -1,4 +1,4 @@
-import { ArrowRight, Briefcase, CircleCheck, Clock, type LucideIcon, MessageCircle } from "lucide-react";
+import { ArrowRight, Briefcase, CircleCheck, ClipboardCheck, Clock, type LucideIcon, MessageCircle } from "lucide-react";
 import type { NotificacionTipo } from "@/models";
 
 interface TipoConfig {
@@ -38,10 +38,17 @@ export const NOTIFICACION_TIPO_CONFIG: Record<NotificacionTipo, TipoConfig> = {
     descripcion: "Cuando te escriben en el chat de un proceso",
     className: "bg-emerald-400/10 text-emerald-500",
   },
+  EVALUACION_PENDIENTE: {
+    icon: ClipboardCheck,
+    label: "Evaluación pendiente",
+    filtro: "Evaluaciones",
+    descripcion: "Cuando tenés un test para rendir o para corregir",
+    className: "bg-purple-400/10 text-purple-400",
+  },
   RESULTADO_EVALUACION: {
     icon: CircleCheck,
     label: "Resultado de evaluación",
-    filtro: "Evaluaciones",
+    filtro: "Resultados",
     descripcion: "Cuando está disponible el resultado de una evaluación",
     className: "bg-amber-400/10 text-amber-500",
   },

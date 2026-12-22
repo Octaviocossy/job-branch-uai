@@ -70,7 +70,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
 | `publicaciones` | A Recruiter's vacancies and their life cycle, and a Postulante's alerts (`Vacante`, `Suscripcion`). Owns `vacante.publicada`; a job at 00:05 records the expired vacancies |
-| `evaluaciones` | The bank of test templates that every Recruiter shares (`PlantillaTest`, `Pregunta`; port `CatalogoPlantillas`): create, publish, derive a new version, archive, and discard a draft. Assigning, taking and correcting a test are not built yet |
+| `evaluaciones` | The bank of test templates that every Recruiter shares (`PlantillaTest`, `Pregunta`; port `CatalogoPlantillas`): create, publish, derive a new version, archive, and discard a draft. A branch's responsible Recruiter assigns an active one with a deadline (`EvaluacionTecnica`, State pattern; port `RepositorioEvaluaciones`), which emits `evaluacion.asignada`; closing the branch (`branch.archived`, or a `hito.created` in `Oferta` or `Rechazado`) cancels the unfinished ones. Taking and correcting a test are not built yet |
 | `notificaciones` | The notification center and its preferences. Listeners turn domain events into stored `Notificacion`es; `ServicioNotificaciones` delivers them in-app (Socket.IO, unread count only) and by email (SMTP). A job runs every minute to retry what is still pending |
 | `chat` | The messages between the Postulante and the Recruiter of a branch |
 | `backup` | Database backups: list, create, verify and restore, for the Administrador only, plus a daily automatic one |
@@ -78,7 +78,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (85 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (89 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -155,6 +155,10 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `POST /plantillas/:id/derivar` | `plantilla.derive` | CU-21 | recruiter⁶ |
 | `POST /plantillas/:id/archivar` | `plantilla.archive` | CU-21 | recruiter⁶ |
 | `DELETE /plantillas/:id` | `plantilla.discard` | CU-21 | recruiter⁶ |
+| `GET /evaluaciones` | `evaluacion.list` | CU-22, CU-23, CU-24 | postulante, recruiter⁷ |
+| `GET /evaluaciones/:id` | `evaluacion.view` | CU-22, CU-23, CU-24 | postulante, recruiter⁷ |
+| `GET /evaluaciones/plantillas?ramaId=` | `evaluacion.listPlantillas` | CU-22 | recruiter⁶ |
+| `POST /evaluaciones` | `evaluacion.assign` | CU-22 | recruiter⁶ |
 | `GET /security/catalog` | `security.viewCatalog` | CU-15 | administrador |
 | `GET /security/groups` | `security.listGroups` | CU-15 | administrador |
 | `POST /security/groups` | `security.createGroup` | CU-15 | administrador |
@@ -181,6 +185,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 ⁵ From the first Application that uses a CvVersion, its `name`, cover letter and file are frozen (invariant 27): changing one, or uploading a file, answers 409 `CV_EN_USO`.
 
 ⁶ Migration `0018` grants the "Evaluaciones técnicas" root to the Recruiters that already exist.
+
+⁷ Held through the "Pipeline" root, so existing accounts need no grant. Each caller reads the evaluations of the branches they are a party to.
 
 The CV file, the cover letter and a Feedback's strengths, weaknesses and verdict are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
 
@@ -247,6 +253,13 @@ The test tiers point at `postgres-test` via the **committed** [`.env.test`](.env
 | `suscripciones`, `suscripcion_coincidencias` | A Postulante's alerts, and the vacancies each one notified |
 | `notificaciones` | One row per event and recipient (unique `usuario_id`, `tipo`, `clave_evento`), with the email copy's progress in `estado_email` |
 | `preferencias_notificacion` | One row per `Usuario` and notification type |
+
+**Evaluation tables:**
+
+| Table | Holds |
+|-------|-------|
+| `plantillas_test`, `preguntas`, `opciones_respuesta` | The bank of test templates, one row per version (migration `0017`) |
+| `evaluaciones_tecnicas` | One row per assignment of a template to a branch: deadline, state and outcome (migration `0019`) |
 
 ## Scripts
 

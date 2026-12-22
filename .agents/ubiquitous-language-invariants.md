@@ -86,8 +86,8 @@
   EvaluacionTecnica's Hitos, which the application writes itself.
 - **26. Each kind of Application is worked on by one party.** Only the responsible Recruiter records
   Hitos and Feedback on, clones or archives an Application to a published Vacante; its Postulante reads
-  it, chats and takes its EvaluacionTecnica, whose Hitos the application records. On an Application to a
-  Vacante externa the Postulante does all of it.
+  it, chats and takes its EvaluacionTecnica, whose Hitos the application records, whoever caused them. On an
+  Application to a Vacante externa the Postulante does all of it.
 - **27. A CvVersion's name, cover letter and file are frozen from its first Application** (RF07).
   Changing them takes a new CvVersion.
 - **28. Only the documents under `docs/` may be written in Spanish.** The team and the course read them, so they
@@ -102,6 +102,7 @@
 - **32. A closed Application holds no unfinished EvaluacionTecnica and admits no new one.** Archiving it, or
   reaching `Oferta` or `Rechazado`, cancels the unfinished one without a verdict. Reopening it never revives a
   cancelled one.
-- **33. Evaluation cardinalities.** `PlantillaTest 1—0..* Pregunta`; `PreguntaOpcionMultiple 1—0..* OpcionRespuesta`. An
+- **33. Evaluation cardinalities.** `PlantillaTest 1—0..* Pregunta`; `PreguntaOpcionMultiple 1—0..* OpcionRespuesta`;
+  `Application 1—0..* EvaluacionTecnica`, only on a published Vacante; `PlantillaTest 1—0..* EvaluacionTecnica`. An
   active PlantillaTest has at least one Pregunta, and each multiple-choice one at least two options. A template family
   has at most one active version, and no two of its versions share a number.

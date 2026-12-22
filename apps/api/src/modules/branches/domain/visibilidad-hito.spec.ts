@@ -35,6 +35,13 @@ describe("puedeLeer", () => {
     expect(puedeLeer(lector, POSTULANTE, { autorId, tipo: "Asignación de responsable" })).toBe(true);
   });
 
+  it.each<HitoTipo>(["Evaluación asignada", "Evaluación entregada", "Evaluación corregida", "Evaluación vencida"])("lets both parties read a %s, whoever caused it", (tipo) => {
+    for (const autorId of [POSTULANTE, RECRUITER]) {
+      expect(puedeLeer(POSTULANTE, POSTULANTE, { autorId, tipo })).toBe(true);
+      expect(puedeLeer(RECRUITER, POSTULANTE, { autorId, tipo })).toBe(true);
+    }
+  });
+
   it.each<HitoTipo>(["Postulación", "Candidato Rechazado", "Archivo", "Reactivación"])("keeps a %s by the other party from the reader", (tipo) => {
     expect(puedeLeer(POSTULANTE, POSTULANTE, { autorId: RECRUITER, tipo })).toBe(false);
     expect(puedeLeer(RECRUITER, POSTULANTE, { autorId: POSTULANTE, tipo })).toBe(false);

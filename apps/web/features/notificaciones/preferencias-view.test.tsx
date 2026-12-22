@@ -51,6 +51,14 @@ describe("PreferenciasView", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Preferencias guardadas");
   });
 
+  it("names the pending-evaluation notice and says when it arrives", async () => {
+    vi.mocked(notificaciones_service.verPreferencias).mockResolvedValue(okResult([{ tipo: "EVALUACION_PENDIENTE", habilitada: true, recibirEmail: false, obligatoria: false }]));
+    renderWithClient(<PreferenciasView />);
+
+    expect(await screen.findByRole("checkbox", { name: "Recibir: Evaluación pendiente" })).toBeChecked();
+    expect(screen.getByText("Cuando tenés un test para rendir o para corregir")).toBeInTheDocument();
+  });
+
   it("restores the defaults", async () => {
     const user = userEvent.setup();
     vi.mocked(notificaciones_service.verPreferencias).mockResolvedValue(okResult(PREFERENCIAS.map((preferencia) => ({ ...preferencia, recibirEmail: true }))));

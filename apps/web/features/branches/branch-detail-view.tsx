@@ -12,6 +12,7 @@ import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
 import { FeedbackDialog } from "@/features/branches/feedback-dialog";
 import { HitoTimeline } from "@/features/branches/hito-timeline";
 import { ApplicationChat } from "@/features/chat/application-chat";
+import { EvaluacionesCard } from "@/features/evaluaciones/evaluaciones-card";
 import { useApplication } from "@/hooks/use-application";
 import { useDownloadBranchCv } from "@/hooks/use-download-branch-cv";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -213,6 +214,9 @@ function BranchDetail({ app }: { app: Application }) {
 
         <div className="min-w-0 space-y-4">
           <PerfilUtilizado app={app} />
+
+          {/* Only a published branch is ever assigned a test. */}
+          {app.responsable !== null && canDo("viewEvaluaciones") && <EvaluacionesCard app={app} />}
 
           {app.cartaPresentacion && (
             <div className="rounded-lg border border-border bg-card p-4">

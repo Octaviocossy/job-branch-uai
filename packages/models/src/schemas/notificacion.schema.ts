@@ -1,7 +1,14 @@
 import { z } from "zod";
 import type { PersonaTipo } from "./persona.schema";
 
-export const notificacionTipoSchema = z.enum(["NUEVA_VACANTE", "CAMBIO_ESTADO_RAMA", "RECORDATORIO_SEGUIMIENTO", "MENSAJE_RECIBIDO", "RESULTADO_EVALUACION"]);
+export const notificacionTipoSchema = z.enum([
+  "NUEVA_VACANTE",
+  "CAMBIO_ESTADO_RAMA",
+  "RECORDATORIO_SEGUIMIENTO",
+  "MENSAJE_RECIBIDO",
+  "EVALUACION_PENDIENTE",
+  "RESULTADO_EVALUACION",
+]);
 export const notificacionEstadoSchema = z.enum(["Pendiente", "Entregada", "Leída", "Archivada", "Cancelada"]);
 export const tipoOrigenSchema = z.enum(["Vacante", "Rama", "Chat", "Evaluacion"]);
 
@@ -11,8 +18,8 @@ export type TipoOrigen = z.infer<typeof tipoOrigenSchema>;
 
 /** The types each role can receive and configure. */
 export const TIPOS_POR_ROL: Record<PersonaTipo, readonly NotificacionTipo[]> = {
-  postulante: ["NUEVA_VACANTE", "CAMBIO_ESTADO_RAMA", "RECORDATORIO_SEGUIMIENTO", "MENSAJE_RECIBIDO", "RESULTADO_EVALUACION"],
-  recruiter: ["CAMBIO_ESTADO_RAMA", "RECORDATORIO_SEGUIMIENTO", "MENSAJE_RECIBIDO", "RESULTADO_EVALUACION"],
+  postulante: ["NUEVA_VACANTE", "CAMBIO_ESTADO_RAMA", "RECORDATORIO_SEGUIMIENTO", "MENSAJE_RECIBIDO", "EVALUACION_PENDIENTE", "RESULTADO_EVALUACION"],
+  recruiter: ["CAMBIO_ESTADO_RAMA", "RECORDATORIO_SEGUIMIENTO", "MENSAJE_RECIBIDO", "EVALUACION_PENDIENTE", "RESULTADO_EVALUACION"],
   administrador: [],
 };
 

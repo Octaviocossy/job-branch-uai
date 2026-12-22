@@ -52,6 +52,8 @@ export const ALL_POSTULANTE_CODES = [
   "suscripcion.pause",
   "suscripcion.activate",
   "suscripcion.delete",
+  "evaluacion.list",
+  "evaluacion.view",
   "notificacion.list",
   "notificacion.countUnread",
   "notificacion.markAllRead",
@@ -111,6 +113,10 @@ export const RECRUITER_CODES = [
   "plantilla.derive",
   "plantilla.archive",
   "plantilla.discard",
+  "evaluacion.list",
+  "evaluacion.view",
+  "evaluacion.listPlantillas",
+  "evaluacion.assign",
 ];
 
 /** What an Administrador holds: the session, security, user, backup and branch-administration codes. */

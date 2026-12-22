@@ -8,8 +8,7 @@ import { Modulo } from "./modulo";
  * never change one and never reuse one for another row.
  *
  * Acciones are keyed by `codigoAccion`. There is one per protected endpoint (invariant 10); only
- * register, login and health are public. They are seeded ahead of the endpoints that do not exist
- * yet, so every role tree is complete from the start.
+ * register, login and health are public.
  */
 
 /** A use case of the spec, e.g. `CU-02`. */

@@ -69,7 +69,7 @@ describe("BranchDetailView chat", () => {
     signInWith(ALL_POSTULANTE_CODES.filter((code) => code !== "chat.send"));
     renderWithClient(<BranchDetailView id="app-1" />);
 
-    expect(await screen.findByRole("button", { name: /Minimizar chat/ })).toBeInTheDocument();
+    expect(await screen.findByText("Todavía no hay mensajes")).toBeInTheDocument();
     expect(screen.queryByPlaceholderText(MESSAGE_BOX)).not.toBeInTheDocument();
   });
 

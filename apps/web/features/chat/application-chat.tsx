@@ -453,12 +453,14 @@ export function ApplicationChat({
                   <MessageSquare className="h-5 w-5" />
                 </div>
                 <p className="font-semibold text-foreground text-sm">
-                  Iniciá la conversación
+                  {canCompose ? "Iniciá la conversación" : "Todavía no hay mensajes"}
                 </p>
-                <p className="mt-1 max-w-60 text-muted-foreground text-xs">
-                  Escribí un mensaje, enviá emojis o compartí archivos del
-                  proceso.
-                </p>
+                {canCompose && (
+                  <p className="mt-1 max-w-60 text-muted-foreground text-xs">
+                    Escribí un mensaje, enviá emojis o compartí archivos del
+                    proceso.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="space-y-1">

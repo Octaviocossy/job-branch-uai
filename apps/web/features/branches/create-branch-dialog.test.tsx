@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Application } from "@/models";
 import { errorResult, okResult } from "@/test/api-error-fixture";
 import { application } from "@/test/application-fixture";
 import { cvVersion } from "@/test/cv-version-fixture";
@@ -28,14 +29,15 @@ describe("CreateBranchDialog", () => {
     vi.mocked(cv_versions_service.list).mockResolvedValue(okResult([BORRADOR, DISPONIBLE, PRINCIPAL, ARCHIVADO]));
   });
 
-  async function fillAndSubmit() {
+  async function fillAndSubmit(cargarContacto?: (user: ReturnType<typeof userEvent.setup>) => Promise<void>, ramas: Application[] = []) {
     const user = userEvent.setup();
-    renderWithClient(<CreateBranchDialog open onOpenChange={onOpenChange} />);
+    renderWithClient(<CreateBranchDialog open onOpenChange={onOpenChange} applications={ramas} />);
     await screen.findByLabelText("Versión de CV", { selector: "select" });
 
     await user.type(screen.getByLabelText("Empresa"), "Ualá");
     await user.type(screen.getByLabelText("Rol"), "Frontend Lead");
     await user.type(screen.getByLabelText("Fecha de postulación"), "2026-10-01");
+    await cargarContacto?.(user);
     await user.click(screen.getByRole("button", { name: "Crear rama" }));
   }
 
@@ -53,10 +55,47 @@ describe("CreateBranchDialog", () => {
       cvVersionId: PRINCIPAL.id,
       techStack: [],
     });
+    expect(vi.mocked(applications_service.create).mock.calls[0]?.[0]).not.toHaveProperty("recruiter");
+    expect(screen.queryByLabelText("Usar un contacto ya cargado")).not.toBeInTheDocument();
+  }, 15000);
+
+  it("sends the Recruiter contact with only the fields that were typed", async () => {
+    vi.mocked(applications_service.create).mockResolvedValue(okResult(application()));
+
+    await fillAndSubmit(async (user) => {
+      await user.type(screen.getByLabelText("Nombre del reclutador"), "Laura García");
+      await user.type(screen.getByLabelText("LinkedIn"), "https://www.linkedin.com/in/laura");
+    });
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(vi.mocked(applications_service.create).mock.calls[0]?.[0].recruiter).toStrictEqual({ name: "Laura García", linkedin: "www.linkedin.com/in/laura" });
+  }, 15000);
+
+  it("asks for the name of a contact that only has an email", async () => {
+    await fillAndSubmit((user) => user.type(screen.getByLabelText("Email"), "laura@meli.com"));
+
+    expect(await screen.findByText("Ingresá el nombre del reclutador")).toBeInTheDocument();
+    expect(applications_service.create).not.toHaveBeenCalled();
+  }, 15000);
+
+  it("reuses a contact of another branch, listed once per email", async () => {
+    const laura = { name: "Laura García", email: "laura@meli.com", linkedin: "linkedin.com/in/laura" };
+    vi.mocked(applications_service.create).mockResolvedValue(okResult(application()));
+    const ramas = [application({ recruiter: { name: "Laura", email: "LAURA@meli.com" } }), application({ appliedDate: "2024-05-01", recruiter: laura }), application()];
+
+    await fillAndSubmit(async (user) => {
+      const guardados = await screen.findByLabelText("Usar un contacto ya cargado");
+      expect(within(guardados).getAllByRole("option")).toHaveLength(2);
+      await user.selectOptions(guardados, "Laura García — laura@meli.com");
+      expect(screen.getByLabelText("Email")).toHaveValue("laura@meli.com");
+    }, ramas);
+
+    await waitFor(() => expect(applications_service.create).toHaveBeenCalled());
+    expect(vi.mocked(applications_service.create).mock.calls[0]?.[0].recruiter).toStrictEqual(laura);
   }, 15000);
 
   it("lists neither drafts nor archived versions", async () => {
-    renderWithClient(<CreateBranchDialog open onOpenChange={onOpenChange} />);
+    renderWithClient(<CreateBranchDialog open onOpenChange={onOpenChange} applications={[]} />);
     await screen.findByLabelText("Versión de CV", { selector: "select" });
 
     expect(versiones().map((option) => option.textContent)).toEqual(["v1.0 — Backend", "v2.0 — Frontend"]);
@@ -66,7 +105,7 @@ describe("CreateBranchDialog", () => {
   it("sends the Postulante to Perfiles CV when no version is usable", async () => {
     vi.mocked(cv_versions_service.list).mockResolvedValue(okResult([BORRADOR, ARCHIVADO]));
 
-    renderWithClient(<CreateBranchDialog open onOpenChange={onOpenChange} />);
+    renderWithClient(<CreateBranchDialog open onOpenChange={onOpenChange} applications={[]} />);
 
     const link = await screen.findByRole("link", { name: "Perfiles CV" });
     expect(link).toHaveAttribute("href", "/profiles");

@@ -179,7 +179,7 @@ function BranchesList({ applications: todas, cvVersionId }: { applications: Appl
       )}
 
       {/* Mounted only for who may open it: the dialog loads the CV versions on mount. */}
-      {canDo("createBranch") && <CreateBranchDialog open={createOpen} onOpenChange={setCreateOpen} />}
+      {canDo("createBranch") && <CreateBranchDialog open={createOpen} onOpenChange={setCreateOpen} applications={todas} />}
 
       {aClonar && <CloneBranchDialog app={aClonar} onClose={() => setAClonar(null)} />}
       {aArchivar && <ArchiveBranchDialog app={aArchivar} onClose={() => setAArchivar(null)} />}

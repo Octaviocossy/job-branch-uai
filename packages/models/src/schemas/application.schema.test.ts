@@ -214,6 +214,16 @@ describe("createApplicationSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it.each(["linkedin.com/in/laura", "https://linkedin.com/in/laura", " http://linkedin.com/in/laura "])("keeps the contact's LinkedIn without its scheme: %j", (linkedin) => {
+    const result = createApplicationSchema.parse({ ...validCreate, recruiter: { name: " Laura ", linkedin, email: "laura@meli.com" } });
+
+    expect(result.recruiter).toEqual({ name: "Laura", linkedin: "linkedin.com/in/laura", email: "laura@meli.com" });
+  });
+
+  it.each([{ name: " " }, { name: "Laura", email: "laura" }, { name: "Laura", linkedin: "evil.test/linkedin.com" }])("refuses the contact %o", (recruiter) => {
+    expect(createApplicationSchema.safeParse({ ...validCreate, recruiter }).success).toBe(false);
+  });
+
   it("refuses a rejection as the initial stage", () => {
     expect(createApplicationSchema.safeParse({ ...validCreate, status: "Rechazado" }).success).toBe(false);
   });

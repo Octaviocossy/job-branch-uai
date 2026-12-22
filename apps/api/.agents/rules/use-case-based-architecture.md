@@ -84,6 +84,10 @@ apps/api/src/
       permissions.guard.ts            # checks @RequiereAccion against the Sesion's ContextoSeguridad
     decorators/
       requiere-accion.decorator.ts    # @RequiereAccion('<codigo>') — one Accion per protected endpoint
+    errors/
+      domain-rule.error.ts            # base of a feature's domain errors: codigo + detalle
+    filters/
+      domain-rule-error.filter.ts     # their HTTP response; a feature's filter only picks the status
   config/
     env.validation.ts
   shared/

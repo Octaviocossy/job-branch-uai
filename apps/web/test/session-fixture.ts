@@ -103,6 +103,14 @@ export const RECRUITER_CODES = [
   "preferencia.reset",
   "persona.viewOwn",
   "persona.updateOwn",
+  "plantilla.list",
+  "plantilla.view",
+  "plantilla.create",
+  "plantilla.update",
+  "plantilla.publish",
+  "plantilla.derive",
+  "plantilla.archive",
+  "plantilla.discard",
 ];
 
 /** What an Administrador holds: the session, security, user, backup and branch-administration codes. */

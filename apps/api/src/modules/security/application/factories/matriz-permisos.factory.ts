@@ -95,6 +95,7 @@ export class RecruiterMatrizFactory extends MatrizPermisosFactoryBase {
       GRUPOS.CONSULTA_VACANTES.id,
       GRUPOS.NOTIFICACIONES.id,
       GRUPOS.CONTACTO.id,
+      GRUPOS.EVALUACIONES.id,
     ];
   }
 }

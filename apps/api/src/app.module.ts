@@ -10,6 +10,7 @@ import { BackupModule } from "./modules/backup/backup.module";
 import { BranchesModule } from "./modules/branches/branches.module";
 import { ChatModule } from "./modules/chat/chat.module";
 import { CvVersionsModule } from "./modules/cv-versions/cv-versions.module";
+import { EvaluacionesModule } from "./modules/evaluaciones/evaluaciones.module";
 import { FollowupModule } from "./modules/followup/followup.module";
 import { HealthModule } from "./modules/health/health.module";
 import { NotificacionesModule } from "./modules/notificaciones/notificaciones.module";
@@ -36,6 +37,7 @@ import { LoggerModule } from "./shared/logger/logger.module";
     BackupModule,
     CvVersionsModule,
     PublicacionesModule,
+    EvaluacionesModule,
     BranchesModule,
     ChatModule,
     AnalyticsModule,

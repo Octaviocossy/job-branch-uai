@@ -6,7 +6,7 @@ NestJS 11 REST API — use-case/hexagonal architecture, Postgres via Drizzle, re
 
 `api` is the backend of the [monorepo](../../README.md): a NestJS 11 REST API that runs on `:3001` in development. It validates every request against the shared Zod schemas from [`@repo/models`](../../packages/models) via a `ZodValidationPipe`, persists domain entities to Postgres through [Drizzle ORM](https://orm.drizzle.team), and emits in-process domain events (`@nestjs/event-emitter`) after persistence. It consumes `@repo/models` for its domain contracts and never depends on `apps/web` — the web app reaches it only over HTTP.
 
-Current surface: the job-search resources (`branches`, `cv-versions`, `analytics`, `followup`, `chat`), vacancies and notifications (`publicaciones`, `notificaciones`), database backups (`backup`), identity and access (`auth`, `users`, `persona`, `security`) and a `health` liveness probe (`GET /health`, which pings the database). Every endpoint except register, login and health needs a live `Sesion` and carries its own `Accion` — see [Modules](#modules) and [Endpoints and their Acciones](#endpoints-and-their-acciones).
+Current surface: the job-search resources (`branches`, `cv-versions`, `analytics`, `followup`, `chat`), vacancies and notifications (`publicaciones`, `notificaciones`), technical evaluations (`evaluaciones`), database backups (`backup`), identity and access (`auth`, `users`, `persona`, `security`) and a `health` liveness probe (`GET /health`, which pings the database). Every endpoint except register, login and health needs a live `Sesion` and carries its own `Accion` — see [Modules](#modules) and [Endpoints and their Acciones](#endpoints-and-their-acciones).
 
 ## Tech stack
 
@@ -70,6 +70,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 | `security` | The permission matrix: the Composite (`ComponentePermiso`, `GrupoPermisos`, `Accion`), `Modulo` and `Formulario` (outside the tree), one `MatrizPermisosFactory` per role, the seed catalog (`domain/catalogo-matriz.ts`), `SincronizarMatrizUseCase` (run at boot and by the seed), `GET /security/matrix` and the Administrador's matrix-management endpoints |
 | `branches`, `cv-versions`, `analytics`, `followup` | The job-search resources; each handler declares its `Accion` |
 | `publicaciones` | A Recruiter's vacancies and their life cycle, and a Postulante's alerts (`Vacante`, `Suscripcion`). Owns `vacante.publicada`; a job at 00:05 records the expired vacancies |
+| `evaluaciones` | The bank of test templates that every Recruiter shares (`PlantillaTest`, `Pregunta`; port `CatalogoPlantillas`): create, publish, derive a new version, archive, and discard a draft. Assigning, taking and correcting a test are not built yet |
 | `notificaciones` | The notification center and its preferences. Listeners turn domain events into stored `Notificacion`es; `ServicioNotificaciones` delivers them in-app (Socket.IO, unread count only) and by email (SMTP). A job runs every minute to retry what is still pending |
 | `chat` | The messages between the Postulante and the Recruiter of a branch |
 | `backup` | Database backups: list, create, verify and restore, for the Administrador only, plus a daily automatic one |
@@ -77,7 +78,7 @@ This is a summary — see [`.agents/rules/use-case-based-architecture.md`](.agen
 
 ### Endpoints and their Acciones
 
-Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (77 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
+Every endpoint except register, login and health is guarded by `JwtAuthGuard` then `PermissionsGuard` and declares exactly one `Accion` with `@RequiereAccion('<codigo>')`; `endpoint-permissions.audit.spec.ts` fails if a handler is missing one. The catalog is `src/modules/security/domain/catalogo-matriz.ts` (85 Acciones, each traced to its use cases; the spec has none for chat and backups). A request needs a live `Sesion`, then the `Accion` in the caller's permission tree.
 
 **Public** (no `Sesion`, no `Accion`): `POST /auth/register`, `POST /auth/login`, `GET /health`.
 
@@ -146,6 +147,14 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 | `GET /preferencias-notificacion` | `preferencia.view` | CU-30 | postulante, recruiter |
 | `PUT /preferencias-notificacion` | `preferencia.update` | CU-30 | postulante, recruiter |
 | `POST /preferencias-notificacion/restablecer` | `preferencia.reset` | CU-30 | postulante, recruiter |
+| `GET /plantillas` | `plantilla.list` | CU-21 | recruiter⁶ |
+| `GET /plantillas/:id` | `plantilla.view` | CU-21 | recruiter⁶ |
+| `POST /plantillas` | `plantilla.create` | CU-21 | recruiter⁶ |
+| `PATCH /plantillas/:id` | `plantilla.update` | CU-21 | recruiter⁶ |
+| `POST /plantillas/:id/publicar` | `plantilla.publish` | CU-21 | recruiter⁶ |
+| `POST /plantillas/:id/derivar` | `plantilla.derive` | CU-21 | recruiter⁶ |
+| `POST /plantillas/:id/archivar` | `plantilla.archive` | CU-21 | recruiter⁶ |
+| `DELETE /plantillas/:id` | `plantilla.discard` | CU-21 | recruiter⁶ |
 | `GET /security/catalog` | `security.viewCatalog` | CU-15 | administrador |
 | `GET /security/groups` | `security.listGroups` | CU-15 | administrador |
 | `POST /security/groups` | `security.createGroup` | CU-15 | administrador |
@@ -170,6 +179,8 @@ Every endpoint except register, login and health is guarded by `JwtAuthGuard` th
 ⁴ Only the branch's responsible Recruiter gets the file; anyone else gets 404.
 
 ⁵ From the first Application that uses a CvVersion, its `name`, cover letter and file are frozen (invariant 27): changing one, or uploading a file, answers 409 `CV_EN_USO`.
+
+⁶ Migration `0018` grants the "Evaluaciones técnicas" root to the Recruiters that already exist.
 
 The CV file, the cover letter and a Feedback's strengths, weaknesses and verdict are encrypted by the API before they are written (ADR-0102), with `ENCRYPTION_KEY`.
 

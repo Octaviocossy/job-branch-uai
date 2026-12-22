@@ -42,6 +42,7 @@ const modulosPorClave = {
   ALERTAS: new Modulo("65f83945-8a21-4b27-a7a2-1821aad4b09d", "Alertas"),
   NOTIFICACIONES: new Modulo("802c26cf-0a99-4d88-bbae-780c017c40da", "Notificaciones"),
   ADMINISTRACION: new Modulo("2ba23030-23da-4bca-a5db-39c1fcded489", "Administración"),
+  EVALUACIONES: new Modulo("f044b0af-83de-4096-9e4c-8481e02da854", "Evaluaciones y tests"),
 };
 
 // Formularios: a screen or form of a Modulo.
@@ -68,6 +69,8 @@ const formulariosPorClave = {
   RESPALDOS: new Formulario("e08a649d-489b-4904-a3b1-d33493b85f2f", "Respaldos", modulosPorClave.ADMINISTRACION.id),
   MIS_DATOS: new Formulario("27d00415-96c6-4724-8f23-db1ac0d70e0a", "Mis datos", modulosPorClave.CUENTA.id),
   RAMAS_ADMIN: new Formulario("0ea5efba-1228-4f45-aedb-5f0bb2ab14b5", "Ramas", modulosPorClave.ADMINISTRACION.id),
+  BANCO_TESTS: new Formulario("e6b7a6c2-b9ba-4e75-a3fe-054302df5eeb", "Banco de tests", modulosPorClave.EVALUACIONES.id),
+  EDITOR_PLANTILLA: new Formulario("5b9f77ee-2532-43dd-91d1-54869d1ba957", "Editor de plantilla", modulosPorClave.EVALUACIONES.id),
 };
 
 export const MODULOS: readonly Modulo[] = Object.values(modulosPorClave);
@@ -103,9 +106,15 @@ export const GRUPOS = {
   ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
   CONTACTO: { id: "d4105d16-7615-4a01-b3ee-5a6bd0dda3bd", nombre: "Datos de contacto", descripcion: "A Recruiter's own contact (CU-12)", padreId: null },
   ADMIN_RAMAS: { id: "cf30bf87-b5e9-4ab9-8c08-9ec92c860eb8", nombre: "Administración de ramas", descripcion: "Reassignment and reactivation (CU-09, CU-12)", padreId: null },
+  EVALUACIONES: {
+    id: "a7774703-cf9a-4d44-bebc-05e9168df97a",
+    nombre: "Evaluaciones técnicas",
+    descripcion: "Test bank, assignment and correction (CU-21, CU-22, CU-24)",
+    padreId: null,
+  },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 77 in all. */
+/** One Accion per protected endpoint, 85 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -360,6 +369,20 @@ export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "recruiter.list", nombre: "Listar reclutadores", formularioId: formulariosPorClave.RAMAS_ADMIN.id, grupoPorDefecto: GRUPOS.ADMIN_RAMAS.id, cu: ["CU-12"] },
   { codigoAccion: "persona.viewOwn", nombre: "Ver datos propios", formularioId: formulariosPorClave.MIS_DATOS.id, grupoPorDefecto: GRUPOS.CONTACTO.id, cu: ["CU-12"] },
   { codigoAccion: "persona.updateOwn", nombre: "Editar datos propios", formularioId: formulariosPorClave.MIS_DATOS.id, grupoPorDefecto: GRUPOS.CONTACTO.id, cu: ["CU-12"] },
+  { codigoAccion: "plantilla.list", nombre: "Listar plantillas", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.view", nombre: "Ver plantilla", formularioId: formulariosPorClave.EDITOR_PLANTILLA.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.create", nombre: "Crear plantilla", formularioId: formulariosPorClave.EDITOR_PLANTILLA.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.update", nombre: "Editar plantilla", formularioId: formulariosPorClave.EDITOR_PLANTILLA.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  {
+    codigoAccion: "plantilla.publish",
+    nombre: "Publicar plantilla",
+    formularioId: formulariosPorClave.EDITOR_PLANTILLA.id,
+    grupoPorDefecto: GRUPOS.EVALUACIONES.id,
+    cu: ["CU-21"],
+  },
+  { codigoAccion: "plantilla.derive", nombre: "Derivar versión", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.archive", nombre: "Archivar plantilla", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
+  { codigoAccion: "plantilla.discard", nombre: "Descartar borrador", formularioId: formulariosPorClave.BANCO_TESTS.id, grupoPorDefecto: GRUPOS.EVALUACIONES.id, cu: ["CU-21"] },
 ];
 
 const TODOS_LOS_GRUPOS: readonly GrupoDefinicion[] = Object.values(GRUPOS);

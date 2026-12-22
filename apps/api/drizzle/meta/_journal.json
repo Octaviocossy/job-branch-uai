@@ -120,6 +120,20 @@
       "when": 1797922533920,
       "tag": "0016_feedback_drop_comentarios",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797953807720,
+      "tag": "0017_plantillas_test",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797953811664,
+      "tag": "0018_otorgar_evaluaciones",
+      "breakpoints": true
     }
   ]
 }

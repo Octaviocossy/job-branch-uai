@@ -29,15 +29,15 @@ const FEEDBACK = "/branches/00000000-0000-4000-8000-000000000000/hitos/00000000-
 const POR_ROL: Record<PersonaTipo, { permitidas: string[]; rechazadas: string[] }> = {
   postulante: {
     permitidas: ["/branches", "/cv-versions", "/analytics/overview", "/followup", "/vacantes"],
-    rechazadas: ["/users", "/security/groups", "/backup", "/postulantes", "/admin/branches", "/recruiters", "/personas/me"],
+    rechazadas: ["/users", "/security/groups", "/backup", "/postulantes", "/admin/branches", "/recruiters", "/personas/me", "/plantillas"],
   },
   recruiter: {
-    permitidas: ["/branches", "/analytics/overview", "/followup", "/postulantes", "/personas/me"],
+    permitidas: ["/branches", "/analytics/overview", "/followup", "/postulantes", "/personas/me", "/plantillas"],
     rechazadas: ["/cv-versions", "/backup", "/vacantes", "/admin/branches", "/recruiters"],
   },
   administrador: {
     permitidas: ["/users", "/security/groups", "/backup", "/admin/branches", "/recruiters"],
-    rechazadas: ["/branches", "/cv-versions", "/vacantes", "/postulantes", "/personas/me", CHAT],
+    rechazadas: ["/branches", "/cv-versions", "/vacantes", "/postulantes", "/personas/me", "/plantillas", CHAT],
   },
 };
 

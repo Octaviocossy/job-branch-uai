@@ -1,14 +1,7 @@
-/** A domain rule of vacancies or alerts was broken; `codigo` lets a client tell the cases apart. */
-export abstract class PublicacionesError extends Error {
-  abstract readonly codigo: string;
-  /** Extra data the client needs to offer a way out. */
-  readonly detalle: Record<string, unknown> = {};
+import { DomainRuleError } from "../../../../common/errors/domain-rule.error";
 
-  constructor(message: string) {
-    super(message);
-    this.name = new.target.name;
-  }
-}
+/** A domain rule of vacancies or alerts was broken. */
+export abstract class PublicacionesError extends DomainRuleError {}
 
 export class VacanteNoEncontradaError extends PublicacionesError {
   readonly codigo = "VACANTE_NO_ENCONTRADA";

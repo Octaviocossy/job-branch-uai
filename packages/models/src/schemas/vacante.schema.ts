@@ -89,6 +89,15 @@ export const vacanteDetalleSchema = vacanteSchema.extend({
   ramaPropiaId: z.uuid().nullable(),
 });
 
+/** One row of the Vacantes screen. `ramaPropiaId` is the caller's non-archived Application to it, if any. */
+export const vacantePublicadaSchema = vacanteSchema.extend({
+  empresa: z.string().nullable(),
+  recruiterNombre: z.string(),
+  ramaPropiaId: z.uuid().nullable(),
+});
+
+export const vacantesPublicadasSchema = z.object({ items: z.array(vacantePublicadaSchema) });
+
 export type Modalidad = z.infer<typeof modalidadSchema>;
 export type Seniority = z.infer<typeof senioritySchema>;
 export type VacanteEstado = z.infer<typeof vacanteEstadoSchema>;
@@ -104,3 +113,5 @@ export type Cantidad = z.infer<typeof cantidadSchema>;
 export type MiPublicacion = z.infer<typeof miPublicacionSchema>;
 export type MisPublicaciones = z.infer<typeof misPublicacionesSchema>;
 export type VacanteDetalle = z.infer<typeof vacanteDetalleSchema>;
+export type VacantePublicada = z.infer<typeof vacantePublicadaSchema>;
+export type VacantesPublicadas = z.infer<typeof vacantesPublicadasSchema>;

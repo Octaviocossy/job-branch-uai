@@ -1,4 +1,4 @@
-import type { MiPublicacion, VacanteDetalle } from "@/models";
+import type { MiPublicacion, VacanteDetalle, VacantePublicada } from "@/models";
 
 const RECRUITER_ID = "8c1f1f0e-8f3a-4d1e-9c55-3d2a9a7e2b10";
 
@@ -28,4 +28,10 @@ export function vacanteDetalle(overrides: Partial<VacanteDetalle> = {}): Vacante
   const { ramas: _ramas, ramasActivas: _ramasActivas, ...vacante } = publicacion();
 
   return { ...vacante, recruiterNombre: "Martín Suárez", admiteRamas: true, ramaPropiaId: null, ...overrides };
+}
+
+export function vacantePublicada(overrides: Partial<VacantePublicada> = {}): VacantePublicada {
+  const { admiteRamas: _admiteRamas, ...vacante } = vacanteDetalle();
+
+  return { ...vacante, ...overrides };
 }

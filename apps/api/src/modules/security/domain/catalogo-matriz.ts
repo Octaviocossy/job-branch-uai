@@ -58,6 +58,7 @@ const formulariosPorClave = {
   MIS_PUBLICACIONES: new Formulario("66f18418-56a2-442a-8d8f-89c9d11d0328", "Mis publicaciones", modulosPorClave.PUBLICACIONES.id),
   FORMULARIO_VACANTE: new Formulario("1308b06f-d75b-4d5d-9371-7a3f7c4ad309", "Formulario de vacante", modulosPorClave.PUBLICACIONES.id),
   DETALLE_VACANTE: new Formulario("23b7f1c2-3cab-471a-b8dc-73d9b4c9e13c", "Detalle de vacante", modulosPorClave.PUBLICACIONES.id),
+  VACANTES: new Formulario("242d527b-7696-43dc-80f9-b2c2cb44171d", "Vacantes", modulosPorClave.PUBLICACIONES.id),
   MIS_ALERTAS: new Formulario("e56d21b0-be46-40cc-b00c-b3724193dbe0", "Mis alertas", modulosPorClave.ALERTAS.id),
   CENTRO_NOTIFICACIONES: new Formulario("9ea0d239-df09-435d-8500-4c92add34ec1", "Centro de notificaciones", modulosPorClave.NOTIFICACIONES.id),
   PREFERENCIAS_NOTIFICACION: new Formulario("ace5a4f0-e54b-4b05-8d4c-0ecd6e8ced89", "Preferencias de notificación", modulosPorClave.NOTIFICACIONES.id),
@@ -92,7 +93,7 @@ export const GRUPOS = {
   SEGUIMIENTO: { id: "90c270d4-827c-40f2-8641-bc4de0bfb298", nombre: "Seguimiento", descripcion: "CU-13", padreId: null },
   PUBLICACIONES: { id: "280e7c15-7797-4d33-9af7-f1cb3e2d34d4", nombre: "Publicaciones", descripcion: "A Recruiter's own vacancies (CU-26)", padreId: null },
   CONSULTA_VACANTES: { id: "836c36d9-8d6d-4f85-9240-faa266b17a4b", nombre: "Consulta de vacantes", descripcion: "A published vacancy's detail (CU-26, CU-29)", padreId: null },
-  POSTULACION: { id: "903c4ad2-9ecc-4a57-902e-304f0eabad22", nombre: "Postulación", descripcion: "Applying to a published vacancy (CU-02)", padreId: null },
+  POSTULACION: { id: "903c4ad2-9ecc-4a57-902e-304f0eabad22", nombre: "Postulación", descripcion: "Finding a published vacancy and applying to it (CU-02)", padreId: null },
   ALERTAS: { id: "6bbaa340-1ba5-4e39-b0b1-76428cfa751e", nombre: "Alertas", descripcion: "CU-27", padreId: null },
   NOTIFICACIONES: { id: "155fd3a1-730e-40cc-b190-b34c6a796c00", nombre: "Notificaciones", descripcion: "CU-29, CU-30", padreId: null },
   ADMIN_PERMISOS: { id: "39103bbc-c87a-4f84-bf0d-a555df7764d3", nombre: "Administración de permisos", descripcion: "CU-15", padreId: null },
@@ -100,7 +101,7 @@ export const GRUPOS = {
   ADMIN_RESPALDOS: { id: "f2d1ae9a-a045-496d-b57e-074546e70534", nombre: "Administración de respaldos", descripcion: "Database backup and restore", padreId: null },
 } satisfies Record<string, GrupoDefinicion>;
 
-/** One Accion per protected endpoint, 63 in all. */
+/** One Accion per protected endpoint, 64 in all. */
 export const ACCIONES: readonly AccionDefinicion[] = [
   { codigoAccion: "auth.me", nombre: "Ver perfil propio", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
   { codigoAccion: "auth.logout", nombre: "Cerrar sesión", formularioId: formulariosPorClave.SESION.id, grupoPorDefecto: GRUPOS.CUENTA.id, cu: ["CU-14"] },
@@ -182,6 +183,7 @@ export const ACCIONES: readonly AccionDefinicion[] = [
     grupoPorDefecto: GRUPOS.CONSULTA_VACANTES.id,
     cu: ["CU-26", "CU-29"],
   },
+  { codigoAccion: "vacante.list", nombre: "Listar vacantes publicadas", formularioId: formulariosPorClave.VACANTES.id, grupoPorDefecto: GRUPOS.POSTULACION.id, cu: ["CU-02"] },
   {
     codigoAccion: "vacante.apply",
     nombre: "Postularse a una vacante",

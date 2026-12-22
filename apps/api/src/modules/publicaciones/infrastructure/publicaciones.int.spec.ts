@@ -1,6 +1,8 @@
+import type { CriteriosBusqueda, VacanteEstado } from "@repo/models";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { applications, cvVersions, usuarios } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, vacantes as tablaVacantes, usuarios } from "../../../database/schema/index";
 import { LimiteSuscripcionesError, SuscripcionDuplicadaError } from "../domain/errors/publicaciones.errors";
 import { Suscripcion } from "../domain/suscripcion";
 import { type DatosVacante, Vacante } from "../domain/vacante";
@@ -36,6 +38,20 @@ async function publicar(datos: Partial<DatosVacante> = {}, ahora = new Date()) {
   await vacantes.agregar(vacante);
 
   return vacante;
+}
+
+/** Publishes a complete vacancy, then rewrites its row. */
+async function publicarCon(cambios: { estado?: VacanteEstado; fechaVencimiento?: string }) {
+  const { id } = await publicar();
+  await db.update(tablaVacantes).set(cambios).where(eq(tablaVacantes.id, id));
+
+  return id;
+}
+
+async function listar(criterios: Partial<CriteriosBusqueda> = {}) {
+  const listadas = await vacantes.listarPublicadas({ tecnologias: [], ...criterios }, HOY, postulanteId);
+
+  return listadas.map(({ vacante }) => vacante.id);
 }
 
 beforeEach(async () => {
@@ -114,6 +130,74 @@ describe("DrizzleVacanteRepository", () => {
     expect(await vacantes.contarPublicadas({ tecnologias: ["Node.js", "Go"] }, HOY)).toBe(2);
     expect(await vacantes.contarPublicadas({ tecnologias: ["Node.js", "Go"], modalidad: "Presencial" }, HOY)).toBe(1);
     expect(await vacantes.contarPublicadas({ tecnologias: [] }, HOY)).toBe(0);
+  });
+
+  it("lists the published, unexpired vacancies, the most recent first", async () => {
+    const vieja = await publicar({ titulo: "Vieja" }, new Date("2026-12-01T12:00:00Z"));
+    const nueva = await publicar({ titulo: "Nueva" }, new Date("2026-12-10T12:00:00Z"));
+    // The expiry date is the last day it is listed.
+    const ultimoDia = await publicarCon({ fechaVencimiento: HOY });
+
+    expect(await listar()).toEqual([ultimoDia, nueva.id, vieja.id]);
+    expect((await vacantes.listarPublicadas({ tecnologias: [] }, HOY, postulanteId))[1]).toMatchObject({
+      vacante: { datos: { titulo: "Nueva", empresa: "Acme" } },
+      recruiterNombre: "rita@jobbranch.dev",
+      ramaPropiaId: null,
+    });
+  });
+
+  it("leaves out drafts, paused, expired, closed and external vacancies", async () => {
+    await publicarCon({ estado: "Borrador" });
+    await publicarCon({ estado: "Pausada" });
+    await publicarCon({ estado: "Vencida" });
+    await publicarCon({ estado: "Cerrada" });
+    // Expired by its date, before the daily job records it.
+    await publicarCon({ fechaVencimiento: "2026-12-20" });
+    const [empresa] = await db.insert(empresas).values({ nombre: "Externa SA", industria: "No especificada" }).returning();
+    await db.insert(tablaVacantes).values({ titulo: "Externa", descripcion: "", rangoSalarial: "No especificado", empresaId: empresa?.id, fechaVencimiento: "2099-01-01" });
+
+    expect(await listar()).toEqual([]);
+  });
+
+  it("narrows the listing by technology, modalidad and seniority, and takes no technology as any", async () => {
+    const node = await publicar({ titulo: "Node" }, new Date("2026-12-10T12:00:00Z"));
+    const go = await publicar({ titulo: "Go", tecnologias: ["Go"], modalidad: "Presencial", seniority: "Junior" }, new Date("2026-12-01T12:00:00Z"));
+
+    expect(await listar()).toEqual([node.id, go.id]);
+    expect(await listar({ tecnologias: ["Node.js", "React"] })).toEqual([node.id]);
+    expect(await listar({ tecnologias: ["Node.js", "Go"] })).toEqual([node.id, go.id]);
+    expect(await listar({ modalidad: "Presencial" })).toEqual([go.id]);
+    expect(await listar({ seniority: "Senior" })).toEqual([node.id]);
+    expect(await listar({ tecnologias: ["Go"], modalidad: "Remoto" })).toEqual([]);
+  });
+
+  it("names the caller's own non-archived Application, never an archived one or another user's", async () => {
+    const postulada = await publicar({ titulo: "Postulada" }, new Date("2026-12-03T12:00:00Z"));
+    const archivada = await publicar({ titulo: "Archivada" }, new Date("2026-12-02T12:00:00Z"));
+    const ajena = await publicar({ titulo: "Ajena" }, new Date("2026-12-01T12:00:00Z"));
+    const otroId = await crearUsuario("ana@jobbranch.dev");
+    const postular = async (usuarioId: string, vacanteId: string, archived = false) => {
+      const [cv] = await db.insert(cvVersions).values({ usuarioId, name: "v1", focus: "General", estado: "disponible" }).returning();
+      const [rama] = await db
+        .insert(applications)
+        .values({ usuarioId, vacanteId, cvVersionId: cv?.id ?? "", appliedDate: HOY, lastUpdated: HOY, techStack: [], status: archived ? "Archivado" : "Enviado", archived })
+        .returning();
+
+      return rama?.id;
+    };
+    // An archived Application before the current one must neither win nor repeat the vacancy.
+    await postular(postulanteId, postulada.id, true);
+    const vigente = await postular(postulanteId, postulada.id);
+    await postular(postulanteId, archivada.id, true);
+    await postular(otroId, ajena.id);
+
+    const listadas = await vacantes.listarPublicadas({ tecnologias: [] }, HOY, postulanteId);
+
+    expect(listadas.map(({ vacante, ramaPropiaId }) => [vacante.id, ramaPropiaId])).toEqual([
+      [postulada.id, vigente],
+      [archivada.id, null],
+      [ajena.id, null],
+    ]);
   });
 });
 

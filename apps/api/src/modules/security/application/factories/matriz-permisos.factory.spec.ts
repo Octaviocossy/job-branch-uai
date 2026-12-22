@@ -48,23 +48,24 @@ describe("PostulanteMatrizFactory", () => {
     }
   });
 
-  it("holds every branch.*, chat.*, cv.*, followup.*, suscripcion.*, notificacion.* and preferencia.* code, plus analytics, the account, and viewing and applying to a vacancy", () => {
-    expect(accionesDe(factory)).toEqual(
-      conPrefijo(
-        "auth.",
-        "security.viewMatrix",
-        "branch.",
-        "chat.",
-        "cv.",
-        "followup.",
-        "analytics.",
-        "vacante.view",
-        "vacante.apply",
-        "suscripcion.",
-        "notificacion.",
-        "preferencia.",
-      ).sort(),
+  it("holds every branch.*, chat.*, cv.*, followup.*, suscripcion.*, notificacion.* and preferencia.* code, plus analytics, the account, and listing, viewing and applying to a vacancy", () => {
+    const esperadas = conPrefijo(
+      "auth.",
+      "security.viewMatrix",
+      "branch.",
+      "chat.",
+      "cv.",
+      "followup.",
+      "analytics.",
+      "vacante.view",
+      "vacante.apply",
+      "suscripcion.",
+      "notificacion.",
+      "preferencia.",
     );
+
+    // The exact code: as a prefix it would also take the Recruiter's `vacante.listOwn`.
+    expect(accionesDe(factory)).toEqual([...esperadas, "vacante.list"].sort());
   });
 
   it("holds no matrix-administration or usuario.* code", () => {
@@ -101,10 +102,10 @@ describe("PostulanteMatrizFactory", () => {
 describe("RecruiterMatrizFactory", () => {
   const factory = new RecruiterMatrizFactory(makeComponenteRepository());
 
-  it("holds every branch.*, chat.*, followup.*, notificacion.*, preferencia.* and vacante.* code but applying, plus analytics and the account", () => {
+  it("holds every branch.*, chat.*, followup.*, notificacion.*, preferencia.* and vacante.* code but listing and applying, plus analytics and the account", () => {
     const esperadas = conPrefijo("auth.", "security.viewMatrix", "branch.", "chat.", "followup.", "analytics.", "vacante.", "notificacion.", "preferencia.");
 
-    expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => codigo !== "vacante.apply").sort());
+    expect(accionesDe(factory)).toEqual(esperadas.filter((codigo) => codigo !== "vacante.list" && codigo !== "vacante.apply").sort());
   });
 
   it("holds no suscripcion.* code: alerts belong to the Postulante", () => {

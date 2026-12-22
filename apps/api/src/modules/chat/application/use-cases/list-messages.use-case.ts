@@ -1,10 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Message } from "@repo/models";
 import { AppLogger } from "../../../../shared/logger/app.logger";
-import {
-  CHAT_REPOSITORY,
-  type ChatRepository,
-} from "../../domain/chat.repository";
+import { CHAT_REPOSITORY, type ChatRepository } from "../../domain/chat.repository";
 
 @Injectable()
 export class ListMessagesUseCase {
@@ -16,13 +13,8 @@ export class ListMessagesUseCase {
     this.logger.setContext(ListMessagesUseCase.name);
   }
 
-  async execute(
-    applicationId: string,
-    userId: string,
-  ): Promise<Message[] | null> {
-    this.logger.debug(
-      `Listing messages applicationId=${applicationId} userId=${userId}`,
-    );
+  async execute(applicationId: string, userId: string): Promise<Message[] | null> {
+    this.logger.debug(`Listing messages applicationId=${applicationId} userId=${userId}`);
 
     return this.chatRepository.listMessages(applicationId, userId);
   }

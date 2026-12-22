@@ -18,4 +18,8 @@ describe("invalidateBranchDependentQueries", () => {
   it("includes cv-versions so Perfiles refetches after a branch action", () => {
     expect(BRANCH_DEPENDENT_QUERY_KEYS).toContainEqual(["cv-versions"]);
   });
+
+  it("includes vacantes so a listed vacancy stops or starts saying it was applied to", () => {
+    expect(BRANCH_DEPENDENT_QUERY_KEYS).toContainEqual(["vacantes"]);
+  });
 });

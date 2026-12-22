@@ -10,11 +10,15 @@ import type {
   TResult,
   Vacante,
   VacanteDetalle,
+  VacantesPublicadas,
 } from "@/models";
 import { api } from "@/utilities/api.utility";
 import { criteriosToParams } from "@/utilities/criterios.utility";
 
 export const vacantes_service = {
+  list: (criterios: CriteriosBusqueda, signal?: AbortSignal): Promise<TResult<VacantesPublicadas>> =>
+    api.get<VacantesPublicadas>("/vacantes", criteriosToParams(criterios), signal),
+
   listMias: (signal?: AbortSignal): Promise<TResult<MisPublicaciones>> => api.get<MisPublicaciones>("/vacantes/mias", undefined, signal),
 
   alcance: (criterios: CriteriosBusqueda, signal?: AbortSignal): Promise<TResult<Cantidad>> => api.get<Cantidad>("/vacantes/alcance", criteriosToParams(criterios), signal),

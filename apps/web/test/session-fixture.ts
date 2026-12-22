@@ -38,6 +38,7 @@ export const ALL_POSTULANTE_CODES = [
   "analytics.overview",
   "followup.list",
   "followup.resolve",
+  "vacante.list",
   "vacante.view",
   "vacante.apply",
   "suscripcion.list",

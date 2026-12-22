@@ -12,6 +12,7 @@ import { EliminarSuscripcionUseCase } from "./application/use-cases/eliminar-sus
 import { ExpirarVacantesUseCase } from "./application/use-cases/expirar-vacantes.use-case";
 import { ListarMisPublicacionesUseCase } from "./application/use-cases/listar-mis-publicaciones.use-case";
 import { ListarSuscripcionesUseCase } from "./application/use-cases/listar-suscripciones.use-case";
+import { ListarVacantesUseCase } from "./application/use-cases/listar-vacantes.use-case";
 import { PausarSuscripcionUseCase } from "./application/use-cases/pausar-suscripcion.use-case";
 import { PausarVacanteUseCase } from "./application/use-cases/pausar-vacante.use-case";
 import { PrevisualizarCoincidenciasUseCase } from "./application/use-cases/previsualizar-coincidencias.use-case";
@@ -29,6 +30,7 @@ import { VacantesController } from "./presentation/vacantes.controller";
   controllers: [VacantesController, SuscripcionesController],
   providers: [
     ListarMisPublicacionesUseCase,
+    ListarVacantesUseCase,
     CrearVacanteUseCase,
     ActualizarVacanteUseCase,
     PausarVacanteUseCase,

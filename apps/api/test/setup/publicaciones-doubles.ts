@@ -51,6 +51,7 @@ export const makeVacanteRepository = (overrides: Partial<VacanteRepository> = {}
   contarRamasActivas: vi.fn().mockResolvedValue(0),
   buscarRamaVigente: vi.fn().mockResolvedValue(null),
   contarPublicadas: vi.fn().mockResolvedValue(0),
+  listarPublicadas: vi.fn().mockResolvedValue([]),
   expirar: vi.fn().mockResolvedValue(0),
   listarSinNotificar: vi.fn().mockResolvedValue([]),
   marcarNotificada: vi.fn().mockResolvedValue(undefined),

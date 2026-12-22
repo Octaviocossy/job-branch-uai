@@ -76,7 +76,7 @@ dominio (`.agents/ubiquitous-language.md`) para el detalle completo.
 
 **Nota — sesión y permisos.** Toda petición autenticada exige una `Sesion` viva (tabla
 `sesiones`, persistida), y **todo endpoint salvo el registro, el login y el health** declara su
-propia `Accion` con `@RequiereAccion('<codigo>')`: hay 35 `Accion`es, una por endpoint
+propia `Accion` con `@RequiereAccion('<codigo>')`: hay 36 `Accion`es, una por endpoint
 protegido. La tabla endpoint → `codigoAccion` está en [`apps/api/README.md`](../apps/api/README.md).
 
 Cada `CvVersion` (`Repositorio de perfiles`) puede además llevar un `snapshotVacanteId`
@@ -656,9 +656,9 @@ la definición de los permisos por rol de su consumo**. Las fábricas son clases
 ### 4.3 Quién usa las fábricas
 
 **Catálogo semilla — `.../domain/catalogo-matriz.ts`.** Datos puros que definen los 6
-`Modulo`s, los 12 `Formulario`s, los 14 grupos por defecto y las 35 `Accion`es. Cada `Accion`
+`Modulo`s, los 12 `Formulario`s, los 14 grupos por defecto y las 36 `Accion`es. Cada `Accion`
 nombra su `Formulario`, el grupo en que se siembra por primera vez (`grupoPorDefecto`) y los
-casos de uso a los que se traza (`cu`), vacío en las seis de chat y respaldos porque la
+casos de uso a los que se traza (`cu`), vacío en las siete de chat y respaldos porque la
 especificación no tiene un caso de uso para ellas. Los identificadores son permanentes: así la
 sincronización reconoce lo que ya escribió.
 
@@ -911,9 +911,9 @@ la capa unitaria (sin base de datos):
   que `cargarMatriz` reemplaza la raíz; que un `GrupoPermisos` vacío evalúa `false`; que
   `remover` quita solo al hijo con el mismo `id`; y que `Accion.agregar`/`remover` lanzan —
   una hoja no admite hijos (invariante del patrón).
-- **Catálogo semilla** — `security/domain/catalogo-matriz.spec.ts`: exactamente 35 `Accion`es,
+- **Catálogo semilla** — `security/domain/catalogo-matriz.spec.ts`: exactamente 36 `Accion`es,
   con códigos únicos, cada una con un `Formulario` y un grupo por defecto existentes y trazada
-  a al menos un caso de uso, salvo las seis de chat y respaldos; ninguno de los códigos retirados (`board.*`, `candidate.*`);
+  a al menos un caso de uso, salvo las siete de chat y respaldos; ninguno de los códigos retirados (`board.*`, `candidate.*`);
   identificadores UUID distintos; y los auxiliares de recorrido (`subgruposDe`,
   `conDescendientes`, `accionesPorDefectoDe`).
 - **Factory** — `security/application/factories/matriz-permisos.factory.spec.ts`: cada fábrica
@@ -939,7 +939,7 @@ la capa unitaria (sin base de datos):
   reflexión todos los controladores de `src/modules` y verifica que solo el registro, el login
   y el health no lleven código; que todo otro handler lleve `JwtAuthGuard` y luego
   `PermissionsGuard`; que cada código exista en el catálogo; y que ningún código se repita —
-  35 códigos, 35 handlers. Un controlador agregado después queda auditado sin editar el spec.
+  36 códigos, 36 handlers. Un controlador agregado después queda auditado sin editar el spec.
 
 Con la base de datos de pruebas levantada, se suman las capas de integración y e2e:
 `security/infrastructure/drizzle-componente-permiso.repository.int.spec.ts` y las suites

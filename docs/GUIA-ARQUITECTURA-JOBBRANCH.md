@@ -1,36 +1,51 @@
 # Guía de Arquitectura de JobBranch — Manual de estudio
 
-> **Outdated (notice added on 2026-12-22).** This study guide describes the code as it was before
-> publications, notifications and iteration 1. What it says about which modules are built, the
-> Application states, the follow-up and soft delete no longer holds. For the current system see
-> [DOCUMENTACION.md](./DOCUMENTACION.md) and [MANUAL-USUARIO.md](./MANUAL-USUARIO.md).
-
-> Documento de estudio para la materia **Ingeniería de Software** (Iteración 1) y **Trabajo de
-> Diploma** (Iteración 2), alumno: **Ailén Rodríguez**. Explica cómo funciona el sistema real
-> (código del repositorio), dónde vive cada cosa que menciona el documento de iteración, cómo se
-> relacionan los objetos, qué patrones de diseño se aplican, cómo se manejan los datos y qué
-> significa cada diagrama y cada artefacto del documento.
+> Documento de estudio para las materias **Ingeniería de Software** y **Trabajo de Diploma**.
+> Guía original de **Ailén Rodríguez**, actualizada al 2026-12-22 para describir el código después de
+> la iteración 1 del equipo (épica #44).
 >
-> Fuentes: tu documento `PARCIAL_N2_Aylen_Rodriguez_T_DIPLOMA_v3.pdf`, la guía
-> `Guía de Estudio — Arquitectura y Circuito de Alta en JobBranch.pdf`, el resumen de tu compañero
-> [`docs/DOCUMENTACION.md`](./DOCUMENTACION.md) (módulo de seguridad) y el código del repo.
+> **Cómo se verificó:** leyendo el código, sin ejecutar la aplicación, los tests ni la base de datos.
+> Lo que dice **(sin verificar)** viene de la versión anterior o de otro documento y no se comprobó.
+>
+> **Documento de dominio que rige:** UAI *Ingeniería de Software*, Evaluación Final, v8.0 del
+> 2026-09-27 (ADR-0101). La versión anterior citaba además otros PDF; sus números de sección y figura
+> no se comprobaron.
 
----
+## Leer primero: lo que cambió respecto de la versión anterior
+
+| Antes decía | Hoy el código hace |
+|---|---|
+| Publicaciones, alertas y notificaciones: no implementadas | Implementadas: módulos `publicaciones` y `notificaciones` |
+| Mensajería: no implementada | Implementada: módulo `chat` |
+| Sin WebSockets, email ni scheduler | Gateway WebSocket, email con `nodemailer` y jobs `@Cron` |
+| `Archivado` es un estado de la rama | `archived` es un **flag**; la rama conserva su estado, se pide motivo y se puede reactivar |
+| Hito = fecha, estado, nota | Hito **auditado**: tipo, emisor, hora del servidor y observaciones |
+| Anti-ghosting perezoso, sin cron | Job diario a las 08:00 (Argentina); `GET /followup` solo lee |
+| Umbral elegible por query | Dos valores globales por variable de entorno (7 y 15) |
+| El reclutador son 3 columnas de texto | Hay dos clases de rama: las publicadas tienen un **Recruiter responsable** (cuenta real) |
+| Feedback con score 0 a 10 | 1 a 5, uno por hito, inmutable, texto cifrado |
+| Nunca se borra nada | Se borran suscripciones, borradores de vacante, grupos de permisos y, en un restore, todo |
+| `vacantes` sin estado | Ciclo de vida completo en la clase `Vacante` |
+| 11 transacciones | Más de veinte bloques `db.transaction` |
+
+**Lo único grande que sigue sin construir:** el módulo de **evaluaciones técnicas** (Iteración D,
+RF21–RF25) y su **patrón State**. Está diseñado, no programado.
 
 ## Índice
 
 - [Parte A — El sistema en su conjunto](#parte-a--el-sistema-en-su-conjunto)
-- [Parte B — Qué sirve cada artefacto de tu documento](#parte-b--qué-sirve-cada-artefacto-de-tu-documento)
-- [Parte C — Cómo leer los diagramas: tipos de conexiones](#parte-c--cómo-leer-los-diagramas-tipos-de-conexiones)
-- [Parte D — Modelo de dominio: objetos y sus relaciones](#parte-d--modelo-de-dominio-objetos-y-sus-relaciones)
-- [Parte E — Iteración 1 en el código (tu Iteración de Ingeniería de Software)](#parte-e--iteración-1-en-el-código)
-- [Parte F — Iteración 2 en el código (tu Iteración de Trabajo de Diploma)](#parte-f--iteración-2-en-el-código)
-- [Parte G — Las iteraciones de los demás](#parte-g--las-iteraciones-de-los-demás)
+- [Parte B — Para qué sirve cada artefacto del documento](#parte-b--para-qué-sirve-cada-artefacto-del-documento)
+- [Parte C — Cómo leer los diagramas](#parte-c--cómo-leer-los-diagramas-tipos-de-conexiones)
+- [Parte D — Modelo de dominio](#parte-d--modelo-de-dominio-objetos-y-sus-relaciones)
+- [Parte E — Análisis, seguimiento y el núcleo de ramas](#parte-e--análisis-seguimiento-y-el-núcleo-de-ramas)
+- [Parte F — Publicaciones y notificaciones](#parte-f--publicaciones-y-notificaciones)
+- [Parte G — Seguridad, chat, respaldos y lo no construido](#parte-g--seguridad-chat-respaldos-y-lo-no-construido)
 - [Parte H — Patrones de diseño aplicados](#parte-h--patrones-de-diseño-aplicados)
 - [Parte I — Manejo de datos y consistencia](#parte-i--manejo-de-datos-y-consistencia)
-- [Parte J — Seguridad: el viaje completo de una petición](#parte-j--seguridad-el-viaje-completo-de-una-petición)
-- [Parte K — React/Next.js explicado para quien no lo sabe](#parte-k--reactnextjs-explicado-para-quien-no-lo-sabe)
-- [Parte L — Machete de preguntas del profesor](#parte-l--machete-de-preguntas-del-profesor)
+- [Parte J — El viaje completo de una petición](#parte-j--el-viaje-completo-de-una-petición)
+- [Parte K — React/Next.js y el diseño para celular](#parte-k--reactnextjs-y-el-diseño-para-celular)
+- [Parte L — Machete de preguntas](#parte-l--machete-de-preguntas-del-profesor)
+- [Diferencias documento y código](#diferencias-conocidas-documento-y-código)
 
 ---
 
@@ -38,935 +53,1128 @@
 
 ## A.1 Qué es JobBranch
 
-JobBranch es una plataforma web para **gestionar la búsqueda laboral como si fuera un pipeline de
-software**. Cada postulación a un trabajo es una **"Rama"** (`Application` / `RamaAplicacion`), que
-avanza por estados (`Enviado → RRHH / Entrevista Técnica → Oferta | Rechazado`), queda registrada en
-una **línea de tiempo (hitos)**, y de la que se pueden extraer **métricas** (heatmap, ROI, gaps) y
-disparar **alertas anti-ghosting**.
+Una plataforma web para **gestionar la búsqueda laboral como un pipeline de software**. Cada
+postulación es una **rama** (`Application` en el código, `RamaAplicacion` en el documento), que tiene
+un estado (`Enviado`, `RRHH`, `Entrevista Técnica`, `Oferta`, `Rechazado`), una **línea de tiempo de
+hitos**, y alimenta métricas, recordatorios y notificaciones.
 
-En una frase: *"saber qué versión de CV mandé a cada empresa, en qué estado está cada proceso, qué
-tecnologías me hacen avanzar o me hacen rechazar, y cuándo me tienen que dar seguimiento"*.
+Hay **dos clases de rama**, y esta distinción explica casi todas las reglas nuevas:
 
-## A.2 El monorepo (dónde está cada cosa)
+| | Rama **publicada** | Rama **externa** |
+|---|---|---|
+| Origen | Vacante que un Recruiter publicó en JobBranch | Vacante de afuera que el Postulante tipeó |
+| `recruiter_usuario_id` | El Recruiter responsable | `null` |
+| Quién la trabaja (hitos, feedback, clonar, archivar) | El **Recruiter** responsable | El **Postulante** |
+| Qué hace el Postulante | La lee y chatea | Todo |
+| Contacto que se muestra | La cuenta del responsable | El contacto tipeado |
+
+Es el **invariante 26**. En el código, "quién trabaja la rama" es
+`recruiterUsuarioId ?? usuarioId`.
+
+## A.2 El monorepo
 
 ```
 job-branch-uai/
 ├── apps/
-│   ├── api/          ← Backend NestJS (TypeScript). Puerto 3001. TODA la lógica de negocio.
-│   └── web/          ← Frontend Next.js 16 + React 19 (App Router). Puerto 3000. Solo vista.
+│   ├── api/                 ← NestJS 11 (REST + WebSocket), puerto 3001
+│   │   ├── src/modules/     ← un directorio por módulo
+│   │   ├── src/shared/      ← auth (JWT, guard), crypto, logger, time, uploads, ws
+│   │   ├── src/common/      ← PermissionsGuard, @RequiereAccion, ZodValidationPipe
+│   │   ├── src/database/    ← esquemas Drizzle y seed
+│   │   └── drizzle/         ← migraciones SQL
+│   └── web/                 ← Next.js 16 (App Router) + React 19, puerto 3000
 ├── packages/
-│   ├── models/       ← @repo/models: esquemas Zod compartidos. EL CONTRATO de dominio.
-│   ├── typescript-config/  ← tsconfig compartidos
-│   └── vitest-config/      ← presets de testing compartidos
-├── docs/             ← documentación (este archivo, DOCUMENTACION.md, RUNBOOK.md)
-├── docker-compose.yml← PostgreSQL 17 en contenedor (puerto 5432)
-└── turbo.json        ← Turborepo: orquesta build/lint/check entre paquetes
+│   ├── models/              ← @repo/models: esquemas Zod compartidos (el contrato)
+│   ├── typescript-config/
+│   └── vitest-config/
+├── docs/
+├── docker-compose.yml       ← Postgres 17 y servicios (también hay uno en apps/api)
+└── turbo.json               ← Turborepo
 ```
 
-**Regla de oro:** el frontend (`apps/web`) **nunca** toca la base de datos ni rutas API propias; solo
-habla con `apps/api` por HTTP. `packages/models` define cada entidad **una sola vez** y la usan los
-dos lados.
+**Regla de oro:** el frontend nunca toca la base; habla con la API por HTTP (y escucha un socket).
+`packages/models` define cada forma de dato **una sola vez** y la usan los dos lados (invariante 11).
 
-## A.3 Stack tecnológico (qué usa para qué)
+## A.3 Stack
 
-| Capa | Tecnología | Para qué sirve |
+| Capa | Tecnología | Para qué |
 |---|---|---|
-| Lenguaje | TypeScript | Tipado estático en todo el monorepo |
-| Monorepo | Turborepo + pnpm | Organizar y compilar apps/paquetes en paralelo con caché |
-| Frontend | Next.js 16 (App Router) + React 19 | Rutas por carpeta, server components, UI |
-| Estilos | Tailwind CSS + shadcn/ui | Clases utilitarias y componentes (Button, Dialog…) |
-| Estado/HTTP (front) | TanStack Query + Axios | Caché de datos, mutaciones, cliente HTTP |
-| Formularios | react-hook-form + zodResolver | Formularios con validación Zod |
-| Gráficos | recharts | Funnel, heatmap, pie en `/analytics` |
-| Backend | NestJS 11 | Módulos, guards, inyección de dependencias, eventos |
-| Validación | Zod (`ZodValidationPipe`) | Validar el body/query en el controller |
-| ORM | Drizzle ORM | Traduce TypeScript ↔ SQL |
-| Base de datos | PostgreSQL 17 (Docker) | Persistencia |
-| Auth | JWT + BCrypt (10 rounds) + SHA-256 | Tokens, hash de contraseñas, hash de tokens |
-| Testing | Vitest (unit / int / e2e) | `pnpm --filter api test`, `test:db` |
+| Lenguaje | TypeScript | Tipado en todo el monorepo |
+| Monorepo | Turborepo + pnpm | Tareas con caché |
+| Frontend | Next.js 16 + React 19 | Rutas por carpeta y UI |
+| Estilos | Tailwind CSS 4 + componentes sobre Radix | Diseño responsive |
+| Datos en el front | TanStack Query + Axios | Caché, mutaciones, HTTP |
+| Formularios | react-hook-form + zodResolver | Validación con los mismos esquemas |
+| Gráficos | recharts | Pantalla Analítica |
+| Backend | NestJS 11 | Módulos, guards, inyección de dependencias |
+| Eventos | `@nestjs/event-emitter` | Eventos de dominio en proceso |
+| Tareas | `@nestjs/schedule` | Jobs programados |
+| Tiempo real | socket.io | Contador de notificaciones no leídas |
+| Email | nodemailer (Mailpit en desarrollo) | Copia por correo |
+| ORM | Drizzle | TypeScript a SQL |
+| Base | PostgreSQL 17 | Persistencia |
+| Seguridad | JWT, bcrypt (10 rounds), SHA-256, AES-256-GCM | Tokens, contraseñas, hash de token, cifrado |
+| Testing | Vitest: unit, integración, e2e | `pnpm test`; `pnpm --filter api test:int` y `test:e2e` |
 
 ## A.4 Arquitectura en capas
 
-**Backend `apps/api` — arquitectura hexagonal (por casos de uso).** Cada módulo tiene la misma
-forma:
+**Backend: hexagonal, organizada por casos de uso.**
 
 ```
 apps/api/src/modules/<modulo>/
-├── presentation/       ← Controladores HTTP (la "puerta"). Nunca contiene SQL.
-├── application/        ← Casos de uso (orquestan la regla de negocio) + listeners + factories
-├── domain/             ← Entidades, interfaces (repositorios), errores, eventos. Puro, sin infra.
-└── infrastructure/     ← Implementaciones concretas (Drizzle/Postgres) que cumplen el contrato
+├── presentation/     ← controladores, gateway, filtros de error. Sin SQL.
+├── application/      ← casos de uso, listeners, jobs, factories, estrategias
+├── domain/           ← entidades, interfaces (puertos), errores, eventos. Sin framework de datos.
+└── infrastructure/   ← implementaciones (Drizzle, disco, SMTP)
 ```
 
 Dependencias: `presentation → application → domain ← infrastructure`. El caso de uso depende de una
-**interfaz** (p. ej. `BranchRepository`), no de Drizzle; Drizzle la implementa. Eso es **inversión de
-dependencias** y permite testear sin base de datos.
+**interfaz** (`BranchRepository`); `infrastructure` la implementa. Eso es **inversión de
+dependencias**.
 
-**Frontend `apps/web` — capa de datos estricta** (regla en
-`apps/web/.agents/rules/nextjs-api-workflow.md`):
+**Excepciones reales que conviene conocer (no exagerar la pureza):**
+
+- Los casos de uso de `cv-versions` lanzan excepciones HTTP de Nest (`BadRequestException`, `NotFoundException`,
+  `Conflict`).
+- `BackupController` usa directamente `DrizzleBackupService`; el módulo no tiene capa `application`.
+- `health` es un controlador solo.
+
+**Frontend: capas estrictas.**
 
 ```
-Componente (features/ o app/)  →  Hook (hooks/use-*.ts)  →  Service (services/*.service.ts)
-                                                             →  utilidad api (utilities/api.utility.ts)
-                                                             →  Axios (config/axios.config.ts)
+Componente (features/ o app/) → Hook (hooks/use-*.ts) → Service (services/*.service.ts)
+                              → utilities/api.utility.ts → Axios (config/axios.config.ts)
 ```
 
-La UI **nunca importa axios**: solo llama hooks. Ver Parte K.
+## A.5 Mapa de módulos
 
-## A.5 Mapa de módulos → iteraciones (quién hizo qué)
+Trece módulos en `apps/api/src/modules/`:
 
-| Módulo backend | Iteración / dueño | Requisitos |
+| Módulo | Qué hace | Requisitos (según la versión anterior y los specs) |
 |---|---|---|
-| `auth`, `security`, `persona`, `users` | **Iteración A — Core y Seguridad** (equipo) | RF14, RF15, RF16, RF01 |
-| `branches` (+ `cv-versions`) | **Iteración B — Pipeline** | RF02, RF03, RF04, RF07, RF08, RF09, RF12 |
-| **`analytics`** | **Iteración 1 (tuya) — Análisis y Métricas** | RF10, RF11, RF06 |
-| **`followup`** | **Iteración 1 (tuya) — Seguimiento Anti-Ghosting** | RF05, RF12, RF13 |
-| Mensajería | Iteración Mensajería — **no implementada aún** | RF17–RF20 |
-| Evaluaciones | Iteración D — **no implementada aún** | RF21–RF25 |
-| **Publicaciones y Notificaciones** | **Iteración 2 (tuya) — no implementada aún** | RF26–RF30 |
+| `auth` | Registro, login, sesiones | RF14 |
+| `security` | Matriz de permisos | RF15 |
+| `users`, `persona` | Usuario y perfil por rol | RF14, RF15 |
+| `cv-versions` | Versiones de CV, carta, Perfil de Salida | RF01, RF16 |
+| `branches` | Ramas, hitos, feedback, reasignar, reactivar | RF02–RF04, RF07–RF09, RF12 |
+| `analytics` | Métricas | RF06, RF10, RF11 |
+| `followup` | Anti-ghosting | RF05, RF13 |
+| `publicaciones` | Vacantes publicadas y suscripciones | RF26, RF27 |
+| `notificaciones` | Centro de notificaciones | RF28–RF30 |
+| `chat` | Mensajes por rama | fuera del alcance del documento que rige (ADR-0103) |
+| `backup` | Respaldo y restauración | no está en el documento (ADR-0103) |
+| `health` | Estado | — |
 
-Módulos que existen hoy en `apps/api/src/modules/`: `analytics`, `auth`, `branches`, `cv-versions`,
-`followup`, `health`, `persona`, `security`, `users`.
+> **Cuidado con la palabra "iteración".** La versión anterior llama "Iteración 1" a análisis y
+> seguimiento, e "Iteración 2" a publicaciones y notificaciones. Los specs del equipo llaman
+> **Iteración 1 = A + B + C** del documento (núcleo, pipeline, analítica) e **Iteración 2 = D**
+> (evaluaciones). Publicaciones y notificaciones entraron con su propio spec, a partir de un anexo.
+> En el examen, nombrar el **módulo o requisito**, no solo el número de iteración.
 
 ---
 
-# Parte B — Qué sirve cada artefacto de tu documento
+# Parte B — Para qué sirve cada artefacto del documento
 
-Esta es la parte que pediste: **para qué sirve cada cosa que generamos en el documento**.
-
-| Artefacto | Qué es | Para qué sirve | Ejemplo real en tu doc |
+| Artefacto | Qué es | Para qué sirve | Ejemplo |
 |---|---|---|---|
-| **RF** (Requerimiento Funcional) | Declaración de **qué** debe hacer el sistema, sin decir cómo. Tiene: descripción, reglas de negocio, flujo básico y flujos alternativos | Es el **contrato** entre cliente y equipo. Todo lo demás se traza a un RF | `RF_Core_10 - Heatmap de Tecnologías` |
-| **Ficha técnica de RF** | La tabla con Nombre / Característica / Descripción / Regla de Negocio / Flujo Básico / Flujos Alternativos | Estructurar el RF para que sea verificable y testeable | La tabla de `RF_Core_26` |
-| **Regla de negocio (RN/BR)** | Restricción que el código **debe** respetar | Es lo que se valida en los casos de uso y en los tests | "Máximo 5 suscripciones activas" |
-| **CU** (Caso de Uso) | Interacción **actor ↔ sistema** con un objetivo concreto. Actores, precondiciones, flujo principal, flujos alternativos, postcondiciones | Describe **quién** hace **qué** y qué responde el sistema; es la base para probar el sistema | `CU-13 - Generar Alertas Anti-Ghosting` (actor: **Sistema**) |
-| **Relaciones de CU** | `<<include>>` (siempre ocurre), `<<extend>>` (opcional/condicional), generalización de actores | Reusar flujos y mostrar opcionalidad | CU-26 "incluye" CU-28 (emitir notificación) |
-| **Matriz de trazabilidad RF↔CU↔Iteración** | Tabla que liga cada RF con su CU y su iteración | **Control de cambio**: saber qué iteración cubre qué requisito y que nada quede huérfano | Sección 11.9 de tu doc |
-| **Guion / prototipo de IU** | Bocetos de las pantallas | Alinear UX antes de programar; los prototipos 1–5 de tu Iteración 2 | "Mis Publicaciones", "Centro de Notificaciones" |
-| **Modelo de dominio conceptual** | Clases/objetos del problema y sus relaciones, **antes** de pensar en tablas | Hablar todos el mismo idioma (lenguaje ubicuo) | Diagrama 3.2.1 |
-| **Diagrama de robustez (ICONIX)** | Divide cada CU en tres estereotipos: `<<boundary>>` (pantalla/API), `<<control>>` (caso de uso/lógica), `<<entity>>` (dato persistente) | **Puente** entre requisitos y diseño: valida que el flujo del CU tenga por dónde entrar, quién decide y qué guarda. Regla 1/3: ni más ni menos de 1/3 de cada tipo | Robustez de CU-10..CU-13 |
-| **Dominio actualizado** | El dominio conceptual + atributos, métodos y multiplicidades derivados del robustez | Evolucionar el modelo con lo aprendido en el diseño preliminar | 4.1.2 |
-| **Diagrama de secuencia** | Mensajes en el tiempo entre objetos (lifelines), para **un** flujo concreto | Diseñar la colaboración objeto a objeto antes de codificar | "CU-28 con patrón Strategy" |
-| **Diagrama de clases** | Clases con atributos y métodos, relaciones y multiplicidad | El "plano" de la orientación a objetos; de aquí sale el código | 5.2 (PlantUML) |
-| **Código** | Implementación real | Evidencia de que el RF está satisfecho | `6.1 Código` → link al repo |
-| **Persistencia / Diagrama Entidad-Relación** | Tablas, claves primarias (PK), foráneas (FK) y cardinalidades | Muestra **cómo** se persiste el modelo de dominio en PostgreSQL | `6.2 Persistencia` |
-| **Hoja de seguimiento** | Registro fecha / autor / descripción del cambio | Trazabilidad del trabajo del equipo (obligatoria en el parcial) | Sección 13 |
-
-**Relación en cadena (típica pregunta):**
+| **RF** | **Qué** debe hacer el sistema, sin decir cómo | Contrato; todo se traza a un RF | Heatmap de tecnologías |
+| **Ficha técnica de RF** | Nombre, descripción, reglas, flujo básico y alternativos | Que el RF sea verificable | Ficha de publicación de vacantes |
+| **Regla de negocio** | Restricción que el código debe respetar | Se valida en dominio o casos de uso y se testea | "Máximo 5 suscripciones activas" |
+| **CU** | Interacción actor y sistema con un objetivo | Quién hace qué y qué responde | CU-13 anti-ghosting (actor: **Sistema**) |
+| **Relaciones de CU** | `<<include>>` (siempre), `<<extend>>` (condicional), generalización | Reusar flujos | Publicar incluye notificar |
+| **Matriz de trazabilidad** | RF, CU e iteración | Que nada quede sin cubrir | |
+| **Prototipos de IU** | Bocetos de pantallas | Alinear antes de programar | Centro de Notificaciones |
+| **Modelo de dominio** | Objetos del problema y relaciones, sin pensar en tablas | Lenguaje común | |
+| **Robustez (ICONIX)** | `<<boundary>>`, `<<control>>`, `<<entity>>` | Puente entre requisitos y diseño | |
+| **Dominio actualizado** | El dominio más atributos, métodos y multiplicidades | Refinar con lo aprendido | |
+| **Secuencia** | Mensajes en el tiempo para un flujo | Diseñar la colaboración | Emitir notificación con Strategy |
+| **Diagrama de clases** | Clases, métodos, relaciones | Plano del código | |
+| **Código** | Implementación | Evidencia de que el RF está cumplido | |
+| **Entidad-Relación** | Tablas, PK, FK, cardinalidad | Cómo se persiste | |
+| **Hoja de seguimiento** | Fecha, autor, cambio | Trazabilidad del equipo | |
 
 ```
-RF (qué)  →  CU (quién/cuándo)  →  Robustez (dónde vive cada cosa)  →  Secuencia (cómo colaboran)
-                                                                 ↓
-                                            Clases (estructura)  →  Código  →  ER (persistencia)
+RF (qué) → CU (quién/cuándo) → Robustez (dónde vive cada cosa) → Secuencia (cómo colaboran)
+                                        → Clases (estructura) → Código → ER (persistencia)
 ```
+
+**Pregunta útil:** *¿Qué hacen cuando el documento se contradice?* Manda el **diagrama de clases**
+(19.13), por ser el último refinamiento de la cadena ICONIX; lo que no dibuja se toma del modelo de
+datos, las secuencias y el diagrama de métodos; la figura que contradice se anota como errata
+(ADR-0101).
 
 ---
 
 # Parte C — Cómo leer los diagramas: tipos de conexiones
 
-## C.1 Conexiones del **modelo de dominio / diagrama de clases** (la parte que más se pregunta)
+## C.1 Modelo de dominio y diagrama de clases
 
-| Conexión | Cómo se dibuja | Significado | Ejemplo en JobBranch |
+| Conexión | Dibujo | Significado | Ejemplo en JobBranch |
 |---|---|---|---|
-| **Asociación** | Línea simple `─────` | Los objetos se conocen entre sí | `Usuario ── Persona` |
-| **Asociación dirigida** (navigabilidad) | Línea con punta de flecha `─────▶` | **Solo un lado conoce al otro** y puede "navegar" hacia él | `RamaAplicacion ──▶ VersionPerfil` (la rama apunta al CV; el CV no sabe qué ramas lo usan). Tu devolución decía *"falta asociación dirigida"* y *"el objeto de VersionPerfil debería ir en RamaAplicacion"*: se resuelve con `Application.cvVersionId` (FK en applications). |
-| **Agregación** | Diamante **hueco** `◇────` | "tiene un…", relación **débil**: el contenedor puede existir sin el agregado | `RamaAplicacion ◇── Recrutier (contacto)` (el contacto vive embebido pero es desechable) |
-| **Composición** | Diamante **macizo** `◆────` | "se compone de…", relación **fuerte**: si muere el todo, mueren las partes | `Application ◆── Hito` (sin rama no existe el hito), `Hito ◆── Feedback` |
-| **Herencia / generalización** | Triángulo **hueco** hacia la clase padre `──────▽` | "es un…": subtipos que heredan atributos/métodos | `Postulante ▽ Persona`, `GrupoPermisos ▽ ComponentePermiso`, `Accion ▽ ComponentePermiso` |
-| **Dependencia** | Flecha **discontinua** ` - - - ▶` | "usa…": un objeto usa a otro puntualmente (p. ej. como parámetro) | Un caso de uso depende de `RecordatorioRepository` |
-| **Realización** | Línea discontinua con triángulo ` - - -▽` | Una clase **implementa** una interfaz | `DrizzleBranchRepository - - -▽ BranchRepository` |
-| **Nodo abstracto** | Nombre en *cursiva* o con `{abstract}` | No se instancia | `ComponentePermiso` abstracta |
+| **Asociación** | `─────` | Se conocen | `Usuario ── Persona` |
+| **Asociación dirigida** | `─────▶` | Solo un lado navega | `Application ──▶ CvVersion` (`cvVersionId`); `Accion ──▶ Formulario` |
+| **Agregación** | `◇────` | "tiene", débil: la parte vive sola | `Persona ◇── ComponentePermiso` (los grupos son compartidos entre personas) |
+| **Composición** | `◆────` | "se compone de", fuerte | `Application ◆── Hito` |
+| **Herencia** | `──▷` (triángulo hueco) | "es un" | `GrupoPermisos` y `Accion` heredan de `ComponentePermiso` |
+| **Dependencia** | `- - ▶` | Usa puntualmente | Un caso de uso usa `EventEmitter2` |
+| **Realización** | `- - ▷` | Implementa una interfaz | `EstrategiaEmail` realiza `EstrategiaNotificacion` |
+| **Abstracta** | cursiva o `{abstract}` | No se instancia | `ComponentePermiso` |
 
-### Multiplicidad (los números en los extremos)
+### Multiplicidad
 
 | Notación | Significa | Ejemplo real |
 |---|---|---|
-| `1` | exactamente uno | Cada `Application` tiene **1** `Vacante` |
-| `0..*` | cero o muchos | Una `Empresa` tiene **0..\*** `Vacante`s |
-| `1..*` | al menos uno (obligatorio) | Una `Persona` tiene **1..\*** raíces de permiso (invariante: nunca cero) |
-| `0..1` | opcional | `CvVersion.snapshotVacanteId` (FK nullable) |
-| `*` / `N` | muchos | `Usuario 1 ── 0..* Sesion` |
+| `1` | exactamente uno | Cada `Application` tiene 1 `Vacante` |
+| `0..1` | opcional | `Hito` tiene 0..1 `Feedback` |
+| `0..*` | cero o muchos | `Usuario` tiene 0..* `Sesion` |
+| `1..*` | al menos uno | `Persona` tiene 1..* raíces de permiso; `Application` 1..* hitos |
 
-**Cómo se lee una asociación con multiplicidad en los dos extremos:**
-`Usuario (1) ──── (0..*) Sesion` se lee: *"un Usuario tiene 0 o más Sesiones; una Sesion pertenece
-exactamente a un Usuario"*. La multiplicidad se pone en **cada extremo**; la lectura es del punto de
-vista del extremo contrario.
+`Usuario (1) ──── (0..*) Sesion` se lee: un Usuario tiene cero o más sesiones; cada Sesion es de
+exactamente un Usuario.
 
-**Ejemplo integrado (el que más sale en el parcial):**
+**Ejemplo integrado:**
 
 ```
-Usuario (1) ──◆ (1) Persona ─────────▶ (1..*) ComponentePermiso   [por persona_componentes]
-   │                                        △
-   │ (1)                                     │ hereda
-   ├── (0..*) Sesion                    ┌────┴────┐
-   │                                    │         │
-   ├── (0..*) Application (rama)   GrupoPermisos  Accion
-   │        │  (1)                        │ (0..*) contiene
-   │        ├──▶ Vacante (1) ──▶ Empresa  └─────────┘
-   │        ├──▶ CvVersion
-   │        ├── (0..*) Hito ◆── (0..*) Feedback
+Usuario (1) ── (1) Persona ──▶ (1..*) ComponentePermiso      [tabla persona_componentes]
+   │                                   △
+   ├── (0..*) Sesion              ┌────┴────┐
+   ├── (0..*) CvVersion      GrupoPermisos  Accion
+   ├── (0..*) Application          ◇── (0..*) ComponentePermiso
+   │        ├──▶ Vacante (1) ──▶ Empresa (0..1 si es borrador)
+   │        ├──▶ CvVersion (1)
+   │        ├──◆ (1..*) Hito ──── (0..1) Feedback
    │        └── (0..*) Recordatorio
-   └── (0..*) CvVersion
+   ├── (0..*) Suscripcion            (Postulante)
+   ├── (0..*) Vacante publicada      (Recruiter)
+   └── (0..*) Notificacion
 ```
 
-## C.2 Diagrama de **actividad** (flujo de proceso)
-
-Sirve para mostrar **el paso a paso de un proceso**, no objetos.
+## C.2 Diagrama de actividad
 
 | Símbolo | Significado |
 |---|---|
-| Elipse redondeada | **Inicio / fin** del flujo |
-| Rectángulo redondeado | **Acción** ("El sistema valida los datos") |
-| Rombo ◇ | **Decisión** (sí/no; de salen 2+ flechas etiquetadas) |
-| Barra gruesa █ | **Fork / join** (paralelismo: se bifurca o se sincroniza) |
-| Flecha ──▶ | **Transición**: "cuando termina esto, va esto otro" |
-| Barra vertical en margen | **Swimlane** (carril): quién es responsable — Actor / Sistema |
+| Inicio y fin | Principio y final del flujo |
+| Rectángulo redondeado | Acción |
+| Rombo | Decisión |
+| Barra gruesa | Fork / join (paralelismo) |
+| Swimlane | Quién es responsable |
 
-Las flechas del diagrama de actividad **son orden temporal**: de un nodo sale lo que sucede
-**después**. Si un nodo tiene dos flechas de salida, hay una condición (rombo).
+Las flechas indican orden temporal. Ejemplo (publicar una vacante):
+`completar formulario → ¿datos completos y fecha futura? (sí) → guardar Publicada → avisar a los
+suscriptores que coinciden`; `(no) → mostrar errores`.
 
-*Ejemplo (tu flujo de publicación de vacante, Iteración 2):*
-`Recruiter completa formulario ──▶ ¿datos válidos y fecha futura? ──(sí)──▶ persiste en estado
-Publicada ──▶ busca suscriptores coincidentes ──▶ ejecuta CU-28 por cada uno ──▶ muestra confirmación`,
-y de la decisión sale `(no)──▶ marca campos con error y vuelve al formulario`.
+## C.3 Diagrama de estados
 
-## C.3 Diagrama de **transición de estados**
-
-Sirve para entidades con **ciclo de vida** (una vacante, una notificación, un recordatorio).
-
-| Elemento | Significado |
-|---|---|
-| Círculo macizo ● | **Estado inicial** |
-| Círculo con doble borro ○ | **Estado final** |
-| Elipse/rectángulo redondeado | **Estado** (p. ej. `Borrador`) |
-| Flecha etiquetada | **Evento / transición** `estado ──evento [condición]──▶ estado` |
-| Rombo en una flecha | **Guardia** (condición entre corchetes) |
-
-*Ejemplo — Publicación de Vacante (tu Iteración 2):*
-```
-● ──▶ Borrador ──publicar──▶ Publicada ──pausar──▶ Pausada ──reanudar──▶ Publicada
-                                │                     │
-                                │fecha alcanzada      └──cerrar──▶ Cerrada
-                                ▼ (automático)
-                             Vencida ──renovar──▶ Publicada
-```
-Reglas: solo `Borrador` se puede descartar; `Vencida` es automática; la primera publicación notifica
-y la renovación no.
-
-*Ejemplo — Anti-Ghosting (tu Iteración 1):* `Activa ──días sin cambios ≥ 7──▶ Warn ──≥ 15──▶
-Critical ──recruiter responde──▶ Resuelto`, con el semáforo `ok | warn | critical` del código.
-
-## C.4 Diagrama de **casos de uso**
-
-| Elemento | Significado |
-|---|---|
-| Elipse | Caso de uso (`CU-10 Generar Heatmap`) |
-| Figura de hombre | **Actor** (rol humano: Postulante, Recruiter) |
-| Rectángulo | **Frontera del sistema** (qué está dentro) |
-| Flecha actor→elipse | Asociación "quién participa" |
-| Flecha discontinua `<<include>>` | El flujo **siempre** incluye otro CU |
-| Flecha discontinua `<<extend>>` | Extensión **opcional/condicional** |
-| Triángulo | Generalización de actor (Recruiter es un tipo de Usuario) |
-
-## C.5 Diagrama de **robustez ICONIX**
-
-Tres estereotipos unidos por flechas, siempre en el orden **Boundary → Control → Entity**:
+Para entidades con ciclo de vida: estados, transiciones con evento y **guardas** entre corchetes.
 
 ```
-<<boundary>>        <<control>>            <<entity>>
- ┌──────┐         ┌──────────┐          ┌──────────┐
- │Pantalla│───▶  │ Caso de   │────▶   │ Entidad   │
- │o API  │        │ Uso      │          │ persistida│
- └──────┘         └──────────┘          └──────────┘
-  (UI, modal,       (orquesta,            (Application,
-   controller)       valida)              Recordatorio…)
+Vacante:  [*] → Borrador ──publicar [completa y fecha futura]──▶ Publicada ⇄ Pausada
+          Publicada | Pausada ──pasó la fecha──▶ Vencida ──renovar──▶ Publicada
+          Publicada | Pausada | Vencida ──cerrar──▶ Cerrada        Borrador ──descartar──▶ [*]
+
+Notificacion:  Pendiente → Entregada ⇄ Leída ;  Entregada | Leída → Archivada
+               Pendiente → Cancelada
 ```
 
-- **Flechas = flujo de mensajes**, en el orden en que ocurren (no son herencias).
-- Regla de diseño: **1/3 de cada estereotipo** por diagrama (ni todo UI ni todo entidad).
-- En el código se mapea así: `boundary` = `presentation/` + componentes React; `control` =
-  `application/use-cases/`; `entity` = `domain/` + tablas.
+El semáforo anti-ghosting `ok | warn | critical` **no es un estado guardado**: se calcula al leer
+según los días sin cambios.
 
-## C.6 Diagrama de **secuencia**
+## C.4 Casos de uso
 
-| Elemento | Significado |
-|---|---|
-| Rectángulo arriba | **Participante** (objeto/actor) con su lifeline `┆` |
-| Rectángulo activado sobre la lifeline | **Barra de activación** (el objeto está ejecutando) |
-| Flecha **sólida** | Mensaje **síncrono** (el emisor espera) |
-| Flecha **discontinua** | **Retorno** de un mensaje |
-| Flecha a sí mismo | Llamada interna |
-| `*` en el extremo | Iteración |
-| `alt` / `opt` / `loop` | Bloque condicional / opcional / bucle |
+Elipse = caso de uso; figura = actor (Postulante, Recruiter, Administrador, Sistema); rectángulo =
+frontera; `<<include>>` siempre ocurre; `<<extend>>` es condicional; triángulo = generalización.
 
-Se lee **de arriba hacia abajo = en el tiempo**.
+## C.5 Robustez ICONIX
 
-*Ejemplo — alta de rama (tu guía de estudio):*
 ```
-UI: CreateBranchDialog → hook useCreateApplication → service → POST /branches
- ──▶ JwtAuthGuard ──▶ PermissionsGuard(@RequiereAccion) ──▶ Controller(ZodValidationPipe)
- ──▶ CreateBranchUseCase ──▶ BranchRepository(interfaz) ──▶ DrizzleBranchRepository
-       ──▶ db.transaction{empresa? vacante? cv? insert applications + hito}
- ◀── Application ──── (retorno) ──── pantalla
+<<boundary>>  →  <<control>>  →  <<entity>>
 ```
 
-## C.7 Diagrama **Entidad-Relación** (persistencia)
+En el código: `boundary` = `presentation/` y componentes React; `control` =
+`application/use-cases/`; `entity` = `domain/` y tablas. La versión anterior menciona una regla de
+"1/3 de cada estereotipo" (sin verificar).
 
-| Símbolo | Significado |
-|---|---|
-| Rectángulo | Entidad/tabla |
-| PK | **Clave primaria** (identificador único, en este repo: `id uuid`) |
-| FK | **Clave foránea** (apunta a la PK de otra tabla → integridad referencial) |
-| Línea con |1 / \*| | Cardinalidad (igual que multiplicidad UML) |
-| CHECK / UNIQUE | Restricción a nivel de tabla (p. ej. `componentes_tipo_check`) |
+## C.6 Secuencia
 
-Ver el modelo real en la Parte D.
+Participantes con línea de vida, activaciones, flecha sólida = llamada, discontinua = retorno,
+`alt` / `opt` / `loop` = bloques. Se lee de arriba hacia abajo.
+
+**Alta de una rama externa, con nombres reales:**
+
+```
+CreateBranchDialog → useCreateApplication → applications_service.create → POST /branches
+ → JwtAuthGuard → PermissionsGuard (branch.create)
+ → BranchesController (ZodValidationPipe)
+ → CreateBranchUseCase → BranchRepository (interfaz) → DrizzleBranchRepository.create
+      db.transaction: exigirCvUtilizable → findOrCreateEmpresa → crearVacanteExterna
+                      → insertarRama (applications + hito "Postulación")
+ ← Application ← pantalla (invalida las consultas derivadas)
+```
+
+## C.7 Entidad-Relación
+
+Rectángulo = tabla; PK = `id uuid` en casi todas; FK = referencia; CHECK y UNIQUE = restricciones.
 
 ---
 
 # Parte D — Modelo de dominio: objetos y sus relaciones
 
-## D.1 Entidades principales (y dónde vive cada una)
+## D.1 Entidades y dónde viven
 
-| Objeto en tu doc | Clase / esquema en código | Tabla | Módulo |
+| Objeto | Clase o esquema | Tabla | Módulo |
 |---|---|---|---|
-| `Usuario` | `usuario.ts` + `usuarioSchema` | `usuarios` | `users` |
-| `Persona` (+ `Postulante`/`Recruiter`/`Administrador`) | `persona.ts` (herencia) + `personaSchema` (unión discriminada Zod) | `personas` | `persona` |
-| `RamaAplicacion` / rama | `applicationSchema` (la API la llama **Application/branch**) | `applications` | `branches` |
-| `VersionPerfil` / CV | `cvVersionSchema` | `cv_versions` | `cv-versions` |
-| `Vacante` | `vacanteSchema` | `vacantes` | (sin módulo propio; usada por `branches`) |
-| `Empresa` | `empresaSchema` | `empresas` | (find-or-create en `branches`) |
-| `HitoProceso` / hito | `hitoSchema` | `hitos` | `branches` |
-| `Feedback` | `feedbackSchema` | `feedback` | `branches` (addFeedback) |
-| `Recordatorio` | `recordatorioSchema` | `recordatorios` | `followup` |
-| `Sesion` | `sesion.ts` | `sesiones` | `auth` |
-| `ComponentePermiso` / `GrupoPermisos` / `Accion` | clases en `security/domain/` | `componentes` | `security` |
-| `Modulo` / `Formulario` | `modulo.ts`, `formulario.ts` | `modulos`, `formularios` | `security` |
-| Notificación / Suscripción (Iteración 2) | **no existen aún** | — | — |
+| Usuario | clase `Usuario` + `usuarioSchema` | `usuarios` | `users` |
+| Persona (postulante, recruiter, administrador) | `personaSchema` (unión discriminada por `tipo`) | `personas` | `persona` |
+| Sesion | clase `Sesion` | `sesiones` | `auth` |
+| ComponentePermiso, GrupoPermisos, Accion | clases | `componentes`, `persona_componentes` | `security` |
+| Modulo, Formulario | clases | `modulos`, `formularios` | `security` |
+| Rama | `applicationSchema` | `applications` | `branches` |
+| Hito | `hitoSchema` | `hitos` | `branches` |
+| Feedback | `feedbackSchema` | `feedback` | `branches` |
+| Versión de CV | `cvVersionSchema` | `cv_versions` | `cv-versions` |
+| Vacante | clase `Vacante` + `vacanteSchema` | `vacantes` | `publicaciones` |
+| Empresa | `empresaSchema` | `empresas` | sin pantalla; se busca o crea por nombre |
+| Suscripcion y coincidencias | clase `Suscripcion` | `suscripciones`, `suscripcion_coincidencias` | `publicaciones` |
+| Notificacion y preferencia | clase `Notificacion` + esquemas | `notificaciones`, `preferencias_notificacion` | `notificaciones` |
+| Recordatorio | `recordatorioSchema` | `recordatorios` | `followup` |
+| Conversación y mensaje | `messageSchema` | `conversaciones`, `mensajes` | `chat` |
 
-## D.2 Relaciones con cardinalidad (el modelo real)
+Son **20 tablas**.
+
+> **Ojo con la herencia de Persona.** `persona/domain/persona.ts` declara `Persona` abstracta con
+> `Recruiter`, `Postulante` y `Administrador`, pero **ningún archivo las importa**: lo que circula es
+> la unión discriminada de Zod. No las presentes como ejemplo vivo de polimorfismo; el ejemplo vivo
+> de herencia es `ComponentePermiso`.
+
+## D.2 Relaciones (invariantes 1 y 12)
 
 ```
-USUARIO 1 ──◆ 1 PERSONA            (personas.usuario_id UNIQUE; Persona subtipificada por `tipo`)
-   │
-   ├── 0..* SESION                  (sesiones nunca se borran: expiran por fecha)
-   ├── 0..* APPLICATION            (una rama pertenece a un usuario)
-   ├── 0..* CV_VERSIONS
-   └── (a través de Persona) * ── 1..* COMPONENTE_permiso   [persona_componentes, PK compuesta]
+Usuario 1 ── 1 Persona
+Usuario 1 ── 0..* Sesion
+Usuario(Postulante) 1 ── 0..* CvVersion, Application, Suscripcion
+Usuario(Recruiter)  1 ── 0..* Vacante
+Usuario 1 ── 0..* Notificacion, PreferenciaNotificacion
 
-EMPRESA 1 ── 0..* VACANTE 1 ── 0..* APPLICATION
-CV_VERSION 1 ── 0..* APPLICATION            (applications.cv_version_id, NOT NULL)
-CV_VERSION 0..1 ──▶ VACANTE                 (cv_versions.snapshot_vacante_id, FK nullable)
+Empresa 1 ── 0..* Vacante            (solo un Borrador puede no tener Empresa)
+Vacante 1 ── 0..* Application
+CvVersion 1 ── 0..* Application      (la versión usada al postular)
+CvVersion 0..1 ──▶ Vacante           (snapshot_vacante_id)
+Application 1 ── 1..* Hito 1 ── 0..1 Feedback
+Application 1 ── 0..* Recordatorio
+Application 1 ── 0..1 Conversacion 1 ── 0..* Mensaje
 
-APPLICATION 1 ── 0..* HITO 1 ── 0..* FEEDBACK
-APPLICATION 1 ── 0..* RECORDATORIO          (recordatorios.rama_id FK)
-
-MÓDULO 1 ── 0..* FORMULARIO 1 ── 0..* ACCIÓN
-GRUPO_PERMISOS 1 ── 0..* COMPONENTE_PERMISO (autojerarquía: un nodo = a lo sumo 1 padre)
-PERSONA * ── 1..* COMPONENTE_PERMISO (raíces; nunca cero)
+Persona * ── 1..* ComponentePermiso  (raíces; nunca cero)
+ComponentePermiso 0..1 ── 0..* ComponentePermiso   (un solo padre)
+Accion * ── 1 Formulario * ── 1 Modulo
 ```
 
-**Notas importantes:**
+**Notas:**
 
-1. **"Rama" = `Application` = tabla `applications`**, servida por `/branches`. Los `ramaId` de
-   `hitos`, `recordatorios` y `/followup/:ramaId/done` son todos `applications.id`.
-2. **No hay tabla `recruiters`.** El contacto del reclutador está **denormalizado** en 3 columnas de
-   `applications`: `recruiterName`, `recruiterLinkedin`, `recruiterEmail`. *(Tu RF_Core_12 habla de
-   entidades `Recruiter` con email único: en el código es una simplificación — saber explicar esa
-   diferencia es una pregunta posible.)*
-3. **No hay declaraciones `relations()` de Drizzle**: las relaciones son `references()` de columnas y
-   los `innerJoin` se hacen a mano en cada repositorio.
-4. `Modulo` y `Formulario` **no son nodos del árbol** de permisos: solo agrupan las `Accion`es para
-   mostrar la matriz.
+1. "Rama" = `Application` = tabla `applications`, servida por `/branches`. Los `ramaId` son
+   `applications.id`.
+2. **No hay tabla `recruiters`.** En una rama publicada el responsable es un `Usuario`
+   (`applications.recruiter_usuario_id`). En una externa el contacto son tres columnas de texto
+   (`recruiter_name`, `recruiter_linkedin`, `recruiter_email`).
+3. Las vacantes externas y publicadas **comparten tabla** (ADR-0104): sin `recruiter_usuario_id` y
+   sin `estado` = externa. Un CHECK ata las dos columnas.
+4. No hay `relations()` de Drizzle: hay `references()` y los joins se escriben a mano.
+5. `Modulo` y `Formulario` **no son nodos del árbol** de permisos; agrupan acciones.
 
-## D.3 Máquinas de estados del dominio
+## D.3 Máquinas de estados
 
 | Entidad | Estados | Dónde se valida |
 |---|---|---|
-| Rama (`applicationStatusSchema`) | `Enviado, RRHH, Entrevista Técnica, Oferta, Rechazado, Archivado` | `hito.schema.ts`; transiciones en `add-hito.use-case.ts` (`assertValidTransition`); terminales en `branches/domain/terminal-statuses.ts` (`Oferta`, `Rechazado`, `Archivado`) |
-| CV (`cvVersionEstadoSchema`) | `borrador, disponible, seleccionado_salida, archivado` | `cv-version.schema.ts` + use cases de cv-versions |
-| Recordatorio (`recordatorioEstadoSchema`) | `pendiente, notificado, resuelto` (ojo: `notificado` está en el enum pero **el código nunca lo escribe**) | `recordatorio.schema.ts` |
-| Vacante (tu Iteración 2) | `Borrador, Publicada, Pausada, Vencida, Cerrada` | **Solo en tu documento** — en el código la tabla `vacantes` **no tiene columna de estado** |
+| Rama | `Enviado, RRHH, Entrevista Técnica, Oferta, Rechazado` (+ flag `archived`) | `TERMINAL_STATUSES` = `Oferta`, `Rechazado`; `AddHitoUseCase` y el repositorio |
+| Versión de CV | `borrador → disponible ⇄ seleccionado_salida → archivado → disponible` | casos de uso de `cv-versions` |
+| Vacante | `Borrador, Publicada, Pausada, Vencida, Cerrada` | métodos de la clase `Vacante` |
+| Suscripcion | `Activa ⇄ Pausada` (y se puede eliminar) | clase `Suscripcion` |
+| Notificacion | `Pendiente, Entregada, Leída, Archivada, Cancelada` | clase `Notificacion` |
+| Email de una notificación | `Pendiente, Enviado, Fallido, Omitido` (aparte del estado) | job de emails |
+| Recordatorio | `pendiente, notificado, resuelto` (**`notificado` nunca se escribe**) | `followup.utils.ts` |
+| EvaluacionTecnica | diseñada en el documento | **no construida** |
+
+**Sobre el orden de etapas:** no se impone. `PIPELINE_STAGES` es el orden de las columnas en pantalla;
+se puede pasar de `Enviado` directo a `Entrevista Técnica`. Lo único que se bloquea es escribir en una
+rama terminal o archivada.
 
 ---
 
-# Parte E — Iteración 1 en el código
+# Parte E — Análisis, seguimiento y el núcleo de ramas
 
-**Tu Iteración 1 (Ingeniería de Software): Análisis, Métricas y Seguimiento.**
-Requisitos: `RF_Core_10` (Heatmap), `RF_Core_11` (ROI), `RF_Core_12` (Registro de Recruiters),
-`RF_Core_13` (Anti-Ghosting). Casos de uso: `CU-10` … `CU-13`.
+## E.1 Dónde vive cada cosa
 
-## E.1 Dónde vive cada cosa (tabla maestra de tu iteración)
-
-| Artefacto de tu documento | Dónde está en el código |
+| Funcionalidad | Dónde |
 |---|---|
-| RF_Core_10 / CU-10 — Heatmap | `apps/api/src/modules/analytics/application/use-cases/get-tech-heatmap.use-case.ts` + `application/analytics.folds.ts` (`foldTechHeatmap`) |
-| RF_Core_11 / CU-11 — ROI de Perfil | `apps/api/src/modules/analytics/application/use-cases/get-profile-roi.use-case.ts` + `analytics.folds.ts` (`foldProfileRoi`) |
-| RF_Core_06 / CU-06 — Dashboard / funnel | `get-conversion.use-case.ts` (`foldConversion`), `get-skill-gaps.use-case.ts`, `get-source-distribution.use-case.ts`, `get-user-stats.use-case.ts` |
-| RF_Core_12 / CU-12 — Registro de Recruiters | Columnas `recruiterName/Linkedin/Email` en `apps/api/src/database/schema/applications.schema.ts`; se escriben en `drizzle-branch.repository.ts` (`create`/`clone`); se leen en `drizzle-followup.repository.ts` (`toRecruiter`) |
-| RF_Core_13 / CU-13 — Anti-Ghosting | Módulo completo `apps/api/src/modules/followup/` |
-| Endpoint único de analítica | `GET /analytics/overview` → `analytics/presentation/analytics.controller.ts` (acción `analytics.overview`) |
-| Endpoints de seguimiento | `GET /followup` (`followup.list`) y `POST /followup/:ramaId/done` (`followup.resolve`) → `followup/presentation/followup.controller.ts` |
-| Pantalla Analítica | `apps/web/features/analytics/analytics-view.tsx` (ruta `/analytics`) |
-| Pantalla Follow-up & Anti-Ghosting | `apps/web/features/followup/followup-view.tsx` (ruta `/followup`) |
-| Panel de alertas en el Dashboard | `apps/web/features/dashboard/dashboard-view.tsx` (chip "riesgo ghosting", sección "Alertas Anti-Ghosting") |
-| Persistencia de recordatorios | `apps/api/src/database/schema/recordatorios.schema.ts` (tabla `recordatorios`) |
-| Schemas compartidos (contratos) | `packages/models/src/schemas/metrics.schema.ts`, `followup.schema.ts`, `recordatorio.schema.ts`, `feedback.schema.ts` |
+| Heatmap (RF10) | `analytics/application/use-cases/get-tech-heatmap.use-case.ts` + `foldTechHeatmap` |
+| ROI de perfil (RF11) | `get-profile-roi.use-case.ts` + `foldProfileRoi` |
+| Embudo, brechas, fuentes, totales (RF06) | `get-conversion`, `get-skill-gaps`, `get-source-distribution`, `get-user-stats` |
+| Endpoint | `GET /analytics/overview` (`AnalyticsController`) |
+| Anti-ghosting (RF05, RF13) | `modules/followup/` |
+| Endpoints de seguimiento | `GET /followup`, `POST /followup/:ramaId/done` |
+| Pantallas | `apps/web/features/analytics/`, `features/followup/`, `features/dashboard/` |
+| Contratos | `packages/models/src/schemas/metrics.schema.ts`, `followup.schema.ts` |
 
-## E.2 Analítica: cómo funciona por dentro
-
-**Arquitectura del módulo** (es el módulo más "puro" del repo):
+## E.2 Analítica (modelo de lectura separado)
 
 ```
-GET /analytics/overview  (AnalyticsController, con JwtAuthGuard + PermissionsGuard)
-        │  ejecuta en paralelo 6 casos de uso:
-        ▼
-GetConversionUseCase / GetProfileRoiUseCase / GetTechHeatmapUseCase /
-GetSkillGapsUseCase / GetSourceDistributionUseCase / GetUserStatsUseCase
-        │  cada uno: AnalyticsReadRepository.findApplicationsByUser(userId)
-        ▼
-DrizzleAnalyticsReadRepository  →  SELECT applications + hitos + cv_versions (solo lectura)
-        │
-        ▼
-analytics.folds.ts   ← ¡la matemática está acá, en funciones PURAS!
-        ▼
-{ conversion, roi, heatmap, gaps, sources, stats }  →  AnalyticsOverview (Zod, metrics.schema.ts)
+GET /analytics/overview  (JwtAuthGuard + PermissionsGuard, analytics.overview)
+   → Promise.all de 6 casos de uso
+   → cada uno: AnalyticsReadRepository.findApplicationsByUser(userId)   (solo lectura)
+   → función pura en application/analytics.folds.ts
+   → AnalyticsOverview { conversion, roi, heatmap, gaps, sources, stats }
 ```
 
-**Punto clave para el examen:** los casos de uso **no escriben nada**; solo leen filas y delegan el
-cálculo en funciones puras (`fold*`), lo que las hace testeadables sin base de datos
-(`analytics.folds.spec.ts` + un `*.spec.ts` por caso de uso).
+**Punto de examen:** los casos de uso no escriben; leen filas y delegan el cálculo en **funciones
+puras** (`fold*`), que se testean sin base. El módulo tiene su propio repositorio de lectura,
+independiente de `branches` (una forma liviana de separar lecturas de escrituras, al estilo CQRS).
 
-**Las fórmulas (así se calcula cada métrica de tu RF):**
+**Alcance:** un Postulante ve sus ramas; un Recruiter, las que tiene asignadas. Las archivadas
+cuentan. Las habilidades faltantes del Feedback solo se leen de ramas que quien consulta trabaja.
 
-| Métrica | Fórmula real en `analytics.folds.ts` |
+| Métrica | Fórmula real |
 |---|---|
-| **Heatmap (RF_Core_10)** | Por cada tecnología del `techStack` de la rama se acumula: `applications`, `rejections` (status = `Rechazado`) y `advances` (status ∈ `Entrevista Técnica`, `RRHH`, `Oferta`). `heatmapScore = advances − rejections`. Se ordena por `rejections` desc y se quedan las **TOP 10** (`TOP_N_TECHNOLOGIES = 10`). Las tecnologías salen de la vacante asociada (regla de negocio 2 de tu RF). |
-| **ROI (RF_Core_11)** | Agrupa por `cvVersionId`. `roi = entrevistas / aplicaciones`, donde *entrevista* = rama que alcanzó `Entrevista Técnica`. Se incluyen CVs sin aplicaciones (inicializados en `[]`). Ordenado desc. |
-| **Funnel de conversión (RF06)** | `FUNNEL_STAGES = [Enviado, RRHH, Entrevista Técnica, Oferta]`; por etapa cuenta cuántas ramas la alcanzaron (unificando el `status` actual con los `status` de sus hitos: `reachedStages`), `conversionRate = count / total`. |
-| **Gap de habilidades (RF06)** | De las tecnologías del heatmap: `filter(entry => entry.rejections > entry.advances)` → `{ skill, missingCount: rejections }`. |
-| **Stats globales** | `roiGlobal = entrevistas / total`; `gapHabilidades` = lista de skills con más rechazos que avances. |
+| Heatmap | Por tecnología: `applications`, `rejections` (estado `Rechazado`), `advances` (estado `Entrevista Técnica`, `RRHH` u `Oferta`). Se descartan las que no tienen ni avances ni rechazos, se ordena por rechazos y quedan 10 |
+| ROI | Por versión de CV **usada**: `entrevistas / aplicaciones`; entrevista = alcanzó `Entrevista Técnica`. Incluye el nombre del postulante. Orden descendente |
+| Embudo | Etapas `Enviado, RRHH, Entrevista Técnica, Oferta`; una rama "alcanzó" una etapa si es su estado o el de algún hito |
+| Brechas | Unión de las habilidades faltantes del Feedback y las tecnologías de ramas rechazadas que se rechazan más de lo que avanzan. No distingue mayúsculas; cuenta una vez por rama |
+| Fuentes | Cantidad por `source` (sin dato: `Otro`) |
+| Totales | `roiGlobal = entrevistas / total` y la lista de brechas |
 
-**"Actualización automática de métricas" (regla de negocio de tu RF):** en este diseño las métricas
-**no se persisten precalculadas**: se recalculan **en cada request** de `GET /analytics/overview`
-(supuestamente < 3 s, criterio de aceptación). Por eso no hay jobs ni caché. *(Tu listener
-`branch-archived.listener.ts` está pensado como "hook para invalidar caché de ROI", pero hoy solo
-loguea.)*
+Las métricas **no se guardan**: se recalculan en cada pedido. La función `heatmapScore` existe pero no
+viaja en la respuesta. El criterio "menos de 3 segundos" está sin verificar. Como cada caso de uso
+lee por su cuenta, hay lecturas repetidas: no digas que son "dos consultas".
 
-## E.3 Anti-Ghosting: cómo funciona por dentro (el más preguntado)
+## E.3 Anti-ghosting
 
-**No hay cron ni scheduler.** Los recordatorios se generan de forma **perezosa (lazy)**: cada vez que
-el usuario entra a la pantalla `/followup`, el `GET /followup` dispara primero la generación.
+**Hoy hay un job programado** (antes se generaba al abrir la pantalla).
 
 ```
-GET /followup?threshold=7|10|15        (followup.controller.ts, acción followup.list)
-   │
-   ▼
-ListFollowupsUseCase.execute(usuarioId, thresholds)
-   │
-   ├─1─▶ GenerateRemindersUseCase.execute(...)     ← ¡genera recordatorios ahora!
-   │        por cada rama activa (archived=false y status ∉ {Archivado, Oferta, Rechazado}):
-   │          daysSince = calculateDaysSince(lastUpdated)          [followup.utils.ts]
-   │          si daysSince < umbral → la salta
-   │          si ya hay recordatorio "resuelto" y no aumentaron los días → no re-abre
-   │          si no → upsertRecordatorio({ ramaId, fechaVencimiento: hoy,
-   │                                       diasInactividad: daysSince, estado: "pendiente" })
-   │
-   └─2─▶ arma la lista: descarta resueltas, recalcula urgency
-         urgency = daysSince ≥ 15 → "critical" | ≥ 7 → "warn" | si no "ok"
-         adjunta el recruiter, ordena por daysSince desc,
-         devuelve { items, summary: {critical, warn, ok}, thresholds }
+RecordatoriosJob  @Cron("0 8 * * *", America/Argentina/Buenos_Aires)
+ → GenerarRecordatoriosDiariosUseCase
+     ramas activas (ni archivadas ni terminales) con días sin cambios ≥ warn
+     por cada una (try/catch: una falla no frena al resto):
+        ¿silenciada por "Hecho"?  → saltar
+        si no hay recordatorio o estaba resuelto → upsert "pendiente"
+        emite recordatorio.pendiente
+ → RecordatorioPendienteListener → EmitirNotificacionUseCase   (RECORDATORIO_SEGUIMIENTO)
 ```
 
-- **Umbrales:** `DEFAULT_FOLLOWUP_THRESHOLDS = { warn: 7, critical: 15 }` — exactamente los 7 y 15
-  días de tu RF_Core_13. Son configurables por query (`resolveThresholds`; `critical` siempre ≥
-  `warn`).
-- **Resolver un recordatorio:** `POST /followup/:ramaId/done` → `MarkFollowupDoneUseCase` → verifica
-  que la rama sea del usuario (**la pertenencia se valida en el caso de uso, no en la matriz de
-  permisos**) → `upsertRecordatorio(..., estado: "resuelto")`.
-- **De dónde sale `lastUpdated`:** cada vez que se agrega un hito (`addHito`), el repositorio hace
-  `UPDATE applications SET status = ..., lastUpdated = ...` **en la misma transacción** que inserta
-  el hito. Es decir: *el pipeline actualiza el reloj de inactividad*.
-- **El `upsert`** es select-then-insert/update (no usa transacción): si no hay recordatorio lo crea,
-  si hay lo actualiza. La unicidad "uno por rama" la garantiza el código, **no** un constraint de la
-  tabla.
-- **Estados del recordatorio:** el enum tiene `pendiente | notificado | resuelto`, pero solo se
-  escriben `pendiente` y `resuelto`. **No hay nada que pase `pendiente → "notificado"`** (eso sería
-  el envío real de la alerta; hoy la "alerta" es la propia pantalla de follow-up).
+- **Umbrales:** `FOLLOWUP_WARN_DAYS` = 7 y `FOLLOWUP_CRITICAL_DAYS` = 15 (token
+  `FOLLOWUP_THRESHOLDS`). No hay parámetro en la consulta.
+- **Lectura:** `GET /followup` → `ListFollowupsUseCase`, que **solo lee**.
+- **Alcance por rol:** las ramas que uno trabaja. Recruiter: las publicadas que tiene asignadas.
+  Postulante: sus externas.
+- **Contacto:** en una publicada, el Recruiter le escribe al Postulante; en una externa, el
+  Postulante usa el contacto tipeado (puede no haber).
+- **"Hecho":** `POST /followup/:ramaId/done` → `MarkFollowupDoneUseCase`; solo lo puede hacer quien
+  trabaja la rama. Silencia un período de advertencia, salvo que un movimiento posterior termine el
+  silencio (`estaSilenciada`).
+- **Upsert:** en transacción, con bloqueo (`FOR UPDATE`) de la rama, para que el job y un clic no
+  inserten dos veces. No hay constraint UNIQUE porque una rama puede tener muchos recordatorios.
+- **Aviso único por período:** la clave del evento es `ramaId:lastUpdated`, así que aunque el job
+  corra todos los días, se notifica una vez hasta que la rama se mueva.
+- **Plantillas:** `features/followup/followup-templates.ts`, distintas según a quién se escribe; se
+  abren con `mailto:` en el programa de correo del usuario.
 
-**Diferencias con tu especificación (saberlas te salva de una contradicción):**
+## E.4 Las dos clases de rama: quién hace qué
 
-| Tu documento | El código |
+**Cómo nace una rama:**
+
+| Acción | Quién | Endpoint | Caso de uso |
+|---|---|---|---|
+| Alta externa | Postulante | `POST /branches` | `CreateBranchUseCase` |
+| Postularse a publicada | Postulante | `POST /vacantes/:id/postulaciones` | `PostularseUseCase` |
+| Elegir candidato | Recruiter dueño de la vacante | `POST /vacantes/:id/candidatos` | `AgregarCandidatoUseCase` |
+| Clonar | Quien trabaja la rama | `POST /branches/:id/clone` | `CloneBranchUseCase` |
+
+**Postularse (flujo clave):**
+
+```
+PostulacionesController (vacante.apply) → PostularseUseCase
+ → BranchRepository.crearDesdeVacante  (una transacción)
+     bloquea la fila de la vacante (FOR UPDATE)
+     validarPostulacion (domain/postulacion.ts), en este orden:
+        1. ¿ya tiene una rama no archivada en esa vacante?  PostulacionDuplicadaError
+        2. ¿la vacante admite ramas (Publicada y vigente)?  VacanteNoAdmiteRamasError
+        3. ¿el CV es disponible o seleccionado_salida?      CvNoDisponibleError
+     inserta la rama (Enviado, source "JobBranch", responsable = quien publicó)
+     hito "Postulación" + hito "Asignación de responsable" emitido por SYSTEM
+```
+
+- Elegir candidato usa el **Perfil de Salida** del Postulante; si no tiene, `SinPerfilSalidaError`.
+- Clonar: publicada → otra vacante publicada propia; externa → otra empresa y puesto. El clon externo
+  no copia notas, salario, contacto ni hitos.
+- Los errores llevan un `codigo` y `PostulacionErrorFilter` los convierte en HTTP (404, 400 o 409).
+
+**Privacidad entre las partes (invariante 25):** el Recruiter nunca recibe `notes`, `salary` ni las
+observaciones que escribió el Postulante; el Postulante no recibe las que escribió un Recruiter o
+Administrador. Las automáticas y las de "Asignación de responsable" las leen ambos. La regla está en
+`branches/domain/visibilidad-hito.ts` (`puedeLeer`).
+
+## E.5 Hitos auditados
+
+| Campo | Qué es |
 |---|---|
-| "Generación **automática/periódica**" (actor Sistema) | Se genera **al consultar** `GET /followup` (lazy), sin cron |
-| Recordatorio con estados `pendiente/notificado/resuelto` | Solo `pendiente` y `resuelto` |
-| Tabla/entidad `Recruiter` con email único | 3 columnas denormalizadas en `applications` |
-| Feedback con score **1 a 5** | `scoreTecnico`/`scoreCultura` con rango **0 a 10** (`feedback.schema.ts`) |
+| `tipo` | `Postulación, RRHH, Entrevista Técnica, Oferta, Candidato Rechazado, Archivo, Asignación de responsable, Reactivación` |
+| `date` | Fecha de ejecución que elige quien registra |
+| `registradoEn` | Hora del servidor (`clock_timestamp()`); ordena la línea de tiempo |
+| `emisor` | Usuario, o `SYSTEM` si `autor_id` es null |
+| `status` | Estado de la rama después del hito |
+| `observaciones`, `daysInStage`, `fechaRecordatorioFollowUp` | Opcionales (rechazo exige observaciones) |
 
-## E.4 Registro de Recruiters (RF_Core_12) — cómo está modelado
+A mano solo se registran cuatro tipos, y `ESTADO_DE_HITO` deduce el estado:
+`Candidato Rechazado → Rechazado`, los demás al estado del mismo nombre.
 
-Al **crear o clonar** una rama, el formulario puede traer `recruiter: { name, linkedin?, email? }`
-(`recruiterSchema` en `application.schema.ts`), que se guarda en las 3 columnas de `applications`.
-`DrizzleFollowupRepository` las reconstruye como objeto (`toRecruiter`) y las muestra en la pantalla
-de follow-up junto con plantillas de email. **No existe pantalla ni endpoint CRUD de recruiters**: se
-editan junto con la rama.
+```
+POST /branches/:id/hitos
+ → AddHitoUseCase: ¿la trabajo? ¿archivada? ¿terminal?  → calcula daysInStage
+ → repositorio (transacción): PRIMERO update de la rama (bloquea y revalida), DESPUÉS insert del hito
+ → emite hito.created  (recién después de persistir)
+```
 
-## E.5 El módulo `branches` (dependencia de tu iteración)
+En todo el repositorio de ramas los hitos solo se insertan y leen: la línea de tiempo no se edita.
+(La restauración de un backup sí reemplaza tablas enteras.)
 
-Tu Iteración 1 **lee** datos que produce el módulo Pipeline:
+## E.6 Archivar, reasignar y reactivar
 
-- `create` (transacción): find-or-create `empresas` + `vacantes`, valida que exista la `cv_versions`
-  (si no → `CvVersionNotFoundError` → 400), inserta `applications` **e inserta el hito inicial**.
-- `clone`: copia todo, `status: "Enviado"`, `archived: false`, hito "Clonado de la rama X".
-- `archive`: `status: "Archivado"`, `archived: true` + hito "Rama archivada" (borrado lógico).
-- `addHito`: valida transición de estado (no sale de estados terminales ni permite ir directo a
-  `Archivado`), inserta hito y actualiza `status`/`lastUpdated` de la rama — **todo en una
-  transacción**.
-- `addFeedback`: verifica pertenencia con un `innerJoin(hitos → applications)` e inserta en `feedback`.
+| Operación | Quién | Qué hace |
+|---|---|---|
+| Archivar `POST /branches/:id/archive` | Quien trabaja la rama | Pide `motivo`; pone `archived=true`; **conserva el estado**; hito `Archivo` |
+| Reasignar `POST /admin/branches/:id/reassign` | Administrador | Solo publicadas no archivadas; nuevo Recruiter distinto; hito `Asignación de responsable` ("De X a Y") |
+| Reactivar `POST /admin/branches/:id/reactivate` | Administrador | Quita el flag; hito `Reactivación`; respeta que no haya otra rama activa en la misma vacante |
 
-Eventos que emite (`@nestjs/event-emitter`, en proceso):
-`hito.created` (tras persistir) y `branch.archived`. Sus listeners (`branches/application/listeners/`)
-hoy **solo loguean**: son los hooks previstos para *"generar el recordatorio anti-ghosting"* y
-*"invalidar el caché de ROI"*.
+La vacante conserva a quien la publicó aunque la rama cambie de responsable. El Administrador tiene su
+pantalla (`/admin/ramas`, `GET /admin/branches`), que **no muestra notas, textos ni línea de tiempo**.
+
+**Por qué el flag y no un estado:** una rama rechazada y archivada tiene que seguir contando como
+rechazo en el heatmap y las brechas.
+
+## E.7 Versiones de CV y cifrado en la aplicación
+
+Endpoints: `GET` y `POST /cv-versions`, `PATCH /cv-versions/:id`, `POST :id/file`, `GET :id/file`,
+`POST :id/output`, `POST :id/archive`, `POST :id/unarchive`, `PATCH :id/snapshot-vacante`.
+
+- Archivo PDF o DOCX de hasta 10 MB; con archivo pasa de `borrador` a `disponible` (invariantes 5 y 6).
+- A lo sumo **un Perfil de Salida** por Postulante (transacción).
+- **Congelado (invariante 27):** desde la primera rama no se puede cambiar nombre, carta ni archivo
+  (`CV_EN_USO`); foco y etiquetas sí.
+- La carta de presentación es un texto opcional de la versión.
+
+**Cifrado (ADR-0102):** `shared/crypto/cipher.ts`, clase `Cipher`, **AES-256-GCM** con clave
+`ENCRYPTION_KEY` (32 bytes en base64, sin valor por defecto). Formato guardado:
+`version | iv (12) | tag (16) | texto cifrado`. `CryptoModule` es global y la construye por factory.
+
+| Cifrado | En claro |
+|---|---|
+| Archivo del CV, carta de presentación, fortalezas, debilidades y veredicto del Feedback | Puntajes y habilidades faltantes (analítica los lee), observaciones de hitos, mensajes de chat |
+
+**Por qué en la aplicación y no en la base:** así también quedan ilegibles en un volcado y en los
+backups JSON. **Costos:** perder la clave es perder los datos, y no se puede buscar en SQL sobre esas
+columnas.
+
+## E.8 Feedback
+
+`GET` y `POST /branches/:id/hitos/:hitoId/feedback`.
+
+- Solo sobre un hito `RRHH` o `Entrevista Técnica` (`hitoEvaluativoSchema`).
+- Puntajes técnico y cultural de **1 a 5**, fortalezas, debilidades, veredicto, habilidades faltantes.
+- **Uno por hito e inmutable** (UNIQUE en `hito_id`, `FeedbackExistenteError`).
+- Solo lo ve quien trabaja la rama. En una publicada el Postulante ni se entera de que existe
+  (`tieneFeedback` le llega en `false`).
 
 ---
 
-# Parte F — Iteración 2 en el código
+# Parte F — Publicaciones y notificaciones
 
-**Tu Iteración 2 (Trabajo de Diploma): Publicaciones y Notificaciones.**
-Requisitos `RF_Core_26`…`RF_Core_30`, casos de uso `CU-26`…`CU-30`.
+## F.1 Estado: implementadas
 
-## F.1 Estado real: **la Iteración 2 todavía NO está implementada**
-
-Verificado con búsquedas en todo el repo: **no existe** ningún módulo, tabla, endpoint, service,
-hook ni pantalla de `publicaciones / vacantes-publicadas / suscripciones / notificaciones /
-preferencias`.
-
-| Qué | Estado |
+| Qué | Dónde |
 |---|---|
-| Tabla `vacantes` | **Existe**, pero solo con `id, titulo, descripcion, tecnologiasRequeridas, rangoSalarial, empresaId` — **sin estado, sin fechas, sin creador**. Se usa solo internamente (find-or-create al crear ramas, seed, `snapshotVacanteId`) |
-| Schema Zod `vacanteSchema` | Existe en `packages/models`, sin usar en la web |
-| Módulo NestJS `vacantes` / `notificaciones` / `suscripciones` | **No existe** |
-| Pantallas (Mis Publicaciones, Mis Alertas, Centro de Notificaciones, Preferencias) | **No existen** en `apps/web` |
-| Email / WebSockets / Scheduler | **No hay ninguno** en todo el repo (ni `nodemailer`, ni `socket.io`, ni `@nestjs/schedule`) |
-| Eventos en proceso (`EventEmitter2`) | Sí: `user.created`, `hito.created`, `branch.archived` — base sobre la que se montaría la emisión de notificaciones |
-| Estados `notificado` en `recordatorio` | Pista latente en el enum, sin usar |
+| Vacantes publicadas y suscripciones | `modules/publicaciones/` |
+| Centro de notificaciones y preferencias | `modules/notificaciones/` |
+| Pantallas | `/vacantes`, `/publicaciones`, `/alertas`, `/notificaciones`, `/configuracion/notificaciones` |
 
-**Cómo responder si el profesor pregunta por el código de tu Iteración 2:** *"Está especificada en
-el documento (RFs, CU, diagramas, prototipos); la implementación arranca en esta iteración. Las
-bases laterales ya están: la tabla `vacantes`, el esquema Zod y el `EventEmitter2` interno, que es
-por donde entraría la emisión de notificaciones (evento → preferencias → persistir → entregar)."*
+## F.2 La Vacante: entidad rica con ciclo de vida
 
-## F.2 Cómo se mapearía la especificación al código (diseño previsto)
+`publicaciones/domain/vacante.ts`. El estado vive en la entidad y cada transición es un método:
 
-Siguiendo la arquitectura del resto del repo, cada CU se implementaría así:
+```
+static borrador() / hidratar()
+editar · publicar · pausar · reanudar · renovar · cerrar · descartarBorrador · admiteRamas
+private exigirEstado(permitidos, accion)  → TransicionVacanteInvalidaError
+```
 
-| CU | Módulo | Casos de uso | Repositorio | Tablas nuevas |
-|---|---|---|---|---|
-| CU-26 Gestionar Publicación de Vacante | `modules/vacantes/` | `CreateVacante`, `TransitionVacante` (máquina de estados Borrador→Publicada→Pausada→Vencida→Cerrada), `ListMisPublicaciones` | `VacanteRepository` (interfaz) → `DrizzleVacanteRepository` | alterar `vacantes`: `estado`, `creadorId` (FK usuario), `fechaPublicacion`, `fechaVencimiento`, `publicadaEn` |
-| CU-27 Suscribirse a Alertas | `modules/suscripciones/` | `CreateSuscripcion` (valida: ≥1 tecnología, ≤5 activas, sin duplicados), `Pause/Delete` | `SuscripcionRepository` | `suscripciones` (FK postulante, tecnologias[], modalidad, seniority, estado) |
-| CU-28 Emitir Notificación | `modules/notificaciones/` + **Strategy** | `EmitirNotificacionUseCase` con una estrategia de entrega por canal (`InAppEntrega`, `EmailEntrega` — reintento ×3) | `NotificacionRepository` | `notificaciones` (tipo enum 5 valores, titulo, mensaje, estado Pendiente/Entregada/Cancelada/Leída/Archivada, origenTipo+origenId, destinatarioId) + `preferencias_notificacion` |
-| CU-29 Bandeja | `modules/notificaciones/presentation/` | `ListNotificaciones`, `MarcarLeida`, `Archivar`, `MarcarTodas` | ídem | — |
-| CU-30 Preferencias | `modules/notificaciones/` | `UpdatePreferencias` (bloquea desactivar in-app y `RECORDATORIO_SEGUIMIENTO` para recruiter) | `PreferenciaRepository` | `preferencias_notificacion` |
+- Publicar exige empresa, descripción, tecnologías, modalidad, seniority y fecha futura.
+- Solo un `Borrador` se edita o descarta (el descarte borra la fila).
+- **Vencida se calcula al leer** (`hidratar`) y además un job la registra:
+  `ExpirarVacantesJob`, `@Cron("5 0 * * *")` y también al arrancar la aplicación.
+- La fecha de vencimiento es el **último día** que admite postulaciones, en hora argentina.
+- Cerrar con ramas activas pide confirmación (`RamasActivasError`).
+- **Concurrencia optimista:** se guarda con `WHERE estado = estadoPersistido`; si alguien la cambió,
+  falla la transición.
 
-**El diagrama de secuencia de CU-28 de tu documento ya dice `con Patrón Strategy`**: la idea es que
-el *cómo se entrega* (in-app / email) se abstraiga en estrategias intercambiables, mientras el caso
-de uso decide *a quién* y *qué*. Eso es exactamente el patrón **Strategy** (Parte H).
+Endpoints: `GET /vacantes`, `/vacantes/mias`, `/vacantes/alcance` (solo una cantidad),
+`/vacantes/:id`, `POST /vacantes`, `PATCH` y `DELETE /vacantes/:id`, `POST :id/pausar`,
+`reanudar`, `renovar`, `cerrar`.
 
-**El diagrama de transición de estados de tu Iteración 2** (Vacante y Notificación) se implementaría
-igual que el de las ramas: un dominio con `TERMINAL`/transiciones válidas y un caso de uso que
-rechace transiciones ilegales (como hace `assertValidTransition` en `add-hito.use-case.ts`).
+**Esto NO es el patrón State del GoF:** no hay una clase por estado. Es una **máquina de estados con
+guardas dentro de la entidad**.
+
+## F.3 Suscripciones (alertas)
+
+`publicaciones/domain/suscripcion.ts`: `crear, editar, pausar, activar, coincidirCon,
+mismosCriterios`.
+
+- Al menos una tecnología de un **catálogo fijo** (`TECNOLOGIAS`), así ambos lados comparan por
+  igualdad; modalidad y seniority opcionales (null = cualquiera).
+- Coincide si comparte al menos una tecnología y cumple lo que se haya especificado.
+- Máximo 5 activas y sin duplicados (invariante 22).
+- **Concurrencia:** el repositorio bloquea la fila del usuario y ejecuta la regla del dominio dentro
+  de la transacción, para que dos pedidos simultáneos no superen el límite.
+- Endpoints: `GET /suscripciones`, `GET /suscripciones/coincidencias`, `POST`, `PATCH` y `DELETE
+  :id`, `POST :id/pausar`, `:id/activar`.
+
+## F.4 De un hecho a una notificación
+
+```
+Algo pasa (caso de uso o job) → persiste → emite evento de dominio
+   → Listener (@OnEvent)         decide a QUIÉN y redacta
+   → EmitirNotificacionUseCase   ¿el rol recibe ese tipo y lo tiene habilitado?  si no: "omitida"
+        Notificacion.emitir()  → repositorio.agregar()   ¿ya existía?  "duplicada"
+   → ServicioNotificaciones.despachar()
+        ¿el origen sigue existiendo?  si no: cancelar()
+        por cada EstrategiaNotificacion que aplica: entregar()
+```
+
+| Tipo | Lo dispara | Listener |
+|---|---|---|
+| `NUEVA_VACANTE` | `vacante.publicada` | `VacantePublicadaListener` → `NotificarNuevaVacanteUseCase` |
+| `CAMBIO_ESTADO_RAMA` | `hito.created` (si cambió el estado), `branch.archived`, `branch.reassigned`, `branch.reactivated` | `CambioEstadoRamaListener` |
+| `RECORDATORIO_SEGUIMIENTO` | `recordatorio.pendiente` | `RecordatorioPendienteListener` |
+| `MENSAJE_RECIBIDO` | `mensaje.enviado` (sin el texto) | `MensajeEnviadoListener` |
+| `RESULTADO_EVALUACION` | **nadie**: no hay módulo de evaluaciones | — |
+
+Además, `persona.created` crea las preferencias por defecto (`PersonaCreatedListener`).
+
+- Quien hizo el cambio no se notifica: se avisa a la otra parte.
+- **Primera publicación únicamente** (invariante 21): reanudar o renovar no avisa.
+- Una vacante que coincide con varias suscripciones de la misma persona genera **una** notificación.
+- **Idempotencia (invariante 24):** UNIQUE `(usuario_id, tipo, clave_evento)`.
+
+## F.5 Strategy: los canales de entrega
+
+```ts
+// notificaciones/application/estrategias/estrategia-notificacion.ts
+export interface EstrategiaNotificacion {
+  aplica(preferencia: PreferenciaNotificacion): boolean;
+  entregar(notificacion: Notificacion): Promise<void>;
+}
+```
+
+| Clase | `aplica` | `entregar` |
+|---|---|---|
+| `EstrategiaInApp` | siempre | marca `Entregada`, guarda y avisa la cantidad de no leídas por `CanalTiempoReal` |
+| `EstrategiaEmail` | si `recibirEmail` | **solo agenda** el correo (15 min de demora para mensajes) |
+
+- **Contexto del patrón:** `ServicioNotificaciones`, que recorre sus estrategias sin conocer los
+  detalles. El orden es `[email, inApp]` a propósito: in-app saca la notificación de `Pendiente`, y
+  solo las pendientes se reintentan tras una caída.
+- **Precisión:** el servicio recibe las dos clases concretas en el constructor. Agregar un canal es
+  escribir una clase nueva y sumarla a ese arreglo; no es un registro automático.
+- **Por qué Strategy:** los canales tienen la misma firma y distinto algoritmo; el caso de uso decide
+  a quién y qué, no cómo.
+
+## F.6 Preferencias y confiabilidad
+
+- Por defecto: habilitadas, sin email. El recordatorio de seguimiento del Recruiter es **obligatorio**.
+- Tipos por rol (`TIPOS_POR_ROL`): Postulante 5, Recruiter 4 (no recibe `NUEVA_VACANTE`),
+  Administrador ninguno.
+- In-app es obligatorio; el email es una copia y su resultado no cambia el estado (invariante 23).
+- **Emails:** `EnviarEmailsPendientesUseCase`, lotes de 50, reintentos al minuto y a los 5 minutos; el
+  tercer fallo queda `Fallido`. Si el mensaje ya se leyó, `Omitido`.
+- **Recuperación:** `DespacharPendientesJob` corre cada minuto; reanuda despachos colgados y vacantes
+  no notificadas (`ReanudarDespachosUseCase`).
+- Puertos: `EnviadorEmail` (→ `NodemailerEnviadorEmail`) y `CanalTiempoReal` (→
+  `NotificacionesGateway`).
+
+## F.7 Tiempo real
+
+`NotificacionesGateway` autentica el token, exige Sesion viva y el permiso
+`notificacion.countUnread`, y vuelve a comprobarlo antes de cada envío. El evento
+`notificaciones:cambio` lleva **solo la cantidad**; las listas se vuelven a pedir por HTTP. Si el
+socket falla, la web consulta el contador cada 60 segundos.
+
+Endpoints: `GET /notificaciones`, `GET /notificaciones/no-leidas`, `POST /notificaciones/leer-todas`,
+`POST /notificaciones/:id/abrir`, `:id/no-leida`, `:id/archivar`; `GET` y `PUT
+/preferencias-notificacion`, `POST /preferencias-notificacion/restablecer`. Abrir marca como leída e
+informa si el destino es `accesible` para esa persona.
 
 ---
 
-# Parte G — Las iteraciones de los demás
+# Parte G — Seguridad, chat, respaldos y lo no construido
 
-## G.1 Iteración A — Core y Seguridad (RF14, RF15, RF16, RF01)
+## G.1 Autenticación y sesión
 
-Es la que documentó tu compañero (`docs/DOCUMENTACION.md`). Resumen ejecutivo:
+- Registro y login con bcrypt (10 rounds). `LoginUseCase` busca en el catálogo `ListaUsuarios`, llama
+  a `usuario.autenticar(password, hasher)` y, si falla, `incrementarIntentos()`. No hay bloqueo de
+  cuenta.
+- JWT con `{sub, role, jti}`. La `Sesion` se **persiste** guardando el **SHA-256 del token**, nunca el
+  token. El logout no borra: mueve la expiración a "ahora" (invariante 14).
+- `IniciarSesionUseCase` resuelve los permisos **una vez** y guarda el `ContextoSeguridad` en
+  `ContextosSesionStore` (un `Map` en memoria). Si el proceso se reinicia, la sesión termina en vez de
+  recalcular (invariante 13).
+- El Usuario **no guarda rol**: `obtenerRol()` devuelve el `tipo` de su Persona. El Administrador solo
+  lo crea el seed.
+- OAuth no está construido (`authProvider` queda en `native`).
 
-- **Autenticación** (`modules/auth/`): registro/login con **BCrypt** (10 rounds) y **JWT** firmado
-  (`{sub, role, jti}`). La `Sesion` se **persiste** en la tabla `sesiones` guardando el **SHA-256 del
-  JWT** (nunca el token). El logout **no borra filas**: mueve la expiración a "ahora".
-- **Identidad compuesta:** `Usuario (1)─(1) Persona`; la Persona se subtipifica por `tipo` en
-  `postulante | recruiter | administrador`. **El Usuario no guarda rol**: `obtenerRol()` devuelve el
-  `tipo` de su Persona. El `Administrador` solo lo crea el seed.
-- **Matriz de permisos (RF15, CU-15)**: árbol persistido en `componentes` (grupos y acciones,
-  autojerarquía por `padre_id`), con raíces por `Persona` en `persona_componentes`. Evaluado por el
-  patrón **Composite** (Parte H).
-- **Endpoints de la iteración:** `POST /auth/register`, `POST /auth/login`, `GET /auth/me`,
-  `POST /auth/logout`, `GET /security/matrix` + 8 endpoints `/security/*` de administración,
-  `GET /users`, `GET /users/:id`.
+## G.2 Matriz de permisos
 
-## G.2 Iteración B — Pipeline (RF02, RF03, RF04, RF07, RF08, RF09, RF12)
+Árbol persistido en `componentes`, raíces por Persona en `persona_componentes`, evaluado con
+Composite (Parte H). Hay **una `Accion` por endpoint protegido: 77**. El test
+`common/guards/endpoint-permissions.audit.spec.ts` controla que los endpoints declaren la suya.
 
-Módulo `branches` (+ `cv-versions` para RF01/RF16):
+Endpoints: `GET /security/matrix` (la propia) y la administración: `GET /security/catalog`, `GET`,
+`POST`, `PATCH`, `DELETE /security/groups`, `GET /security/personas`, `POST` y `DELETE
+/security/personas/:personaId/roots`. El Administrador agrupa acciones pero no las crea.
 
-- **Alta de rama** (`POST /branches`): transacción con find-or-create de empresa/vacante, validación
-  de CV, insert de `applications` + hito inicial.
-- **Estados:** transiciones controladas (`Enviado, RRHH, Entrevista Técnica, Oferta, Rechazado`),
-  estados terminales sin salida, `Archivado` solo por el caso de uso `archive`.
-- **Timeline inmutable (RF08):** `hitos` solo se **inserta y lee** (nunca UPDATE/DELETE): cada hito
-  guarda fecha, estado, nota, días en etapa y quién lo hizo.
-- **Clonar (RF07)** y **archivar (RF09, borrado lógico `archived = true`)**.
-- **Feedback post-mortem (RF04):** tabla `feedback` colgada de cada hito de entrevista/rechazo
-  (scores 0–10, habilidades faltantes).
-- **Repositorios de conjunto:** `BranchRepository` (interfaz) / `DrizzleBranchRepository`
-  (implementación) — patrón Repository.
+Otros: `GET /users`, `GET /users/:id`, `GET` y `PATCH /personas/me`, `GET /postulantes`,
+`GET /recruiters`.
 
-## G.3 Iteración Mensajería (RF17–RF20) e Iteración D — Evaluaciones (RF21–RF25)
+## G.3 Chat
 
-**Ninguna de las dos está implementada.** No hay módulos `chat`, `mensajes`, `evaluaciones`,
-`plantillas`, ni tablas relacionadas. En tu documento aparecen en la matriz de trazabilidad pero
-fuera de tu alcance. Si te preguntan: *"son iteraciones de otros miembros del equipo / posteriores;
-el código aún no las contiene"*.
+Un chat por rama entre el Postulante y el Recruiter responsable. `GET` y `POST
+/chat/:applicationId/messages`, `GET /chat/:applicationId/attachments/:fileName`.
+
+- Adjuntos: puerto `AttachmentStorage` → `FsAttachmentStorage` (disco); hasta 10 MB, tipos
+  `pdf, docx, zip, rar, png, jpg, jpeg, webp`. Solo los leen las dos partes.
+- Leer los mensajes marca como leídos los del otro.
+- El texto **no** llega por WebSocket: la web consulta cada 5 segundos
+  (`use-chat-messages.ts`).
+- Está en el código aunque el documento excluye la comunicación directa: decisión registrada en
+  ADR-0103.
+
+## G.4 Respaldos
+
+`GET /backup`, `POST /backup`, `GET /backup/:fileName/verify`, `POST /backup/:fileName/restore`,
+solo Administrador por defecto; sin pantalla. `DrizzleBackupService` lee todas las tablas en una
+transacción `repeatable read` de solo lectura, calcula un checksum SHA-256, restaura en una
+transacción y tiene un backup automático a las 03:00 con rotación. Un restore reemplaza tablas
+(incluidas las sesiones) y el archivo lleva `passwordHash`: son las dos excepciones de ADR-0103.
+
+## G.5 Lo que NO está construido
+
+| Tema | Estado |
+|---|---|
+| **Evaluaciones técnicas** (RF21–RF25) | Diseñadas: `PlantillaTest`, `Pregunta`, `EvaluacionTecnica`, `CorreccionManual`, etc. **No hay módulo, tablas ni pantallas** |
+| **Patrón State** | El documento lo usa para `EvaluacionTecnica` (una clase por estado). **No existe en el código** |
+| Login federado | No |
+| Notificaciones push del navegador | No |
+| Pantalla de Empresas, exportar reportes, bloqueo de cuenta | No |
+
+El enum ya tiene `RESULTADO_EVALUACION`, pero nada lo emite.
 
 ---
 
 # Parte H — Patrones de diseño aplicados
 
-## H.1 Composite (RF15) — *patrón obligatorio*
+## H.0 Mapa
 
-**Definición:** permite tratar **hojas** (objetos individuales) y **composiciones** (grupos) de
-manera **uniforme**, a través de una interfaz común.
-
-**En JobBranch:** modela la **matriz de permisos** como un árbol jerárquico.
-
-```
-ComponentePermiso (abstracta)          apps/api/src/modules/security/domain/componente-permiso.ts
-  ├─ id, nombre
-  ├─ abstract evaluar(codigo): boolean
-  ├─ abstract obtenerHijos(): ComponentePermiso[]
-  └─ agregar()/remover()  →  lanzan error por defecto
-        △
-  ┌─────┴─────┐
-GrupoPermisos            Accion              (domain/grupo-permisos.ts, domain/accion.ts)
- (compuesto)               (hoja)
- - hijos: [...]           - codigoAccion
- - evaluar(c) =           - evaluar(c) = (c === this.codigoAccion)
-   hijos.some(evaluar)    - obtenerHijos() = []
-   [OR recursivo]         - agregar/remover heredan el throw
-```
-
-**Por qué es Composite y no otra cosa:** `GrupoPermisos.evaluar` delega en cada hijo **sin saber si
-es otro grupo o una hoja**; el recorrido completo se hace con **un solo método polimórfico** y el
-cliente (`ContextoSeguridad.tienePermiso(codigo)`) **nunca conoce la profundidad ni la forma del
-árbol**. El árbol además está **persistido** (`componentes` con `padre_id`) y **compartido**: un
-mismo grupo puede ser raíz de varias `Persona`s.
-
-**Cliente:** `ContextoSeguridad` (`security/domain/contexto-seguridad.ts`) con `tienePermiso()` y
-`listarAcciones()` (aplanado sin repetidos → lo que devuelve `GET /auth/me`).
-
-## H.2 Factory / Abstract Factory (patrón obligatorio, también de seguridad)
-
-**Definición:** encapsula la creación de objetos para que el cliente no decida **qué** instanciar ni
-**cómo** construirlo.
-
-**En JobBranch:** una fábrica **por rol** define las raíces por defecto del árbol de permisos.
-
-```
-MatrizPermisosFactory (interfaz)        .../security/application/factories/matriz-permisos.factory.ts
-  ├─ raicesPorDefecto(): readonly string[]
-  ├─ crear(): ComponentePermiso[]
-  ├─ sembrar(): Promise<void>            ← inserta los grupos que falten (seed)
-  └─ otorgarRaices(personaId)            ← da las raíces a una Persona
-
-PostulanteMatrizFactory  → [Cuenta, Perfiles CV, Analítica, Pipeline, Seguimiento]
-RecruiterMatrizFactory   → [Cuenta, Pipeline, Seguimiento, Analítica]
-AdministradorMatrizFactory → [Cuenta, Administración de permisos, Administración de usuarios]
-
-crearFactories(repo) → Record<PersonaTipo, MatrizPermisosFactory>   ← selector (Abstract Factory)
-```
-
-**Beneficio:** agregar un rol nuevo = una clase nueva + una entrada en el `Record`; ningún cliente
-cambia. La fábrica **define, siembra y entrega** raíces; el árbol que se evalúa en cada sesión se
-**carga de la base de datos**.
-
-## H.3 Otros patrones presentes
-
-| Patrón | Qué resuelve | Dónde en el código |
+| Patrón | Clase de patrón | Dónde |
 |---|---|---|
-| **Repository** | Contrato abstracto de persistencia; el negocio no conoce SQL | `BranchRepository` (interfaz en `domain/`) vs `DrizzleBranchRepository` (`infrastructure/`); ídem `FollowupRepository`, `AnalyticsReadRepository`, `ComponentePermisoRepository`… |
-| **Use Case / Caso de uso** | Una acción de negocio concreta, orquestada sin acoplarse a HTTP ni a BD | `application/use-cases/*.use-case.ts` (`CreateBranchUseCase`, `GenerateRemindersUseCase`…) |
-| **Dependency Injection** | NestJS conecta interfaz → implementación por token | `{ provide: BRANCH_REPOSITORY, useClass: DrizzleBranchRepository }` + `@Inject(BRANCH_REPOSITORY)` |
-| **Strategy** (previsto en tu doc) | Intercambiar el algoritmo de entrega (in-app / email) sin tocar el caso de uso | Tu diagrama de secuencia CU-28 "con Patrón Strategy"; en el repo aún no hay implementación |
-| **Observer / Domain Events** | Desacoplar "pasó algo" de "quién reacciona" | `EventEmitter2`: `hito.created`, `branch.archived`, `user.created` + listeners `@OnEvent` |
-| **Template Method** (implícito) | La base común `MatrizPermisosFactoryBase` define el esqueleto y cada fábrica solo declara `raicesPorDefecto()` | `factories/matriz-permisos.factory.ts` |
-| **Singleton** | Instancias únicas compartidas | `ContextosSesionStore` (Map en memoria), instancia única de Axios |
-| **MVC / patrón en capas** | Separar Presentación → Lógica → Persistencia | Restricción explícita de tu documento; se cumple en todo `apps/api` |
-| **DTO + Validation Pipe** | Validar la frontera de datos | `ZodValidationPipe` + schemas de `@repo/models` |
+| Composite (obligatorio) | GoF estructural | `security/domain/` |
+| Abstract Factory (obligatorio) | GoF creacional | `security/application/factories/` |
+| Template Method | GoF comportamiento | `MatrizPermisosFactoryBase` |
+| Strategy | GoF comportamiento | `notificaciones/application/estrategias/` |
+| Observer / eventos de dominio | GoF comportamiento | `domain/events/` + listeners |
+| Repository, puertos y adaptadores | Aplicación / arquitectura | `domain/*.repository.ts` + `infrastructure/` |
+| Caso de uso | Aplicación | `application/use-cases/` |
+| Inyección de dependencias | Arquitectura | tokens `Symbol` en cada módulo |
 
-**Pregunta típica:** *"¿Por qué Composite y no una lista de permisos?"* → Porque los permisos son
-**jerárquicos y reestructurables por el Administrador** en tiempo de ejecución (crear/eliminar
-grupos, re-colgar ramas); con Composite, reorganizar el árbol **no cambia una línea de código**:
-`evaluar` es un OR recursivo agnóstico a la profundidad.
+## H.1 Composite
+
+**Definición:** tratar hojas y composiciones de manera uniforme mediante una interfaz común.
+
+```
+ComponentePermiso (abstracta)          security/domain/componente-permiso.ts
+  ├─ id, nombre
+  ├─ abstract evaluar(codigoAccion): boolean
+  ├─ abstract obtenerHijos(): ComponentePermiso[]
+  └─ agregar() / remover()  → lanzan error por defecto
+        △
+  ┌─────┴──────┐
+GrupoPermisos        Accion
+ hijos                codigoAccion, formularioId
+ evaluar = hijos      evaluar = (codigo === codigoAccion)
+   .some(evaluar)     obtenerHijos() = []
+ (OR recursivo)
+```
+
+- **Cliente:** `ContextoSeguridad` (`cargarMatriz`, `tienePermiso`, `listarAcciones`).
+  `tienePermiso` delega en la raíz sin conocer la forma ni la profundidad del árbol.
+- **Persistido** (`componentes` con padre) y **compartido**: un grupo puede ser raíz de muchas
+  Personas, pero tiene un solo padre.
+- **Detalle honesto:** `listarAcciones` usa `instanceof Accion` para aplanar; la evaluación sí es
+  puramente polimórfica.
+
+**¿Por qué no una lista de permisos?** El Administrador reorganiza grupos en ejecución; con Composite
+eso no cambia código.
+
+## H.2 Abstract Factory (y Template Method)
+
+`security/application/factories/matriz-permisos.factory.ts`:
+
+```
+MatrizPermisosFactory (interfaz): tipo, raicesPorDefecto(), crear(), sembrar(), otorgarRaices()
+        △
+MatrizPermisosFactoryBase (abstracta): crear/sembrar/otorgarRaices ya escritos,
+        △                              raicesPorDefecto() abstracto
+PostulanteMatrizFactory · RecruiterMatrizFactory · AdministradorMatrizFactory
+
+crearFactories(repo) → Record<PersonaTipo, MatrizPermisosFactory>
+```
+
+| Rol | Raíces |
+|---|---|
+| Postulante | Cuenta, Perfiles, Analítica, Pipeline, Seguimiento, Consulta de vacantes, Postulación, Alertas, Notificaciones |
+| Recruiter | Cuenta, Pipeline, Seguimiento, Analítica, Publicaciones, Consulta de vacantes, Notificaciones, Contacto |
+| Administrador | Cuenta, Administración de permisos, de usuarios, de respaldos y de ramas |
+
+- **Template Method:** la base fija el algoritmo y cada subclase solo completa `raicesPorDefecto()`.
+- El registro elige la fábrica según el rol; el árbol que se evalúa en una sesión **se carga de la
+  base**. `crear()` arma árboles en memoria solo para tests.
+- Pregunta difícil: *¿es Abstract Factory o Factory Method?* El proyecto lo llama Abstract Factory:
+  una familia de fábricas intercambiables tras una interfaz, una por rol. La "familia de productos"
+  es chica (grupos y acciones del rol); saber defenderlo así.
+
+## H.3 Strategy
+
+Ver F.5. Contexto `ServicioNotificaciones`, estrategia `EstrategiaNotificacion`, concretas
+`EstrategiaInApp` y `EstrategiaEmail`. Un parecido menor: `Usuario.autenticar(password, hasher)`
+recibe el algoritmo de hash por interfaz (`PasswordHasher`).
+
+**Strategy vs Factory:** Factory decide **qué crear**; Strategy decide **cómo hacer** algo.
+
+## H.4 Observer / eventos de dominio
+
+Publicación y suscripción en proceso con `EventEmitter2`. Regla del repo: se emite **después** de
+persistir.
+
+| Evento | Emisor | Quién escucha |
+|---|---|---|
+| `user.created` | `RegisterUseCase` | `UserCreatedListener` (solo loguea) |
+| `persona.created` | `RegisterUseCase` | preferencias por defecto |
+| `hito.created` | `AddHitoUseCase`, `AgregarCandidatoUseCase`, `CloneBranchUseCase` | notificaciones; `HitoCreatedListener` solo loguea |
+| `branch.archived` | `ArchiveBranchUseCase` | notificaciones; `BranchArchivedListener` solo loguea |
+| `branch.reassigned`, `branch.reactivated` | `ReasignarRamaUseCase`, `ReactivarRamaUseCase` | notificaciones |
+| `vacante.publicada` | `CrearVacanteUseCase`, `ActualizarVacanteUseCase` | notificar suscriptores |
+| `mensaje.enviado` | `SendMessageUseCase` | notificar destinatario |
+| `recordatorio.pendiente` | job diario | notificar |
+
+`PostularseUseCase` no emite evento.
+
+**Por qué:** `branches` no conoce a `notificaciones`; se puede agregar una reacción sin tocar el caso
+de uso. **Límite:** no hay cola persistente; si el proceso cae entre guardar y notificar, el evento se
+pierde. Los jobs cubren los casos ya guardados como pendientes y las vacantes sin notificar.
+
+## H.5 Repository, puertos y adaptadores, DI
+
+```
+domain:          BranchRepository (interfaz) + BRANCH_REPOSITORY (Symbol)
+infrastructure:  DrizzleBranchRepository implements BranchRepository
+module:          { provide: BRANCH_REPOSITORY, useClass: DrizzleBranchRepository }
+use case:        @Inject(BRANCH_REPOSITORY) repo: BranchRepository
+```
+
+| Puerto | Adaptador |
+|---|---|
+| `*Repository`, `ListaUsuarios` | `Drizzle*` |
+| `EnviadorEmail` | `NodemailerEnviadorEmail` |
+| `CanalTiempoReal` | `NotificacionesGateway` |
+| `AttachmentStorage` | `FsAttachmentStorage` |
+
+`ListaUsuarios` es el "catálogo" de usuarios del documento: cumple el rol de Repository.
+
+## H.6 Caso de uso
+
+Una clase por acción, con `execute()`; no conoce HTTP ni SQL (salvo las excepciones de A.4). Ejemplos:
+`PostularseUseCase`, `ReasignarRamaUseCase`, `EmitirNotificacionUseCase`. Algunos son muy finos
+(`PostularseUseCase` delega en el repositorio), y la regla `validarPostulacion` vive en el dominio.
+
+## H.7 Máquinas de estados (sin patrón State)
+
+| Dónde | Cómo |
+|---|---|
+| `Vacante` | método por transición + `exigirEstado` (lanza error) |
+| `Notificacion` | método por transición + `pasar()` (ignora en silencio lo inválido) |
+| `Suscripcion` | `pausar` / `activar` |
+| Rama | `TERMINAL_STATUSES` y flag `archived`, revalidados en la transacción |
+
+**State** tendría una clase por estado que implementa la misma interfaz y el objeto delegaría en ella.
+Acá hay **condicionales con guardas**. Si te preguntan por State: está diseñado para evaluaciones, no
+implementado.
+
+## H.8 Otros patrones y técnicas
+
+| Nombre | Dónde | Precisión |
+|---|---|---|
+| Singleton (vía DI) | proveedores de Nest, `ContextosSesionStore`, instancia de Axios | Lo garantiza el contenedor, no un `getInstance()` |
+| Cadena de guards | `@UseGuards(JwtAuthGuard, PermissionsGuard)` | Se parece a Chain of Responsibility; la arma el framework |
+| Metadata + guard | `@RequiereAccion` + `PermissionsGuard` | El decorador de TypeScript **no** es el patrón Decorator del GoF |
+| DTO + Pipe | `ZodValidationPipe` + esquemas | Valida la frontera |
+| Filtros de excepción | `PostulacionErrorFilter`, `PublicacionesErrorFilter`, `aHttp` | Error de dominio a HTTP en el borde |
+| Modelo de lectura | `analytics` | CQRS liviano: sin bases separadas |
+| Objeto de contexto | `ContextoSeguridad` | Permisos resueltos viajan con la petición |
+| Facade (front) | `api.utility.ts`, `services/*` | Interfaz simple sobre Axios |
+| Result | `TResult` (`SUCCESS` / `ERROR`) | Errores como valor |
+| Invalidación centralizada | `query/branch-dependent-keys.ts` | Una mutación refresca lo derivado |
+| Esquema compartido | `packages/models` | Una definición para API y web |
+| Patrón en capas / MVC | todo `apps/api` | Separar presentación, lógica y persistencia |
+
+`docs/patrones-de-diseno.md` tiene un catálogo con fragmentos, pero declara estar basado en un commit
+anterior de `main`: no cubre la estrategia de notificaciones.
+
+**Código que existe pero no se usa (no citarlo como ejemplo):** `ContextosSeguridadService`
+(el vigente es `ContextosSesionStore`) y las subclases de `Persona`.
 
 ---
 
 # Parte I — Manejo de datos y consistencia
 
-## I.1 Transacciones (atomicidad: todo o nada)
+## I.1 Transacciones
 
-Hay **11 transacciones** en `apps/api`. Las importantes:
-
-| Operación | Qué protege (todo se hace en un solo bloque `db.transaction`) |
+| Operación | Qué protege |
 |---|---|
-| `DrizzleBranchRepository.create` | find-or-create `empresas` + `vacantes` + lookup de `cv_versions` + insert `applications` + insert **hito inicial** → si falla el CV, **rollback total**: no quedan empresas ni ramas huérfanas |
-| `clone` | rama clonada + hito "Clonado de…" |
-| `archive` | `UPDATE status='Archivado', archived=true` + hito "Rama archivada" → flag y timeline **nunca divergen** |
-| `addHito` | check de pertenencia + insert hito + `UPDATE applications SET status, lastUpdated` → **la rama siempre refleja su último hito** |
-| `addFeedback` | join de pertenencia + insert en `feedback` |
-| `setOutputProfile` (cv) | demueve todas (`esPerfilSalida=false, estado='disponible'`) y promueve la elegida → **invariante: un solo Perfil de Salida** |
-| `eliminarGrupo` / `reemplazarHijos` (seguridad) | re-hijos antes de borrar → sin huérfanos ni grupos colgando |
-| `CreatePersonaUseCase` | inserta `personas` + raíces en `persona_componentes` → **una Persona nunca existe sin raíces** |
-| `seed` | borra en orden inverso de FKs y re-inserta (re-ejecutable sin duplicados) |
+| Alta, postulación, candidato, clon | Rama y sus hitos juntos; no quedan empresas ni ramas huérfanas |
+| Hito, archivar, reasignar, reactivar | El estado de la rama y la línea de tiempo nunca divergen |
+| Feedback | Verificación y alta atómicas |
+| Recordatorio | Job y clic no duplican |
+| Perfil de Salida | Demover y promover juntos |
+| Suscripciones | Límite y duplicados bajo concurrencia |
+| Vacante | Empresa y vacante juntas |
+| Persona | Persona con sus raíces; nunca sin permisos |
+| Grupos de permisos | Sin huérfanos |
+| Chat | Conversación y mensaje |
+| Backup | Foto consistente y restauración completa |
 
-**No usan transacción:** `analytics` (solo lectura) y `followup` (upsert select-then-write de un solo
-registro).
+## I.2 Tres técnicas de concurrencia (buena pregunta)
 
-## I.2 Integridad referencial y restricciones
-
-- **FKs** en casi todas las tablas (`applications` → `usuarios`, `vacantes`, `cv_versions`;
-  `hitos` → `applications`; `feedback` → `hitos`; `recordatorios` → `applications`; `sesiones` →
-  `usuarios`…). Hoy no se permite borrado en cascada (`no action`), lo que refuerza la prohibición de
-  `DELETE`.
-- **UNIQUE:** `usuarios.email`, `personas.usuario_id` (garantiza Usuario 1:1 Persona),
-  `sesiones.token_jwt`, `componentes.codigo_accion`, `modulos.nombre`.
-- **CHECK único del esquema:** `componentes_tipo_check` — un `grupo` no puede tener `codigo_accion`
-  ni `formulario_id`; una `accion` debe tener ambos.
-- **PK compuesta:** `persona_componentes (persona_id, componente_id)`.
-- **Sin `relations()` de Drizzle:** los joins son manuales y explícitos en cada repositorio
-  (evita N+1 trayendo la timeline con una segunda query `inArray`).
-
-## I.3 Reglas de negocio que se cumplen en el código (y cómo)
-
-| Regla (tu doc / glosario) | Cómo se garantiza |
+| Técnica | Ejemplo |
 |---|---|
-| **Prohibición de `DELETE`** (entidades transaccionales) | No hay ningún `DELETE` fuera de la administración de la matriz de permisos. Se archiva con flags/estados |
-| **Borrado lógico** | `applications.archived = true` + `status = "Archivado"`; `cv_versions.estado = "archivado"`; `sesiones` expiran por fecha, jamás se borran |
-| **Hitos inmutables** | Tabla `hitos` solo con INSERT y SELECT; ningún UPDATE/DELETE en todo el repo |
-| **Un solo Perfil de Salida** | Transacción `setOutputProfile` |
-| **Límite de 10 MB / PDF-DOCX** | `upload-cv-file.use-case.ts`: `MAX_FILE_SIZE_BYTES = 10MB` y `ALLOWED_MIME_TYPES` (pdf/docx) → `BadRequestException` |
-| **Feedback obligatoriamente ligado a un hito** | FK `feedback.hito_id` + check de pertenencia por join |
-| **Sin rama sin reclutador responsable (criterio de aceptación)** | *Parcial:* el recruiter es opcional en el formulario (`recruiter?`) — la "integridad referencial del proceso" con recruiter **asignado como entidad** está en tu spec, no en el código actual |
-| **Métricas < 3 s** | Se recalculan por request con 2 queries planas + folds en memoria (sin joins pesados) |
+| **Bloqueo pesimista** (`FOR UPDATE`) | vacante al postular, usuario al suscribirse, rama al hacer upsert de recordatorio |
+| **Condición en el UPDATE** (optimista) | hito solo si la rama sigue activa y no terminal; vacante solo si sigue en el estado leído |
+| **Restricción única** | feedback por hito, notificación por evento, conversación por rama |
 
-## I.4 Consistencia de datos en el frontend
+## I.3 Restricciones
 
-- **TanStack Query** es la fuente de verdad en pantalla: `queryKey` literal por recurso
-  (`["applications"]`, `["followup", threshold]`, `["analytics","overview"]`…).
-- **Invalidación en cascada:** `query/branch-dependent-keys.ts` define que cualquier mutación de
-  rama refresca `["applications"], ["cv-versions"], ["analytics","overview"], ["followup"]` — así
-  las métricas y el follow-up **nunca quedan desfasadas** tras crear/clonar/archivar una rama.
-- `staleTime: 30_000` y `retry: false`; los errores viajan como `TResult` (`SUCCESS | ERROR`), nunca
-  excepciones sin capturar.
+- UNIQUE: `usuarios.email`, `personas.usuario_id`, `sesiones.token_jwt`,
+  `componentes.codigo_accion`, `modulos.nombre`, `feedback.hito_id`,
+  `conversaciones.application_id`, notificaciones `(usuario_id, tipo, clave_evento)`, preferencias
+  `(usuario_id, tipo)`.
+- CHECK: `componentes_tipo_check`, `vacantes_publicada_check` (responsable y estado van juntos),
+  `vacantes_empresa_check`.
+- PK compuesta en `persona_componentes`.
+- FK en las relaciones principales; hay borrado en cascada en las tablas del chat.
+
+## I.4 Reglas de negocio y dónde se cumplen
+
+| Regla | Mecanismo |
+|---|---|
+| Una rama activa por Postulante y vacante publicada | `validarPostulacion` con la vacante bloqueada |
+| Solo vacante publicada vigente admite ramas | `Vacante.admiteRamas()` |
+| Cada parte escribe solo en sus ramas | `puedeGestionar` y la condición del repositorio |
+| Textos privados entre las partes | `puedeLeer` |
+| CV congelado si está en uso | `cv-versions` (`CV_EN_USO`) |
+| Máximo 5 suscripciones activas | `Suscripcion` dentro de la transacción |
+| Una notificación por evento | UNIQUE |
+| Archivar es borrado lógico | flag `archived`; CV `archivado`; sesiones vencen |
+
+**¿Se borra algo?** Sí, pero poco: suscripciones (con sus coincidencias), vacantes en borrador,
+grupos y raíces de permisos, adjuntos de chat de un envío fallido, backups viejos y, al restaurar, el
+contenido de las tablas. Ramas, hitos y feedback no se borran desde las funciones del producto.
+
+## I.5 Consistencia en el frontend
+
+- TanStack Query: `staleTime` 30 s y `retry: false`. Axios **sí** reintenta hasta 3 veces con espera
+  creciente ante errores de red y 408, 429 o 5xx.
+- Tras una mutación de rama, `invalidateBranchDependentQueries` refresca `["applications"]`,
+  `["cv-versions"]`, `["analytics","overview"]`, `["followup"]` y las de vacantes.
+- Errores como `TResult`; un 401 borra el token y lleva a `/signin`.
 
 ---
 
-# Parte J — Seguridad: el viaje completo de una petición
+# Parte J — El viaje completo de una petición
 
 ```
-1. Frontend: hook → service → api.utility → Axios
-   header: Authorization: Bearer <JWT>   (config/axios.config.ts, interceptor)
-
-2. JwtAuthGuard  (apps/api/src/shared/auth/jwt-auth.guard.ts)
-   · verifica firma/expiración del JWT (sub, role, jti)
-   · ValidarSesionUseCase: busca la Sesion por SHA-256(token) en la tabla sesiones,
-     exige que esté vigente y que este proceso tenga su ContextoSeguridad en memoria
-   · adjunta a la request: user, sesionId, contextoSeguridad   (si no → 401)
-
-3. PermissionsGuard  (apps/api/src/common/guards/permissions.guard.ts)
-   · lee el metadata @RequiereAccion('<codigo>') del handler (decorador SetMetadata)
-   · contextoSeguridad.tienePermiso(codigo)  ← recorre el árbol Composite  (si no → 403)
-   · NO resuelve permisos él mismo: si no hay contexto, deniega
-
-4. Controller (presentation/)
-   · @Body(ZodValidationPipe(schema)) valida con Zod (→ 400 si falla)
-   · @CurrentUser() extrae user.sub
-   · delega en el Caso de Uso (aquí se valida la PERTENENCIA de los datos)
-
-5. Caso de uso (application/) → interfaz del repositorio (domain/) → implementación Drizzle
-6. Respuesta JSON → TanStack Query → pantalla
+1. Componente → hook → service → api.utility → Axios
+     interceptor: Authorization: Bearer <JWT>
+2. JwtAuthGuard (shared/auth/jwt-auth.guard.ts)
+     verifica firma y expiración → ValidarSesionUseCase: Sesion vigente por SHA-256(token)
+     y ContextoSeguridad en memoria → adjunta user, sesionId, contextoSeguridad      (si no, 401)
+3. PermissionsGuard (common/guards/permissions.guard.ts)
+     lee @RequiereAccion del handler → contextoSeguridad.tienePermiso(codigo)        (si no, 403)
+4. Controlador: ZodValidationPipe (400), @CurrentUser()
+5. Caso de uso: ¿sobre qué datos? y regla de negocio
+6. Repositorio (interfaz) → Drizzle → Postgres
+7. Si hubo cambio: evento de dominio → listener → notificación → socket
+8. Respuesta → TanStack Query → pantalla
 ```
 
-**Dos niveles de seguridad que hay que distinguir** (pregunta clásica):
+**Distinguir siempre:**
 
-- **Autenticación** = *¿quién sos?* → JWT + `Sesion` viva (JwtAuthGuard).
-- **Autorización** = *¿qué podés hacer?* → árbol Composite (PermissionsGuard) → decide **la acción**.
-- **Pertenencia** = *¿sobre qué datos?* → la decide **cada caso de uso**
-  (`branch.usuarioId !== userId` → null/404). La matriz nunca decide sobre datos.
+| Pregunta | Quién responde |
+|---|---|
+| Autenticación: ¿quién sos? | JWT + Sesion viva |
+| Autorización: ¿qué acción podés hacer? | árbol Composite |
+| Pertenencia: ¿sobre qué datos? | cada caso de uso y repositorio (invariante 15) |
 
-**En el frontend** hay un cuarto, **cosmético**: `config/permissions.config.ts`
-(`ROUTE_PERMISSIONS`, `ACTION_PERMISSIONS`, `NAV_ITEMS`) + `usePermissions()` filtran menú, rutas
-(`RoutePermissionGuard`) y botones (`canDo("createBranch")`). **Es solo UX**: el servidor revalida
-siempre. La fuente es `GET /auth/me` → `permisos = contexto.listarAcciones()`.
+Ejemplo: Postulante y Recruiter tienen el permiso `branch.addHito`, pero sobre una rama concreta solo
+escribe quien la trabaja. **La matriz decide la acción; el caso de uso decide el dato.**
+
+**En el frontend** la ocultación es solo experiencia de usuario: `config/permissions.config.ts`
+(`ROUTE_PERMISSIONS`, `ACTION_PERMISSIONS`, `NAV_ITEMS`), `usePermissions()` (`can`, `canDo`) y
+`RoutePermissionGuard`. Los permisos salen de `GET /auth/me`. El servidor revalida siempre.
 
 ---
 
-# Parte K — React/Next.js explicado para quien no lo sabe
+# Parte K — React/Next.js y el diseño para celular
 
-## K.1 Los conceptos básicos
+## K.1 Conceptos
 
-- **Componente:** una función que devuelve HTML (JSX). Es la pieza de pantalla. Ej.:
-  `features/followup/followup-view.tsx`. Es el "cuadrado" del diagrama robustez (`<<boundary>>`).
-- **JSX:** HTML dentro de JavaScript: `<button onClick={...}>Hecho</button>`.
-- **Props (propiedades):** datos que el componente padre le pasa por parámetro.
-- **Estado (`useState`):** memoria local del componente; cuando cambia, React **vuelve a dibujar** la
-  pantalla.
-- **Hook:** una función de React que "engancha" funcionalidad (estado, efectos, datos del servidor).
-  Los nombres de este repo: `use-applications`, `use-followups`, `usePermissions`…
-- **`"use client"`:** directiva que dice "este componente corre en el navegador" (necesario si usa
-  estado o handlers). Las vistas de `features/` lo tienen.
-- **App Router (Next.js):** cada carpeta con `page.tsx` es una URL. `(auth)` y `(dashboard)` son
-  **grupos de rutas** (no afectan la URL) que comparten `layout.tsx` (el layout del dashboard monta
-  `AuthGuard + Sidebar + RoutePermissionGuard`).
-- **Client-side navigation:** `router.replace("/branches")` cambia de pantalla sin recargar.
+- **Componente:** función que devuelve JSX.
+- **Props:** datos que el padre pasa. **Estado (`useState`):** memoria local; al cambiar, se redibuja.
+- **Hook:** función `use...` que engancha estado, efectos o datos.
+- **`"use client"`:** el componente corre en el navegador.
+- **App Router:** cada carpeta con `page.tsx` es una URL; `(auth)` y `(dashboard)` son grupos de rutas
+  con su `layout.tsx`. El del dashboard monta `AuthGuard`, `MobileNav`, `Sidebar` y
+  `RoutePermissionGuard`.
 
-## K.2 TanStack Query (el "cerebro" de datos)
+## K.2 TanStack Query
 
 ```ts
-// hooks/use-applications.ts — TODO el patrón en 6 líneas
 export const useApplications = () =>
   useQuery({
-    queryKey: ["applications"],              // identificador de la caché
-    queryFn: ({ signal }) => applications_service.list(signal),  // cómo se carga
+    queryKey: ["applications"],
+    queryFn: ({ signal }) => applications_service.list(signal),
   });
 ```
 
-- **`queryKey`:** identificador único de la caché. Misma key = mismos datos compartidos.
-- **`useQuery`:** carga datos y devuelve `{ data, isPending, isError }`.
-- **`useMutation`:** para acciones (crear/archivar). En `onSuccess` se **invalida** la caché para
-  que las pantallas relacionadas se recarguen solas:
-  `queryClient.invalidateQueries({ queryKey: ["followup"] })`.
-- **Por qué importa para tu iteración:** por esto las métricas (`/analytics`) y el follow-up
-  (`/followup`) se refrescan automáticamente cuando cambia una rama.
+`useQuery` lee y cachea por `queryKey`; `useMutation` escribe y en `onSuccess` invalida.
 
 ## K.3 Formularios
 
-```ts
-const form = useForm<CreateApplicationInput>({ resolver: zodResolver(createApplicationSchema) });
-<form onSubmit={form.handleSubmit(onSubmit)}>
-```
-`react-hook-form` maneja el estado del formulario y **`zodResolver` valida con el MISMO esquema Zod
-que usa el backend** (`@repo/models`) — una sola fuente de verdad de las reglas.
+`react-hook-form` con `zodResolver` sobre los esquemas de `@repo/models`: la misma regla valida en el
+navegador y en la API.
 
-## K.4 Qué NO hay (para no responder de más)
+## K.4 Tiempo real y estado
 
-- **No hay WebSockets** ni tiempo real: todo es HTTP + caché de 30 s + invalidación.
-- **No hay estado global tipo Redux**: el estado vive en TanStack Query + `useState` local.
-- **No hay máquina de estados en el frontend**: las transiciones de estado se validan **en el
-  servidor** (`add-hito.use-case.ts`); el frontend solo pinta badges (`status-badge.tsx` +
-  `config/status.config.ts`).
+- Un único socket (`useNotificacionesSocket`), montado en `Sidebar`, que sigue montado en el celular
+  (solo oculto) para no duplicar conexiones.
+- El chat hace polling cada 5 s. No hay Redux ni estado global equivalente.
+- El front no decide transiciones: muestra lo que la API permite (`puedeGestionar`, permisos).
+
+## K.5 Diseño para celular
+
+| Elemento | Cómo se resuelve |
+|---|---|
+| Menú | Bajo `md`: barra superior (`components/mobile-nav.tsx`) con un panel lateral sobre Radix Dialog; desde `md`: columna fija (`sidebar.tsx`). Ambos comparten `sidebar-content.tsx` |
+| Alto | `h-dvh`, porque `vh` queda tapado por la barra del navegador del teléfono |
+| Diálogos | `ui/dialog.tsx`: ancho con margen, alto máximo `100dvh` menos margen y scroll propio |
+| Tablas | Se desplazan dentro de su caja (`overflow-x-auto`), no la página |
+| Grillas | Una columna y más desde `sm` o `md` |
+| Botones de las tarjetas | Visibles en el celular; con mouse aparecen al pasar por encima |
+| Chat | Tarjeta dentro de la página en el celular; ventana flotante desde `md` |
+
+Es **diseño responsive** con las mismas pantallas, no una aplicación móvil aparte.
 
 ---
 
 # Parte L — Machete de preguntas del profesor
 
-### De tu Iteración 1
+### Arquitectura
 
-**¿Qué hace tu iteración?**
-*Analiza las postulaciones ya registradas: con el heatmap veo qué tecnologías me hacen avanzar o
-rechazar, con el ROI mido qué versión de CV es más efectiva, y con anti-ghosting detecto procesos
-sin actividad y genero recordatorios de seguimiento para el reclutador responsable.*
+**¿Qué arquitectura tiene?** Monorepo con API NestJS en capas hexagonales por casos de uso, web Next.js
+y un paquete de contratos Zod compartido.
 
-**¿Dónde está el heatmap en el código?**
-*`apps/api/src/modules/analytics/` → `get-tech-heatmap.use-case.ts` + el fold `foldTechHeatmap` en
-`application/analytics.folds.ts`. Se expone en `GET /analytics/overview` y se pinta en
-`apps/web/features/analytics/analytics-view.tsx`.*
+**¿Por qué una interfaz de repositorio?** Inversión de dependencias: el negocio depende de un contrato;
+Drizzle lo implementa. Permite testear sin base.
 
-**¿Cómo se calcula el ROI?**
-*Por cada versión de CV: `entrevistas / aplicaciones`, donde entrevista es una rama que alcanzó
-"Entrevista Técnica". Está en `foldProfileRoi`.*
+**¿Qué es un caso de uso?** Una acción de negocio con `execute()`, sin HTTP ni SQL.
 
-**¿Cómo se dispara el anti-ghosting? ¿Hay un cron?**
-*No hay cron. Es **perezoso**: cada `GET /followup` ejecuta primero `GenerateRemindersUseCase`,
-que recorre las ramas activas, calcula `días desde lastUpdated` con `calculateDaysSince` y, si supera
-el umbral (7 = warn, 15 = critical), hace un upsert del `Recordatorio` en estado `pendiente`.*
+**¿Cómo se comunican los módulos?** Para efectos secundarios, por eventos de dominio en proceso
+(Observer). `branches` no conoce a `notificaciones`.
 
-**¿Quién es el actor del CU-13?**
-*El **Sistema** (no un usuario): es el único caso de uso cuyo actor no es persona.*
+### Patrones
 
-**¿De dónde sale `lastUpdated` para medir la inactividad?**
-*De `addHito`: al insertar un hito, la transacción actualiza `status` y `lastUpdated` de la rama.
-Por eso "que el proceso avance" resetea el reloj de anti-ghosting.*
+**Composite:** grupo y hoja comparten `evaluar`; el grupo hace OR recursivo; el cliente no conoce la
+forma del árbol.
 
-**¿Dónde están los recruiters?**
-*Denormalizados en 3 columnas de `applications` (`recruiterName/Linkedin/Email`), se escriben al
-crear/clonar la rama y se leen en el módulo follow-up. Mi especificación pide una entidad `Recruiter`
-con email único; el código actual la simplifica así.*
+**Abstract Factory:** una fábrica por rol que define, siembra y entrega las raíces de permisos.
 
-### De arquitectura general
+**Strategy:** `EstrategiaInApp` y `EstrategiaEmail`, misma interfaz (`aplica`, `entregar`), usadas por
+`ServicioNotificaciones`.
 
-**¿Qué es un caso de uso en el código?**
-*Una clase en `application/use-cases/` que orquesta la regla de negocio sin conocer HTTP ni SQL:
-recibe parámetros, valida, llama a un repositorio (interfaz) y devuelve un modelo.*
+**¿Dónde usan State?** En ningún lado. Está diseñado para las evaluaciones técnicas, que no se
+construyeron. Vacante y Notificación son máquinas de estados con guardas en la entidad.
 
-**¿Por qué una interfaz `BranchRepository` y no SQL directo en el caso de uso?**
-*Inversión de dependencias (Clean/Hexagonal): el negocio depende de un contrato; Drizzle lo
-implementa en `infrastructure/`. Permite testear sin base de datos y cambiar de persistencia.*
+### Ramas
 
-**¿Qué garantiza la transacción al crear una rama?**
-*Atomicidad: find-or-create de empresa y vacante, validación del CV, insert de la rama e insert del
-hito inicial. Si falla el CV se hace rollback completo y no quedan filas huérfanas.*
+**¿Quién puede modificar una rama?** Publicada: solo el Recruiter responsable. Externa: el Postulante.
 
-**¿Se borran datos?**
-*No. Borrado lógico: `applications.archived = true` + estado `Archivado`; los hitos son inmutables;
-las sesiones expiran pero nunca se borran.*
+**¿Qué es archivar?** Un flag con motivo; conserva el estado; el Administrador puede reactivar.
 
-**¿Cómo funciona la autenticación?**
-*JWT firmado + `Sesion` persistida que guarda el SHA-256 del token; en cada petición el
-`JwtAuthGuard` verifica el token **y** que la sesión esté vigente; el logout mueve la expiración
-("ahora") sin borrar filas.*
+**¿Cómo se audita?** Cada hito guarda tipo, emisor, hora del servidor y observaciones; no se edita.
 
-**¿Cómo se decide si un usuario puede hacer algo?**
-*Dos niveles: el árbol **Composite** de permisos (`@RequiereAccion` + `PermissionsGuard`) decide la
-acción; cada **caso de uso** decide si los datos le pertenecen. Un cambio de permisos rige desde el
-siguiente login.*
+**¿Cómo evitan dos postulaciones a la vez?** Transacción que bloquea la fila de la vacante y revalida.
 
-### De patrones
+### Análisis y seguimiento
 
-**Composite:** *grupo y hoja comparten la misma interfaz (`evaluar`), un grupo delega recursivamente
-en sus hijos, y el cliente nunca conoce la forma del árbol. Lo usamos para la matriz de permisos
-jerárquica y reestructurable en runtime.*
+**¿Cómo se calcula el ROI?** Entrevistas sobre aplicaciones, por versión de CV usada; entrevista =
+alcanzó `Entrevista Técnica`.
 
-**Factory:** *una fábrica por rol (`Postulante/Recruiter/AdministradorMatrizFactory`) define y entrega
-las raíces de permisos por defecto; el cliente pide "las raíces del rol X" sin instanciar nada a mano.*
+**¿Hay un cron para el anti-ghosting?** Sí, diario a las 08:00 de Argentina. Antes era al abrir la
+pantalla.
 
-**Repository / Use Case / DI:** *contrato abstracto + implementación Drizzle + orquestación pura +
-NestJS conecta ambas por token de inyección.*
+**¿Actor del CU-13?** El Sistema; hoy coincide con el código: lo dispara un job.
 
-**Strategy (tu Iteración 2):** *la entrega de notificaciones tendría estrategias por canal (in-app,
-email) intercambiables, y el caso de uso CU-28 decide a quién y qué, no cómo.*
+### Notificaciones
 
-### De tu Iteración 2 (aún sin código)
+**¿Cómo se decide a quién avisar?** El listener elige destinatarios según el evento; el caso de uso
+filtra por rol y preferencia; la restricción única evita repetidos.
 
-**¿Está implementada?**
-*Está completamente especificada — RF_Core_26 a 30, CU-26 a 30, diagramas de actividad, de estados,
-robustez, secuencia, clases, prototipos de IU y persistencia — y es esta iteración la que se
-implementa. Las bases laterales ya existen en el repo: la tabla `vacantes`, el esquema Zod y el
-`EventEmitter2` interno que dispararía la emisión de notificaciones.*
+**¿Qué pasa si falla el correo?** Se reintenta; a la tercera queda `Fallido`. La notificación in-app no
+cambia.
 
-**¿Cuál es la máquina de estados de la vacante?**
-*Borrador → Publicada → (pausar) Pausada → (reanudar) Publicada; Publicada → Vencida automática al
-llegar la fecha; Vencida → Publicada (renovar, sin volver a notificar); Publicada/Pausada → Cerrada.
-Solo el Borrador se descarta.*
+**¿Qué viaja por el socket?** Solo la cantidad de no leídas.
 
-**¿Cómo decide a quién notificar?**
-*El evento identifica tipo y origen; para `NUEVA_VACANTE` se consultan las suscripciones activas
-coincidentes (≥1 tecnología en común + modalidad/seniority si fueron especificados); luego por
-destinatario se consultan sus preferencias (in-app obligatorio, email opcional, sin duplicados).*
+### Seguridad
+
+**¿Cómo funciona la autenticación?** JWT más Sesion persistida con el hash del token; logout vence la
+sesión.
+
+**¿Cuándo rige un cambio de permisos?** Desde el siguiente login.
+
+**¿Qué se cifra?** Archivo del CV, carta y texto libre del Feedback, con AES-256-GCM desde la
+aplicación.
 
 ---
 
-## Cambios conocidos documento ↔ código (resumen para no contradecirte)
+## Diferencias conocidas documento y código
 
 | Tema | Documento | Código |
 |---|---|---|
-| Generación de recordatorios | automática/periódica (Sistema) | lazy, al consultar `GET /followup` |
-| Estados del recordatorio | pendiente / notificado / resuelto | solo pendiente / resuelto |
-| Entidad Recruiter | tabla con email único | 3 columnas en `applications` |
-| Score de feedback | 1 a 5 | 0 a 10 |
-| `isActiva` para archivar | `isActiva = false` | `archived = true` + estado `Archivado` |
-| OAuth GitHub/Google (RF14) | federado | solo nativo (BCrypt + JWT); existe el campo `authProvider` |
-| WebSockets / email (RF20, RF28) | push + correo diferido | no implementados aún |
-| Iteración 2 completa | especificada | no implementada aún |
+| Entidad Recruiter | Clase propia con email | Cuenta de usuario (publicada) o texto en la rama (externa) |
+| Recordatorio | pendiente / notificado / resuelto | `notificado` nunca se escribe |
+| Estado inicial de la rama | "Postulado" en RF02 | `Enviado`, como en los prototipos |
+| Login federado | GitHub y Google | Solo nativo |
+| Comunicación directa | Excluida (§3.2) | Hay chat (ADR-0103) |
+| Respaldos | No aparecen | Existen (ADR-0103) |
+| Evaluaciones y patrón State | RF21–RF25 | No construidos |
+| `FeedbackPostmortem` | Sin puntaje cultural ni veredicto en las clases | Los tiene, como piden RF04 y CU-08 |
+| `HitoProceso` | Sin emisor ni observaciones en las clases | Los tiene, como pide RF08 |
+
+## Sin verificar
+
+- Que la aplicación funcione: no se ejecutaron tests, base, servidor ni pantallas (incluido el diseño
+  en un teléfono real).
+- Numeración de secciones, figuras, RF y CU de los PDF; la regla de "1/3" de robustez.
+- El criterio de rendimiento de las métricas (menos de 3 segundos).

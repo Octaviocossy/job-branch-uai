@@ -104,11 +104,11 @@ applications that track each process.
 | Output Profile | `esPerfilSalida` on CvVersion, with `estado` `seleccionado_salida` | — | The CvVersion a Postulante currently presents, set by `POST /cv-versions/:id/output` ("Establecer como Activo Principal"). Only a `disponible` or `seleccionado_salida` version can become one; at most one per Postulante (invariant 4). |
 | CreateCvVersionRequest | `CreateCvVersionRequest` (`createCvVersionRequestSchema`, `cv-version.schema.ts`) | `CreateCvVersionInput` for the request body | The client-facing `POST /cv-versions` body, `{ name, focus, tags? }`; the server derives `estado`, `esPerfilSalida` and tag inheritance (BR-7). `CreateCvVersionInput` is the full persistence input. |
 | Application | `Application` (`applicationSchema`, `application.schema.ts`); table `applications`; API module `branches` | *rama* alone; *RamaAplicacion* as a code identifier | SPEC `RamaAplicacion`. One selection process: a Postulante's application to a Vacante through the CvVersion used at apply time, tracked as a `timeline` of Hitos. The API calls it a *branch* (`/branches`, `branch.archived`). The Responsible Recruiter tells its two kinds apart: published (has one) and external (none). |
-| ApplicationStatus | `applicationStatusSchema` (defined in `hito.schema.ts`, re-used by `application.schema.ts`) | — | `Enviado`, `Entrevista Técnica`, `RRHH`, `Oferta`, `Rechazado`, `Archivado` — defined beside Hito to avoid a circular import. `Oferta`, `Rechazado` and `Archivado` are terminal (`TERMINAL_STATUSES`, `modules/branches/domain/terminal-statuses.ts`). |
-| PIPELINE_STAGES | constant (`hito.schema.ts`) | *transition order* | The kanban column order: `Enviado`, `RRHH`, `Entrevista Técnica`, `Oferta`, `Rechazado` — no `Archivado`. A display order, not an enforced transition sequence (see Flagged ambiguities). |
+| ApplicationStatus | `applicationStatusSchema` (defined in `hito.schema.ts`, re-used by `application.schema.ts`) | — | `Enviado`, `Entrevista Técnica`, `RRHH`, `Oferta`, `Rechazado` — defined beside Hito to avoid a circular import. `Oferta` and `Rechazado` are terminal (`TERMINAL_STATUSES`, `hito.schema.ts`). Archiving is no status: it is the `archived` flag (invariant 9). |
+| PIPELINE_STAGES | constant (`hito.schema.ts`) | *transition order* | The kanban column order: `Enviado`, `RRHH`, `Entrevista Técnica`, `Oferta`, `Rechazado`. A display order, not an enforced transition sequence (see Flagged ambiguities). |
 | Recruiter contact | `Recruiter` (`recruiterSchema`, `application.schema.ts`) | *PersonaRecruiter* | The recruiter's contact details embedded in an Application — `{ name, linkedin?, email? }`, persisted as `applications.recruiter_*`. Not a registered Usuario. Only an external Application shows one. |
 | Responsible Recruiter | `applications.recruiter_usuario_id` | *Recruiter contact*, *owner* | The registered recruiter (PersonaRecruiter) who answers for an Application (RF12): the one who published its Vacante. Null on a Vacante externa, which has none (invariant 16). Not the Recruiter contact, the text embedded in the Application. |
-| Hito | `Hito` (`hitoSchema`, `hito.schema.ts`); table `hitos` | *HitoProceso* as a code identifier | SPEC `HitoProceso`. One milestone in an Application's `timeline`: the ApplicationStatus at that point plus optional follow-up metadata. Appended by `AddHitoUseCase`. |
+| Hito | `Hito` (`hitoSchema`, `hito.schema.ts`); table `hitos` | *HitoProceso* as a code identifier | SPEC `HitoProceso`. One milestone in an Application's `timeline`: its `tipo` (what happened), the Application's status once it was recorded, the execution date, its issuer (a Usuario, or SYSTEM) and the server time it was recorded, with optional `observaciones` (invariant 25). A person records only the `tipo` values of `hitoTipoRegistrableSchema`; an action appends the rest. |
 | Feedback | `Feedback` (`feedbackSchema`, `feedback.schema.ts`); table `feedback` | *FeedbackPostMortem* as a code identifier | SPEC `FeedbackPostMortem`. Qualitative post-interview data attached to a Hito (RF04). |
 | Message | `Message` (`messageSchema`, `chat.schema.ts`); tables `conversaciones`, `mensajes` | — | A chat message between the two parties of an Application: its Postulante and its Responsible Recruiter. An attachment is a file named by a link in `contenido` and served only to them (ADR-0103). |
 | Recordatorio | `Recordatorio` (`recordatorioSchema`, `recordatorio.schema.ts`); table `recordatorios` | — | An anti-ghosting follow-up reminder on an Application (RF05/RF13); `estado` starts `pendiente`. |
@@ -158,7 +158,7 @@ its payload type live under the emitting module's `domain/events/`.
 |------|----------------|------------------|-------|
 | user.created | `USER_CREATED_EVENT`, payload `{ user: Usuario }` (`modules/users/domain/events/user-created.event.ts`) | — | Emitted by `RegisterUseCase` after a Usuario is persisted; consumed by `UserCreatedListener`. |
 | hito.created | `HITO_CREATED_EVENT` (`modules/branches/domain/events/hito-created.event.ts`) | — | Emitted by `AddHitoUseCase` after a Hito is appended, and by `CloneBranchUseCase` and `AgregarCandidatoUseCase` with a null `estadoAnterior` (a process just started); the `notificaciones` module turns it into a `CAMBIO_ESTADO_RAMA` for the other party. |
-| branch.archived | `BRANCH_ARCHIVED_EVENT` (`modules/branches/domain/events/branch-archived.event.ts`) | — | Emitted by `ArchiveBranchUseCase` after an Application is archived; it notifies the other party like hito.created. |
+| branch.archived | `BRANCH_ARCHIVED_EVENT` (`modules/branches/domain/events/branch-archived.event.ts`) | — | Emitted by `ArchiveBranchUseCase` after an Application is archived, naming its `Archivo` Hito; it notifies the other party like hito.created. |
 | persona.created | `PERSONA_CREATED_EVENT`, payload `{ usuarioId, tipo }` | — | Emitted by `RegisterUseCase` once the new Usuario has its Persona, so its role is known. The `notificaciones` module creates the default preferences on it. |
 | vacante.publicada | `VACANTE_PUBLICADA_EVENT`, payload `{ vacanteId }` | — | Emitted on a Vacante's first publication only, never on a resume or a renewal; it notifies the matching Suscripciones (invariant 21). |
 | mensaje.enviado | `MENSAJE_ENVIADO_EVENT`, payload `{ mensajeId, ramaId, autorId, destinatarioId }` | — | Emitted by the `chat` module after a message is stored. It leaves the text out on purpose. |
@@ -185,9 +185,9 @@ Guards: invariants 4–7.
 Enviado → Entrevista Técnica → RRHH → Oferta | Rechazado
 ```
 
-Each transition is recorded as a Hito (invariant 8). `Oferta` and `Rechazado` are terminal and
-allow archiving (`Archivado`, RF09); the terminal-status guards are invariant 9. Stage *order*
-is not enforced — see Flagged ambiguities.
+Each transition is recorded as a Hito (invariant 8). `Oferta` and `Rechazado` are terminal.
+Archiving (RF09) is a flag that keeps the status; its guards and the terminal ones are
+invariant 9. Stage *order* is not enforced — see Flagged ambiguities.
 
 ### Vacante `estado` (`vacanteEstadoSchema`)
 

@@ -1,11 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { CriteriosBusqueda } from "@repo/models";
+import { type CriteriosBusqueda, TERMINAL_STATUSES } from "@repo/models";
 import { and, arrayOverlaps, count, desc, eq, gte, inArray, isNotNull, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../database/database.constants";
 import type { Database } from "../../../database/database.module";
 import { applications, empresas, usuarios, vacantes } from "../../../database/schema/index";
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
-import { TERMINAL_STATUSES } from "../../branches/domain/terminal-statuses";
 import type { Vacante } from "../domain/vacante";
 import type { VacanteConRamas, VacanteConRecruiter, VacanteParaPostular, VacanteRepository } from "../domain/vacante.repository";
 import { vacanteDesdeFila } from "./vacante.mapper";

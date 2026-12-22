@@ -1,18 +1,19 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type {
-  Application,
-  ApplicationStatus,
-  CloneApplicationInput,
-  CreateApplicationInput,
-  CreateFeedbackInput,
-  CreateHitoInput,
-  CvVersionEstado,
-  Feedback,
-  Hito,
-  Parte,
-  Recruiter,
+import {
+  type Application,
+  type ApplicationStatus,
+  type CloneApplicationInput,
+  type CreateApplicationInput,
+  type CreateFeedbackInput,
+  type CvVersionEstado,
+  type Feedback,
+  type Hito,
+  type HitoTipo,
+  type Parte,
+  type Recruiter,
+  TERMINAL_STATUSES,
 } from "@repo/models";
-import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import { alias, type PgDatabase } from "drizzle-orm/pg-core";
 import { DRIZZLE } from "../../../database/database.constants";
@@ -22,9 +23,10 @@ import { applications, cvVersions, empresas, feedback as feedbackTable, hitos, u
 import { hoyArgentina } from "../../../shared/time/fecha-argentina";
 import type { Vacante } from "../../publicaciones/domain/vacante";
 import { vacanteDesdeFila } from "../../publicaciones/infrastructure/vacante.mapper";
-import type { AddHitoResult, ArchiveResult, BranchRepository, FindAllByUserOptions } from "../domain/branch.repository";
+import type { AddHitoResult, ArchiveResult, BranchRepository, FindAllByUserOptions, NuevoHito } from "../domain/branch.repository";
 import { CvNoDisponibleError, DestinoDeClonInvalidoError, SinPerfilSalidaError, VacanteInexistenteError } from "../domain/errors/postulacion.errors";
 import { esCvUtilizable, validarPostulacion } from "../domain/postulacion";
+import { puedeLeer } from "../domain/visibilidad-hito";
 
 /** Accepted by both `this.db` and a `db.transaction(tx => ...)` callback's `tx`, so writes that must be atomic can share one client. */
 type DbClient = PgDatabase<NodePgQueryResultHKT, typeof schema>;
@@ -98,7 +100,8 @@ interface NuevaRamaPublicada {
 
 interface RamaAbierta {
   rama: typeof applications.$inferSelect;
-  hito: typeof hitos.$inferSelect;
+  /** The `Postulación` Hito, which announces that the process started. */
+  hitoId: string;
 }
 
 function today(): string {
@@ -244,85 +247,58 @@ export class DrizzleBranchRepository implements BranchRepository {
     });
   }
 
-  async archive(id: string, userId: string): Promise<ArchiveResult | null> {
+  async archive(id: string, userId: string, motivo: string): Promise<ArchiveResult | null> {
     return this.db.transaction(async (tx) => {
+      // The status stays: archiving takes the branch off the boards and says nothing about how the process went.
       const [updated] = await tx
         .update(applications)
-        .set({ status: "Archivado", archived: true, lastUpdated: today() })
-        .where(and(eq(applications.id, id), this.gestionadaPor(userId)))
+        .set({ archived: true, lastUpdated: today() })
+        .where(and(eq(applications.id, id), this.gestionadaPor(userId), eq(applications.archived, false)))
         .returning();
 
       if (!updated) {
         return null;
       }
 
-      await tx.insert(hitos).values({
-        ramaId: id,
-        date: today(),
-        status: "Archivado",
-        note: "Rama archivada",
-        autorId: userId,
-      });
-
-      const application = await this.loadById(tx, id, userId);
-
-      if (!application) {
-        throw new Error(`Failed to load branch ${id} after archiving it`);
-      }
+      const hitoId = await this.insertarHito(tx, { ramaId: id, tipo: "Archivo", date: hoyArgentina(), status: updated.status, observaciones: motivo, autorId: userId });
+      const application = await this.exigirRama(tx, id, userId);
 
       return {
         application,
+        hito: this.hitoDe(application, hitoId),
         usuarioId: updated.usuarioId,
         recruiterUsuarioId: updated.recruiterUsuarioId,
       };
     });
   }
 
-  async addHito(id: string, userId: string, input: CreateHitoInput): Promise<AddHitoResult | null> {
+  async addHito(id: string, userId: string, hito: NuevoHito): Promise<AddHitoResult | null> {
     return this.db.transaction(async (tx) => {
+      // The update goes first: it locks the branch and checks it again (invariant 9), so that a request that lost the
+      // race to an archiving or to the end of the process writes nothing.
       const [owned] = await tx
-        .select({
-          usuarioId: applications.usuarioId,
-          recruiterUsuarioId: applications.recruiterUsuarioId,
-        })
-        .from(applications)
-        .where(and(eq(applications.id, id), this.gestionadaPor(userId)));
+        .update(applications)
+        .set({ status: hito.status, lastUpdated: today() })
+        .where(and(eq(applications.id, id), this.gestionadaPor(userId), eq(applications.archived, false), notInArray(applications.status, [...TERMINAL_STATUSES])))
+        .returning({ usuarioId: applications.usuarioId, recruiterUsuarioId: applications.recruiterUsuarioId });
 
       if (!owned) {
         return null;
       }
 
-      const [createdHito] = await tx
-        .insert(hitos)
-        .values({
-          ramaId: id,
-          date: input.date,
-          status: input.status,
-          note: input.note,
-          daysInStage: input.daysInStage,
-          tipo: input.tipo,
-          fechaRecordatorioFollowUp: input.fechaRecordatorioFollowUp,
-          observaciones: input.observaciones,
-          autorId: userId,
-        })
-        .returning();
+      const hitoId = await this.insertarHito(tx, {
+        ramaId: id,
+        tipo: hito.tipo,
+        date: hito.date,
+        status: hito.status,
+        observaciones: hito.observaciones,
+        daysInStage: hito.daysInStage,
+        fechaRecordatorioFollowUp: hito.fechaRecordatorioFollowUp,
+        autorId: userId,
+      });
+      const application = await this.exigirRama(tx, id, userId);
 
-      if (!createdHito) {
-        throw new Error(`Failed to add hito to branch ${id}`);
-      }
-
-      await tx
-        .update(applications)
-        .set({ status: input.status, lastUpdated: input.date })
-        .where(and(eq(applications.id, id), this.gestionadaPor(userId)));
-
-      const application = await this.loadById(tx, id, userId);
-
-      if (!application) {
-        throw new Error(`Failed to load branch ${id} after adding hito`);
-      }
-
-      return { application, hito: this.toHito(createdHito), ...owned };
+      return { application, hito: this.hitoDe(application, hitoId), ...owned };
     });
   }
 
@@ -376,20 +352,44 @@ export class DrizzleBranchRepository implements BranchRepository {
     const branch = await this.loadById(db, id, userId);
 
     if (!branch) {
-      throw new Error(`Failed to load branch ${id} after opening it`);
+      throw new Error(`Failed to load branch ${id} after writing it`);
     }
 
     return branch;
   }
 
   /** What a use case needs to announce a process that has just started. */
-  private async resultadoDeApertura(db: DbClient, { rama, hito }: RamaAbierta, userId: string): Promise<AddHitoResult> {
+  private async resultadoDeApertura(db: DbClient, { rama, hitoId }: RamaAbierta, userId: string): Promise<AddHitoResult> {
+    const application = await this.exigirRama(db, rama.id, userId);
+
     return {
-      application: await this.exigirRama(db, rama.id, userId),
-      hito: this.toHito(hito),
+      application,
+      hito: this.hitoDe(application, hitoId),
       usuarioId: rama.usuarioId,
       recruiterUsuarioId: rama.recruiterUsuarioId,
     };
+  }
+
+  /** A Hito just written, taken from the branch as its author reads it. */
+  private hitoDe({ id, timeline }: Application, hitoId: string): Hito {
+    const hito = timeline.find((candidato) => candidato.id === hitoId);
+
+    if (!hito) {
+      throw new Error(`Failed to load hito ${hitoId} of branch ${id}`);
+    }
+
+    return hito;
+  }
+
+  /** One Hito per statement: `registradoEn` is what orders the timeline, and each one gets its own. */
+  private async insertarHito(db: DbClient, valores: typeof hitos.$inferInsert): Promise<string> {
+    const [hito] = await db.insert(hitos).values(valores).returning({ id: hitos.id });
+
+    if (!hito) {
+      throw new Error(`Failed to add a ${valores.tipo} hito to branch ${valores.ramaId}`);
+    }
+
+    return hito.id;
   }
 
   /** A branch and its first Hito go in together, so the timeline and the branch's own `status` never disagree. */
@@ -400,13 +400,9 @@ export class DrizzleBranchRepository implements BranchRepository {
       throw new Error(`Failed to create a branch on vacante ${valores.vacanteId}`);
     }
 
-    const [hito] = await db.insert(hitos).values({ ramaId: rama.id, date: rama.appliedDate, status: rama.status, autorId }).returning();
+    const hitoId = await this.insertarHito(db, { ramaId: rama.id, tipo: "Postulación", date: rama.appliedDate, status: rama.status, autorId });
 
-    if (!hito) {
-      throw new Error(`Failed to add the first hito to branch ${rama.id}`);
-    }
-
-    return { rama, hito };
+    return { rama, hitoId };
   }
 
   /** Opens a branch on a published vacancy, under the rules of applying to it. */
@@ -415,7 +411,7 @@ export class DrizzleBranchRepository implements BranchRepository {
     const { vacante, recruiterNombre } = await this.bloquearParaPostular(db, nueva);
     const appliedDate = hoyArgentina();
 
-    return this.insertarRama(
+    const abierta = await this.insertarRama(
       db,
       {
         usuarioId: postulanteId,
@@ -432,6 +428,18 @@ export class DrizzleBranchRepository implements BranchRepository {
       },
       autorId,
     );
+
+    // RF12 asks for the assignment to be on record. The application makes it, so it has no author: SYSTEM.
+    await this.insertarHito(db, {
+      ramaId: abierta.rama.id,
+      tipo: "Asignación de responsable",
+      date: appliedDate,
+      status: abierta.rama.status,
+      observaciones: `Responsable: ${recruiterNombre}, quien publicó la vacante.`,
+      autorId: null,
+    });
+
+    return abierta;
   }
 
   /** The same CvVersion sent to another posting: notes, salary, contact and Hitos stay with the original. */
@@ -560,46 +568,53 @@ export class DrizzleBranchRepository implements BranchRepository {
     const duenos = new Map(ramas.map((rama) => [rama.id, rama.usuarioId]));
 
     const rows = await db
-      .select()
+      .select({ fila: hitos, autorNombre: usuarios.nombreCompleto })
       .from(hitos)
+      .leftJoin(usuarios, eq(hitos.autorId, usuarios.id))
       .where(inArray(hitos.ramaId, [...duenos.keys()]))
-      .orderBy(asc(hitos.date), asc(hitos.id));
+      .orderBy(asc(hitos.registradoEn), asc(hitos.id));
 
     const timelines = new Map<string, Hito[]>();
 
-    for (const row of rows) {
-      const dueno = duenos.get(row.ramaId);
-      const hito = this.toHito(row);
+    for (const { fila, autorNombre } of rows) {
+      const dueno = duenos.get(fila.ramaId);
 
-      // The Recruiter sees the stage, not what the Postulante wrote about it. No author means the owner.
-      if (viewerId !== dueno && (row.autorId ?? dueno) === dueno) {
-        hito.note = undefined;
+      // With no owner to compare against, the other party could read the owner's texts, so the read stops.
+      if (!dueno) {
+        throw new Error(`Failed to resolve the owner of branch ${fila.ramaId}`);
+      }
+
+      const hito = this.toHito(fila, autorNombre);
+
+      // Left out here, so that a text the caller may not read never leaves the API (invariant 25).
+      if (!puedeLeer(viewerId, dueno, { autorId: fila.autorId, tipo: hito.tipo })) {
         hito.observaciones = undefined;
       }
 
-      const existing = timelines.get(row.ramaId);
+      const existing = timelines.get(fila.ramaId);
 
       if (existing) {
         existing.push(hito);
       } else {
-        timelines.set(row.ramaId, [hito]);
+        timelines.set(fila.ramaId, [hito]);
       }
     }
 
     return timelines;
   }
 
-  private toHito(row: typeof hitos.$inferSelect): Hito {
+  private toHito(row: typeof hitos.$inferSelect, autorNombre: string | null): Hito {
     return {
       id: row.id,
       ramaId: row.ramaId,
+      tipo: row.tipo as HitoTipo,
       date: row.date,
       status: row.status as ApplicationStatus,
-      note: row.note ?? undefined,
-      daysInStage: row.daysInStage ?? undefined,
-      tipo: row.tipo ?? undefined,
-      fechaRecordatorioFollowUp: row.fechaRecordatorioFollowUp ?? undefined,
+      registradoEn: row.registradoEn.toISOString(),
+      emisor: row.autorId && autorNombre ? { usuarioId: row.autorId, nombre: autorNombre } : { usuarioId: null, nombre: "SYSTEM" },
       observaciones: row.observaciones ?? undefined,
+      daysInStage: row.daysInStage ?? undefined,
+      fechaRecordatorioFollowUp: row.fechaRecordatorioFollowUp ?? undefined,
     };
   }
 

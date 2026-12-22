@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diaLocal, differenceInDays, formatearDia, formatearMomento, sumarDias } from "@/utilities/date.utility";
+import { diaLocal, differenceInDays, formatearDia, formatearFechaHora, formatearMomento, sumarDias } from "@/utilities/date.utility";
 
 describe("differenceInDays", () => {
   it("returns the number of days between two dates", () => {
@@ -25,6 +25,13 @@ describe("diaLocal", () => {
 describe("formatearDia", () => {
   it("keeps the day whatever the time zone", () => {
     expect(formatearDia("2026-10-30")).toBe("30 oct 2026");
+  });
+});
+
+describe("formatearFechaHora", () => {
+  it("keeps the time of any day, on a 24-hour clock", () => {
+    expect(formatearFechaHora(new Date(2024, 0, 5, 15, 5))).toBe("5 ene 2024, 15:05");
+    expect(formatearFechaHora(new Date(2024, 0, 5, 0, 30))).toBe("5 ene 2024, 00:30");
   });
 });
 

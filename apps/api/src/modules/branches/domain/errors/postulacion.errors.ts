@@ -1,4 +1,4 @@
-/** Opening a branch was refused; `codigo` lets a client tell the cases apart. */
+/** An action on a branch, or opening one, was refused; `codigo` lets a client tell the cases apart. */
 export abstract class PostulacionError extends Error {
   abstract readonly codigo: string;
   readonly detalle: Record<string, unknown> = {};
@@ -56,5 +56,21 @@ export class DestinoDeClonInvalidoError extends PostulacionError {
 
   constructor() {
     super("Esa rama no se puede clonar a ese tipo de vacante.");
+  }
+}
+
+export class PostulacionArchivadaError extends PostulacionError {
+  readonly codigo = "POSTULACION_ARCHIVADA";
+
+  constructor() {
+    super("Esta postulación está archivada.");
+  }
+}
+
+export class PostulacionFinalizadaError extends PostulacionError {
+  readonly codigo = "POSTULACION_FINALIZADA";
+
+  constructor() {
+    super("El proceso ya terminó: no admite nuevos hitos.");
   }
 }

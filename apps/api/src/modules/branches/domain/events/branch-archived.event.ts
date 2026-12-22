@@ -8,4 +8,6 @@ export const BRANCH_ARCHIVED_EVENT = "branch.archived";
 export interface BranchArchivedEvent extends Participantes {
   branch: Application;
   autorId: string;
+  /** The `Archivo` Hito of this archiving, so that each one is told apart. */
+  hitoId: string;
 }

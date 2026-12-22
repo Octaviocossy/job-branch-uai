@@ -3,18 +3,18 @@
 import { Archive, Building2, Calendar, ChevronDown, Copy, GitBranch, MapPin, Plus, Search, SlidersHorizontal, User } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { StatusBadge } from "@/components/status-badge";
+import { ArchivedBadge, StatusBadge } from "@/components/status-badge";
 import { STATUS_CONFIG } from "@/config/status.config";
+import { ArchiveBranchDialog } from "@/features/branches/archive-branch-dialog";
 import { CloneBranchDialog } from "@/features/branches/clone-branch-dialog";
 import { CreateBranchDialog } from "@/features/branches/create-branch-dialog";
 import { useApplications } from "@/hooks/use-applications";
-import { useArchiveApplication } from "@/hooks/use-archive-application";
 import { usePermissions } from "@/hooks/use-permissions";
-import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
+import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES, TERMINAL_STATUSES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 import { cn } from "@/utilities/tailwind.utility";
 
-const ALL_STATUSES: (ApplicationStatus | "Todas")[] = ["Todas", ...PIPELINE_STAGES, "Archivado"];
+const ALL_STATUSES: (ApplicationStatus | "Todas")[] = ["Todas", ...PIPELINE_STAGES];
 
 export function BranchesView() {
   const applicationsQuery = useApplications();
@@ -38,8 +38,8 @@ function BranchesList({ applications }: { applications: Application[] }) {
   const [showArchived, setShowArchived] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [aClonar, setAClonar] = useState<Application | null>(null);
+  const [aArchivar, setAArchivar] = useState<Application | null>(null);
 
-  const archiveApplication = useArchiveApplication();
   const { canDo } = usePermissions();
 
   const filtered = applications.filter((app) => {
@@ -154,7 +154,7 @@ function BranchesList({ applications }: { applications: Application[] }) {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filtered.map((app) => (
-            <BranchCard key={app.id} app={app} onClone={() => setAClonar(app)} onArchive={() => archiveApplication.mutate(app.id)} />
+            <BranchCard key={app.id} app={app} onClone={() => setAClonar(app)} onArchive={() => setAArchivar(app)} />
           ))}
         </div>
       )}
@@ -163,6 +163,7 @@ function BranchesList({ applications }: { applications: Application[] }) {
       {canDo("createBranch") && <CreateBranchDialog open={createOpen} onOpenChange={setCreateOpen} />}
 
       {aClonar && <CloneBranchDialog app={aClonar} onClose={() => setAClonar(null)} />}
+      {aArchivar && <ArchiveBranchDialog app={aArchivar} onClose={() => setAArchivar(null)} />}
     </div>
   );
 }
@@ -176,7 +177,7 @@ interface BranchCardProps {
 function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
   const { canDo } = usePermissions();
   const daysSince = differenceInDays(new Date(), new Date(app.lastUpdated));
-  const isGhosting = daysSince >= 7 && app.status !== "Oferta" && app.status !== "Rechazado" && app.status !== "Archivado";
+  const isGhosting = daysSince >= 7 && !app.archived && !TERMINAL_STATUSES.includes(app.status);
   const visibleStages: ApplicationStatus[] = PIPELINE_STAGES.filter((s) => s !== "Rechazado");
   const stageIdx = visibleStages.indexOf(app.status);
 
@@ -199,7 +200,10 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
             )}
           </div>
         </div>
-        <StatusBadge status={app.status} size="sm" />
+        <div className="flex shrink-0 items-center gap-1">
+          {app.archived && <ArchivedBadge size="sm" />}
+          <StatusBadge status={app.status} size="sm" />
+        </div>
       </div>
 
       <div className="mb-3 flex items-center gap-1">
@@ -262,7 +266,7 @@ function BranchCard({ app, onClone, onArchive }: BranchCardProps) {
               <Copy className="h-3.5 w-3.5" />
             </button>
           )}
-          {app.puedeGestionar && canDo("archiveBranch") && (
+          {app.puedeGestionar && !app.archived && canDo("archiveBranch") && (
             <button
               type="button"
               onClick={(e) => {

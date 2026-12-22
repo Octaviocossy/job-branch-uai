@@ -43,13 +43,14 @@ export class CambioEstadoRamaListener {
   }
 
   @OnEvent(BRANCH_ARCHIVED_EVENT)
-  async handleBranchArchived({ branch, autorId, usuarioId, recruiterUsuarioId }: BranchArchivedEvent): Promise<void> {
+  async handleBranchArchived({ branch, hitoId, autorId, usuarioId, recruiterUsuarioId }: BranchArchivedEvent): Promise<void> {
     try {
       await notificarRama(this.origenes, this.emitir, {
         ramaId: branch.id,
         tipo: "CAMBIO_ESTADO_RAMA",
         tipoOrigen: "Rama",
-        claveEvento: `archivada:${branch.id}`,
+        // The Archivo Hito, as for a change of stage: a branch can be archived more than once (invariant 24).
+        claveEvento: hitoId,
         destinatarios: [usuarioId, recruiterUsuarioId].filter((id) => id !== autorId),
         redactar: ({ puesto, empresa }) => ({ titulo: `Rama archivada: ${puesto}`, mensaje: `La otra parte archivó la postulación a ${empresa}.` }),
       });

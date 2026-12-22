@@ -71,6 +71,20 @@
       "when": 1797905906037,
       "tag": "0009_otorgar_publicaciones_y_notificaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797918512628,
+      "tag": "0010_hito_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797918517090,
+      "tag": "0011_hito_drop_note",
+      "breakpoints": true
     }
   ]
 }

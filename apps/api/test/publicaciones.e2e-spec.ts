@@ -102,19 +102,32 @@ describe("Publicaciones y postulaciones (e2e)", () => {
     const { id } = await publicar();
     const rama = (await postularse(id).expect(201)).body as Application;
     expect(rama).toMatchObject({ company: "Acme", role: "Backend Engineer", status: "Enviado", responsable: { nombre: "Rita Recruiter" }, puedeGestionar: false });
-    const hito = { ramaId: rama.id, date: "2026-12-21", status: "RRHH" };
+    const hito = { tipo: "RRHH", date: "2026-12-21", observaciones: "Pide más experiencia" };
 
     await post(postulante, `/branches/${rama.id}/hitos`, hito).expect(404);
-    await post(postulante, `/branches/${rama.id}/archive`).expect(404);
+    await post(postulante, `/branches/${rama.id}/archive`, { motivo: "Ya no me interesa" }).expect(404);
     await post(postulante, `/branches/${rama.id}/clone`, { destino: "publicada", vacanteId: id }).expect(404);
+    await post(recruiter, `/branches/${rama.id}/hitos`, { tipo: "Candidato Rechazado", date: "2026-12-21" }).expect(400);
     await post(recruiter, `/branches/${rama.id}/hitos`, hito).expect(201);
 
     const vista = (await get(postulante, `/branches/${rama.id}`).expect(200)).body as Application;
     expect(vista).toMatchObject({ status: "RRHH", archived: false });
-    expect((await get(recruiter, `/branches/${rama.id}`).expect(200)).body).toMatchObject({ postulante: { usuarioId: postulante.user.id }, puedeGestionar: true });
+    // The Postulante reads the stage, the date and the author, never the Recruiter's text (invariant 25).
+    expect(vista.timeline.at(-1)).toMatchObject({ tipo: "RRHH", date: "2026-12-21", emisor: { usuarioId: recruiter.user.id, nombre: "Rita Recruiter" } });
+    expect(JSON.stringify(vista)).not.toContain(hito.observaciones);
+
+    const delRecruiter = (await get(recruiter, `/branches/${rama.id}`).expect(200)).body as Application;
+    expect(delRecruiter).toMatchObject({ postulante: { usuarioId: postulante.user.id }, puedeGestionar: true });
+    expect(delRecruiter.timeline.at(-1)?.observaciones).toBe(hito.observaciones);
 
     const detalle = (await get(postulante, `/vacantes/${id}`).expect(200)).body;
     expect(detalle).toMatchObject({ admiteRamas: true, ramaPropiaId: rama.id, recruiterNombre: "Rita Recruiter" });
+
+    await post(recruiter, `/branches/${rama.id}/archive`).expect(400);
+    const archivada = (await post(recruiter, `/branches/${rama.id}/archive`, { motivo: "Búsqueda cancelada" }).expect(201)).body as Application;
+    expect(archivada).toMatchObject({ status: "RRHH", archived: true });
+    expect((await post(recruiter, `/branches/${rama.id}/hitos`, hito).expect(409)).body.codigo).toBe("POSTULACION_ARCHIVADA");
+    expect(JSON.stringify((await get(postulante, `/branches/${rama.id}`).expect(200)).body)).not.toContain("Búsqueda cancelada");
   });
 
   it("lets a Recruiter open a branch for a Postulante with an Output Profile, who is notified", async () => {

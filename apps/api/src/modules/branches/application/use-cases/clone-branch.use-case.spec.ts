@@ -29,7 +29,7 @@ describe("CloneBranchUseCase", () => {
 
   it("returns the new branch and announces that a process started, after persisting it", async () => {
     const application = { id: "b2", status: "Enviado" } as Application;
-    const hito: Hito = { id: "h9", ramaId: "b2", date: "2024-05-05", status: "Enviado" };
+    const hito = { id: "h9", ramaId: "b2", tipo: "Postulación", status: "Enviado" } as Hito;
     const clone = vi.fn().mockResolvedValue({ application, hito, usuarioId: "p1", recruiterUsuarioId: "r1" });
     const { eventEmitter, useCase } = setup(clone);
 

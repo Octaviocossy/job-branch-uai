@@ -1,8 +1,10 @@
-import type { CreateApplicationInput, CreateFeedbackInput, CreateHitoInput, CvVersionEstado } from "@repo/models";
+import type { CreateApplicationInput, CreateFeedbackInput, CvVersionEstado } from "@repo/models";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb, truncateAll } from "../../../../test/setup/db";
-import { applications, cvVersions, empresas, usuarios, vacantes } from "../../../database/schema/index";
+import { applications, cvVersions, empresas, hitos, usuarios, vacantes } from "../../../database/schema/index";
+import { hoyArgentina } from "../../../shared/time/fecha-argentina";
+import type { NuevoHito } from "../domain/branch.repository";
 import { CvNoDisponibleError, DestinoDeClonInvalidoError } from "../domain/errors/postulacion.errors";
 import { DrizzleBranchRepository } from "./drizzle-branch.repository";
 
@@ -95,7 +97,9 @@ describe("DrizzleBranchRepository", () => {
     };
   }
 
-  const hitoRrhh = (ramaId: string) => ({ ramaId, date: "2024-05-05", status: "RRHH", note: "Llamada" }) as CreateHitoInput;
+  const hitoRrhh: NuevoHito = { tipo: "RRHH", date: "2024-05-05", status: "RRHH", observaciones: "Llamada" };
+
+  const hoy = () => new Date().toISOString().slice(0, 10);
 
   const feedbackDe = (hitoId: string): CreateFeedbackInput => ({
     hitoId,
@@ -168,7 +172,7 @@ describe("DrizzleBranchRepository", () => {
     it("findAllByUser filters by archived", async () => {
       const active = await repo.create(userId, baseInput());
       const toArchive = await repo.create(userId, baseInput({ role: "Frontend Engineer" }));
-      await repo.archive(toArchive.id, userId);
+      await repo.archive(toArchive.id, userId, "Motivo");
 
       expect((await repo.findAllByUser(userId, { archived: false })).map((b) => b.id)).toEqual([active.id]);
       expect((await repo.findAllByUser(userId, { archived: true })).map((b) => b.id)).toEqual([toArchive.id]);
@@ -176,7 +180,7 @@ describe("DrizzleBranchRepository", () => {
 
     it("clones into another posting, keeping the CvVersion and leaving notes, salary, contact and hitos behind", async () => {
       const original = await repo.create(userId, baseInput({ notes: "Some notes", salary: "USD 4.000", source: "LinkedIn", recruiter: { name: "Laura" } }));
-      await repo.addHito(original.id, userId, hitoRrhh(original.id));
+      await repo.addHito(original.id, userId, hitoRrhh);
 
       const result = await repo.clone(original.id, userId, { destino: "externa", company: "Globant", role: "SRE" });
 
@@ -194,7 +198,8 @@ describe("DrizzleBranchRepository", () => {
       expect(result?.application.salary).toBeUndefined();
       expect(result?.application.recruiter).toBeUndefined();
       expect(result?.application.timeline).toHaveLength(1);
-      expect(result?.application.timeline[0]?.note).toBeUndefined();
+      expect(result?.application.timeline[0]).toMatchObject({ tipo: "Postulación", emisor: { usuarioId: userId, nombre: "Demo" } });
+      expect(result?.application.timeline[0]?.observaciones).toBeUndefined();
     });
 
     it("does not clone into a published vacancy", async () => {
@@ -211,27 +216,59 @@ describe("DrizzleBranchRepository", () => {
       await expect(repo.clone(original.id, userId, { destino: "externa", company: "Globant", role: "SRE" })).rejects.toThrow(CvNoDisponibleError);
     });
 
-    it("archive sets archived + Archivado status and appends a hito", async () => {
-      const branch = await repo.create(userId, baseInput());
+    it("is archived by a flag that keeps its status, with the reason in an Archivo hito", async () => {
+      const branch = await repo.create(userId, baseInput({ status: "RRHH" }));
 
-      const archived = await repo.archive(branch.id, userId);
+      const archived = await repo.archive(branch.id, userId, "Acepté otra oferta");
 
-      expect(archived?.application.archived).toBe(true);
-      expect(archived?.application.status).toBe("Archivado");
+      expect(archived?.application).toMatchObject({ archived: true, status: "RRHH", lastUpdated: hoy() });
       expect(archived?.application.timeline).toHaveLength(2);
-      expect(archived?.application.timeline.at(-1)?.status).toBe("Archivado");
+      expect(archived?.hito).toEqual(archived?.application.timeline.at(-1));
+      expect(archived?.hito).toMatchObject({
+        tipo: "Archivo",
+        date: hoyArgentina(),
+        status: "RRHH",
+        observaciones: "Acepté otra oferta",
+        emisor: { usuarioId: userId, nombre: "Demo" },
+      });
     });
 
-    it("addHito appends exactly the created hito and updates the branch's status/lastUpdated", async () => {
+    it("takes neither another hito nor a second archiving once archived", async () => {
+      const branch = await repo.create(userId, baseInput());
+      await repo.archive(branch.id, userId, "Motivo");
+
+      await expect(repo.addHito(branch.id, userId, hitoRrhh)).resolves.toBeNull();
+      await expect(repo.archive(branch.id, userId, "Otro motivo")).resolves.toBeNull();
+      await expect(repo.findById(branch.id, userId)).resolves.toMatchObject({ status: "Enviado", timeline: [{ tipo: "Postulación" }, { tipo: "Archivo" }] });
+    });
+
+    it.each(["Oferta", "Rechazado"] as const)("takes no hito once the process ended in %s, even past the use case's check", async (status) => {
+      const branch = await repo.create(userId, baseInput());
+      await repo.addHito(branch.id, userId, { ...hitoRrhh, status });
+
+      await expect(repo.addHito(branch.id, userId, hitoRrhh)).resolves.toBeNull();
+      await expect(repo.findById(branch.id, userId)).resolves.toMatchObject({ status, timeline: [{ tipo: "Postulación" }, { status }] });
+    });
+
+    it("addHito appends exactly the created hito, with the server's date as the branch's last update", async () => {
       const branch = await repo.create(userId, baseInput());
 
-      const result = await repo.addHito(branch.id, userId, hitoRrhh(branch.id));
+      const result = await repo.addHito(branch.id, userId, hitoRrhh);
 
-      expect(result?.hito.status).toBe("RRHH");
-      expect(result?.hito.note).toBe("Llamada");
+      expect(result?.hito).toMatchObject({ tipo: "RRHH", status: "RRHH", date: "2024-05-05", observaciones: "Llamada", emisor: { usuarioId: userId, nombre: "Demo" } });
       expect(result?.application.status).toBe("RRHH");
-      expect(result?.application.lastUpdated).toBe("2024-05-05");
+      expect(result?.application.lastUpdated).toBe(hoy());
       expect(result?.application.timeline).toHaveLength(2);
+      expect(result?.application.timeline.at(-1)).toEqual(result?.hito);
+    });
+
+    it("orders the timeline by when each hito was recorded, not by the date its author chose", async () => {
+      const branch = await repo.create(userId, baseInput());
+
+      await repo.addHito(branch.id, userId, { ...hitoRrhh, date: "2024-06-01" });
+      const result = await repo.addHito(branch.id, userId, { tipo: "Entrevista Técnica", status: "Entrevista Técnica", date: "2024-01-01" });
+
+      expect(result?.application.timeline.map(({ tipo }) => tipo)).toEqual(["Postulación", "RRHH", "Entrevista Técnica"]);
     });
 
     it("addFeedback attaches feedback to a hito of the branch", async () => {
@@ -250,8 +287,8 @@ describe("DrizzleBranchRepository", () => {
       const stranger = await seedUsuario("other2@jobbranch.dev");
 
       await expect(repo.clone(branch.id, stranger, { destino: "externa", company: "Globant", role: "SRE" })).resolves.toBeNull();
-      await expect(repo.archive(branch.id, stranger)).resolves.toBeNull();
-      await expect(repo.addHito(branch.id, stranger, hitoRrhh(branch.id))).resolves.toBeNull();
+      await expect(repo.archive(branch.id, stranger, "Motivo")).resolves.toBeNull();
+      await expect(repo.addHito(branch.id, stranger, hitoRrhh)).resolves.toBeNull();
       await expect(repo.addFeedback(branch.id, hitoId, stranger, feedbackDe(hitoId))).resolves.toBeNull();
     });
   });
@@ -280,17 +317,56 @@ describe("DrizzleBranchRepository", () => {
     it("lets its Postulante read it but not write on it", async () => {
       const otra = await seedPublicada(recruiterId, "SRE");
 
-      await expect(repo.archive(ramaId, userId)).resolves.toBeNull();
-      await expect(repo.addHito(ramaId, userId, hitoRrhh(ramaId))).resolves.toBeNull();
+      await expect(repo.archive(ramaId, userId, "Motivo")).resolves.toBeNull();
+      await expect(repo.addHito(ramaId, userId, hitoRrhh)).resolves.toBeNull();
       await expect(repo.addFeedback(ramaId, hitoId, userId, feedbackDe(hitoId))).resolves.toBeNull();
       await expect(repo.clone(ramaId, userId, { destino: "publicada", vacanteId: otra })).resolves.toBeNull();
       await expect(repo.findById(ramaId, userId)).resolves.toMatchObject({ id: ramaId, status: "Enviado", archived: false });
     });
 
     it("lets the responsible Recruiter add a hito and its feedback, and archive", async () => {
-      await expect(repo.addHito(ramaId, recruiterId, hitoRrhh(ramaId))).resolves.toMatchObject({ application: { status: "RRHH" } });
+      await expect(repo.addHito(ramaId, recruiterId, hitoRrhh)).resolves.toMatchObject({ application: { status: "RRHH" } });
       await expect(repo.addFeedback(ramaId, hitoId, recruiterId, feedbackDe(hitoId))).resolves.toMatchObject({ hitoId });
-      await expect(repo.archive(ramaId, recruiterId)).resolves.toMatchObject({ application: { archived: true } });
+      await expect(repo.archive(ramaId, recruiterId, "Motivo")).resolves.toMatchObject({ application: { status: "RRHH", archived: true } });
+    });
+
+    it("records the application and the assignment as two hitos, in that order", async () => {
+      const branch = await repo.findById(ramaId, userId);
+
+      expect(branch?.timeline.map(({ tipo, status, emisor }) => [tipo, status, emisor])).toEqual([
+        ["Postulación", "Enviado", { usuarioId: userId, nombre: "Demo" }],
+        ["Asignación de responsable", "Enviado", { usuarioId: null, nombre: "SYSTEM" }],
+      ]);
+      expect(branch?.timeline[1]?.observaciones).toBe("Responsable: Rita Recruiter, quien publicó la vacante.");
+    });
+
+    it("keeps the Recruiter's texts from the Postulante, on the timeline and on the list", async () => {
+      await repo.addHito(ramaId, recruiterId, { ...hitoRrhh, observaciones: "No convenció" });
+      await repo.archive(ramaId, recruiterId, "Búsqueda cancelada");
+
+      const comoPostulante = await repo.findById(ramaId, userId);
+      const comoRecruiter = await repo.findById(ramaId, recruiterId);
+      const [enLaLista] = await repo.findAllByUser(userId);
+
+      expect(comoRecruiter?.timeline.map(({ observaciones }) => observaciones)).toEqual([undefined, expect.any(String), "No convenció", "Búsqueda cancelada"]);
+      // The stage, the date and the author stay; only who became responsible is told in words.
+      expect(comoPostulante?.timeline.map(({ tipo, observaciones }) => [tipo, observaciones])).toEqual([
+        ["Postulación", undefined],
+        ["Asignación de responsable", "Responsable: Rita Recruiter, quien publicó la vacante."],
+        ["RRHH", undefined],
+        ["Archivo", undefined],
+      ]);
+      expect(comoPostulante?.timeline.at(-1)?.emisor).toEqual({ usuarioId: recruiterId, nombre: "Rita Recruiter" });
+      expect(JSON.stringify(enLaLista)).not.toContain("No convenció");
+      expect(JSON.stringify(enLaLista)).not.toContain("Búsqueda cancelada");
+    });
+
+    it("keeps the Postulante's texts from the Recruiter", async () => {
+      // A Postulante writes no hito on a published branch (invariant 26), so this one goes in by hand.
+      await db.insert(hitos).values({ ramaId, tipo: "RRHH", date: "2024-05-05", status: "RRHH", observaciones: "Me fue mal", autorId: userId });
+
+      expect((await repo.findById(ramaId, userId))?.timeline.at(-1)?.observaciones).toBe("Me fue mal");
+      expect((await repo.findById(ramaId, recruiterId))?.timeline.at(-1)?.observaciones).toBeUndefined();
     });
 
     it("clones into another of the Recruiter's vacancies with the same Postulante and CvVersion", async () => {
@@ -301,7 +377,8 @@ describe("DrizzleBranchRepository", () => {
       expect(result).toMatchObject({ usuarioId: userId, recruiterUsuarioId: recruiterId });
       expect(result?.application).toMatchObject({ role: "SRE", cvVersion: CV_VERSION_NAME, status: "Enviado", source: "JobBranch" });
       expect(result?.application.id).not.toBe(ramaId);
-      expect(result?.application.timeline).toHaveLength(1);
+      expect(result?.application.timeline.map(({ tipo }) => tipo)).toEqual(["Postulación", "Asignación de responsable"]);
+      expect(result?.hito).toEqual(result?.application.timeline[0]);
     });
 
     it("does not clone into a typed posting, nor into the vacancy it is already active on", async () => {
@@ -336,7 +413,9 @@ describe("DrizzleBranchRepository", () => {
 
       expect(result).toMatchObject({ usuarioId: userId, recruiterUsuarioId: recruiterId });
       expect(result.application).toMatchObject({ cvVersion: "Perfil de salida", status: "Enviado", puedeGestionar: true });
-      expect(result.application.timeline).toEqual([result.hito]);
+      expect(result.application.timeline.map(({ tipo }) => tipo)).toEqual(["Postulación", "Asignación de responsable"]);
+      expect(result.hito).toEqual(result.application.timeline[0]);
+      expect(result.hito.emisor).toEqual({ usuarioId: recruiterId, nombre: "Rita Recruiter" });
     });
 
     it("refuses a Postulante without an Output Profile", async () => {

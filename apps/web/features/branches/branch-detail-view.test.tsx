@@ -148,6 +148,26 @@ describe("BranchDetailView by kind of branch", () => {
     expect(screen.getByRole("link", { name: "martina@example.com" })).toBeInTheDocument();
   });
 
+  it("asks for a reason before archiving", async () => {
+    const user = userEvent.setup();
+    show(MELI, ALL_POSTULANTE_CODES);
+
+    await user.click(await screen.findByRole("button", { name: /Archivar/ }));
+
+    expect(screen.getByRole("dialog", { name: "Archivar postulación" })).toBeInTheDocument();
+    expect(applications_service.archive).not.toHaveBeenCalled();
+  });
+
+  it("marks an archived branch beside its last status and takes no new Hito", async () => {
+    show({ ...MELI, archived: true }, ALL_POSTULANTE_CODES);
+
+    // The clone button appears once the session's permissions are loaded.
+    expect(await screen.findByRole("button", { name: /Clonar/ })).toBeInTheDocument();
+    expect(screen.getByText("Archivada")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Archivar/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Agregar hito/ })).not.toBeInTheDocument();
+  });
+
   it("asks where the copy goes before cloning", async () => {
     const user = userEvent.setup();
     show(MELI, ALL_POSTULANTE_CODES);

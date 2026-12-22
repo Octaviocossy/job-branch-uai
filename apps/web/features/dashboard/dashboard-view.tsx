@@ -6,12 +6,12 @@ import { useMemo, useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { STATUS_CONFIG } from "@/config/status.config";
 import { useApplications } from "@/hooks/use-applications";
-import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES } from "@/models";
+import { type Application, type ApplicationStatus, EResult, PIPELINE_STAGES, TERMINAL_STATUSES } from "@/models";
 import { differenceInDays } from "@/utilities/date.utility";
 
 function isGhosting(app: Application): boolean {
   const days = differenceInDays(new Date(), new Date(app.lastUpdated));
-  return days >= 7 && app.status !== "Oferta" && app.status !== "Rechazado";
+  return days >= 7 && !TERMINAL_STATUSES.includes(app.status);
 }
 
 export function DashboardView() {
@@ -33,7 +33,7 @@ export function DashboardView() {
 function Dashboard({ applications }: { applications: Application[] }) {
   const [activeStage, setActiveStage] = useState<ApplicationStatus | null>(null);
 
-  const activeApps = useMemo(() => applications.filter((a) => !a.archived && a.status !== "Archivado"), [applications]);
+  const activeApps = useMemo(() => applications.filter((a) => !a.archived), [applications]);
 
   const kpis = useMemo(() => {
     const totalActive = activeApps.length;

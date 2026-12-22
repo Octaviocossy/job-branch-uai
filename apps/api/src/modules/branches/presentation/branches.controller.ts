@@ -1,5 +1,7 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query, UseFilters, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseFilters, UseGuards } from "@nestjs/common";
 import {
+  type ArchiveApplicationInput,
+  archiveApplicationSchema,
   type CloneApplicationInput,
   type CreateApplicationInput,
   type CreateFeedbackInput,
@@ -22,7 +24,6 @@ import { CloneBranchUseCase } from "../application/use-cases/clone-branch.use-ca
 import { CreateBranchUseCase } from "../application/use-cases/create-branch.use-case";
 import { GetBranchUseCase } from "../application/use-cases/get-branch.use-case";
 import { ListBranchesUseCase } from "../application/use-cases/list-branches.use-case";
-import { InvalidStatusTransitionError } from "../domain/errors/invalid-status-transition.error";
 import { PostulacionErrorFilter } from "./postulacion-error.filter";
 
 function parseArchived(value?: string): boolean | undefined {
@@ -85,9 +86,10 @@ export class BranchesController {
   }
 
   @Post(":id/archive")
+  @UseFilters(PostulacionErrorFilter)
   @RequiereAccion("branch.archive")
-  async archive(@CurrentUser() user: JwtPayload, @Param("id") id: string) {
-    const branch = await this.archiveBranchUseCase.execute(id, user.sub);
+  async archive(@CurrentUser() user: JwtPayload, @Param("id") id: string, @Body(new ZodValidationPipe(archiveApplicationSchema)) body: ArchiveApplicationInput) {
+    const branch = await this.archiveBranchUseCase.execute(id, user.sub, body);
 
     if (!branch) {
       throw new NotFoundException(`Branch ${id} not found`);
@@ -97,23 +99,16 @@ export class BranchesController {
   }
 
   @Post(":id/hitos")
+  @UseFilters(PostulacionErrorFilter)
   @RequiereAccion("branch.addHito")
   async addHito(@CurrentUser() user: JwtPayload, @Param("id") id: string, @Body(new ZodValidationPipe(createHitoSchema)) body: CreateHitoInput) {
-    try {
-      const branch = await this.addHitoUseCase.execute(id, user.sub, body);
+    const branch = await this.addHitoUseCase.execute(id, user.sub, body);
 
-      if (!branch) {
-        throw new NotFoundException(`Branch ${id} not found`);
-      }
-
-      return branch;
-    } catch (error) {
-      if (error instanceof InvalidStatusTransitionError) {
-        throw new BadRequestException(error.message);
-      }
-
-      throw error;
+    if (!branch) {
+      throw new NotFoundException(`Branch ${id} not found`);
     }
+
+    return branch;
   }
 
   @Post(":id/hitos/:hitoId/feedback")
